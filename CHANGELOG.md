@@ -27,6 +27,9 @@
 - Offer to make `#123` in commit messages and the Git log link to the repository's issues
 - Settings > Tools > GH InPlace > Issues: branch name pattern, linking branches on GitHub, "Closes #N"
 
+- Dates and times follow the system locale and the desktop's 12/24-hour clock, with a choice of format and
+  clock in Settings > Tools > GH InPlace
+
 ### Fixed
 
 - Messages with an apostrophe and a parameter, such as "Can't reach GitHub: …", lost the apostrophe and showed

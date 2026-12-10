@@ -20,7 +20,17 @@ import io.github.natank25.api.GitHubGraphQLClient
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.UserApi
 import io.github.natank25.auth.GitHubTokenStore
+import io.github.natank25.ui.DateFormats
+import io.github.natank25.ui.DateTexts
+import io.github.natank25.ui.HourCycle
+import com.intellij.openapi.ui.ComboBox
+import com.intellij.ui.ColoredListCellRenderer
+import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.dsl.builder.bindItem
+import java.time.Instant
+import java.util.Locale
 import javax.swing.JLabel
+import javax.swing.JList
 
 /** Settings > Tools > GH InPlace: the personal access token for a GitHub host. */
 class GitHubAccountConfigurable : BoundConfigurable(MyMessageBundle.message("settings.display.name")) {
@@ -53,6 +63,73 @@ class GitHubAccountConfigurable : BoundConfigurable(MyMessageBundle.message("set
         row {
             button(MyMessageBundle.message("settings.test.button")) { testConnection() }
             cell(testResult)
+        }
+        group(MyMessageBundle.message("settings.dates.group")) {
+            val formats = service<DateFormats>()
+            lateinit var localeBox: ComboBox<LocaleChoice>
+            lateinit var clockBox: ComboBox<HourCycle>
+            val preview = JLabel()
+            fun updatePreview() {
+                val locale = (localeBox.item ?: LocaleChoice.SYSTEM).locale
+                val use24Hour = DateFormats.resolve24Hour(clockBox.item ?: HourCycle.AUTO, formats.desktopUses24Hour, locale)
+                preview.text = MyMessageBundle.message("settings.dates.preview", DateTexts(locale, use24Hour).dateTime(Instant.now()))
+            }
+            row(MyMessageBundle.message("settings.dates.locale")) {
+                localeBox = comboBox(LocaleChoice.all(), LocaleChoice.Renderer())
+                    .bindItem({ LocaleChoice(formats.state.localeTag) }, { formats.state.localeTag = it?.tag })
+                    .component
+                localeBox.isSwingPopup = false
+            }
+            row(MyMessageBundle.message("settings.dates.clock")) {
+                clockBox = comboBox(HourCycle.entries, HourCycleRenderer(formats.desktopUses24Hour))
+                    .bindItem({ formats.state.hourCycle }, { formats.state.hourCycle = it ?: HourCycle.AUTO })
+                    .component
+            }
+            row { cell(preview) }
+            localeBox.addActionListener { updatePreview() }
+            clockBox.addActionListener { updatePreview() }
+            onReset { updatePreview() }
+        }
+    }
+
+    /** A locale choice; `tag == null` is the system locale. */
+    internal data class LocaleChoice(val tag: String?) {
+        val locale: Locale get() = tag?.let(Locale::forLanguageTag) ?: DateFormats.systemLocale()
+
+        class Renderer : ColoredListCellRenderer<LocaleChoice>() {
+            override fun customizeCellRenderer(list: JList<out LocaleChoice>, value: LocaleChoice?, index: Int, selected: Boolean, hasFocus: Boolean) {
+                val choice = value ?: SYSTEM
+                if (choice.tag == null) {
+                    append(MyMessageBundle.message("settings.dates.locale.system", choice.locale.getDisplayName(choice.locale)))
+                } else {
+                    append(choice.locale.getDisplayName(choice.locale))
+                    append("  ${choice.tag}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                }
+            }
+        }
+
+        companion object {
+            val SYSTEM = LocaleChoice(null)
+
+            /** The system entry, then every language-and-country locale, by name. */
+            fun all(): List<LocaleChoice> = listOf(SYSTEM) + Locale.getAvailableLocales()
+                .filter { it.language.isNotEmpty() && it.country.isNotEmpty() && it.variant.isEmpty() && it.script.isEmpty() }
+                .sortedBy { it.getDisplayName(it).lowercase() }
+                .map { LocaleChoice(it.toLanguageTag()) }
+        }
+    }
+
+    private class HourCycleRenderer(private val desktop: Boolean?) : ColoredListCellRenderer<HourCycle>() {
+        override fun customizeCellRenderer(list: JList<out HourCycle>, value: HourCycle?, index: Int, selected: Boolean, hasFocus: Boolean) {
+            append(when (value ?: HourCycle.AUTO) {
+                HourCycle.AUTO -> MyMessageBundle.message(when (desktop) {
+                    true -> "settings.dates.clock.auto.24"
+                    false -> "settings.dates.clock.auto.12"
+                    null -> "settings.dates.clock.auto"
+                })
+                HourCycle.H24 -> MyMessageBundle.message("settings.dates.clock.24")
+                HourCycle.H12 -> MyMessageBundle.message("settings.dates.clock.12")
+            })
         }
     }
 

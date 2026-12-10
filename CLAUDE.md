@@ -83,7 +83,7 @@ Packages:
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
   `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.
 - `PluginScope`: project coroutine scope; UI gets a `childScope()` that it cancels on dispose.
-- `settings/`: Settings > Tools > GH InPlace (host and personal access token) and its Issues page
+- `settings/`: Settings > Tools > GH InPlace (host, personal access token, date and time format) and its Issues page
   (`GitHubIssuesSettings`: branch name pattern, link branches on GitHub, "Closes #N").
 
 Keep the UI separate from the API and data layer so the logic can be tested without Swing.
@@ -100,6 +100,9 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - **Strings:** user-visible text goes in `MyMessageBundle.properties` and is read through `MyMessageBundle.message`.
   Never hardcode it. Messages are `MessageFormat` patterns: in a message with `{0}` parameters write an apostrophe
   as `''`, and pass literal braces such as `{number}` as parameters (`IssueVcsPlatformTest` checks every message).
+- **Dates and times:** format them with `DateFormats.texts` (`ui/DateTexts`: locale from the system's
+  `LC_TIME`/`LANG`, 12/24-hour from the desktop clock, both overridable in settings), never with
+  `DateFormatUtil`: the IDE often runs with an English locale whatever the system uses.
 - **UI:** use the Kotlin UI DSL (`com.intellij.ui.dsl.builder.panel {}`) and `JB*` components (`JBList`,
   `JBScrollPane`, ...), and follow the IntelliJ UI guidelines (https://jetbrains.github.io/ui). Use `AllIcons` for
   icons where one fits.

@@ -18,7 +18,6 @@ import com.intellij.ui.components.JBPanelWithEmptyText
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.JBColor
-import com.intellij.util.text.DateFormatUtil
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
@@ -39,6 +38,7 @@ import io.github.natank25.issues.IssuesChangedListener
 import io.github.natank25.issues.IssuesRepository
 import io.github.natank25.issues.edit.IssueFormModel
 import io.github.natank25.issues.list.IssueDataKeys
+import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.AvatarCache
 import io.github.natank25.ui.ChooserPopups
 import io.github.natank25.ui.notifyFailure
@@ -234,7 +234,7 @@ class IssueDetailPanel(
         val subtitle = JBLabel(
             MyMessageBundle.message("issue.detail.subtitle", stateText, issue.number,
                 issue.author?.login ?: MyMessageBundle.message("issue.author.ghost"),
-                DateFormatUtil.formatPrettyDate(issue.createdAt.toEpochMilli()), issue.commentCount),
+                DateFormats.texts.date(issue.createdAt), issue.commentCount),
             GHInPlaceIcons.forIssue(issue), JBLabel.LEADING,
         ).apply { foreground = NamedColorUtil.getInactiveTextColor() }
         val header = BorderLayoutPanel().apply { isOpaque = false }

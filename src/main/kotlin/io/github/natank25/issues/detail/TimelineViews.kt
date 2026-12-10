@@ -7,7 +7,6 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.JBColor
-import com.intellij.util.text.DateFormatUtil
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
@@ -16,6 +15,7 @@ import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.model.Actor
 import io.github.natank25.api.model.IssueStateReason
 import io.github.natank25.api.model.TimelineItem
+import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.AvatarCache
 import io.github.natank25.ui.MarkdownPane
 import java.awt.FlowLayout
@@ -93,7 +93,7 @@ internal class TimelineViews(private val pane: () -> MarkdownPane) {
         author?.let { avatar.icon = service<AvatarCache>().icon(it.avatarUrl, 20) { avatar.repaint() } }
         val text = JBLabel().apply {
             val edited = if (editedAt != null) " · ${MyMessageBundle.message("issue.detail.edited")}" else ""
-            text = "<html><b>${esc(login)}</b> ${esc(verb)} ${esc(DateFormatUtil.formatPrettyDateTime(createdAt.toEpochMilli()))}${esc(edited)}</html>"
+            text = "<html><b>${esc(login)}</b> ${esc(verb)} ${esc(DateFormats.texts.prettyDateTime(createdAt))}${esc(edited)}</html>"
             iconTextGap = JBUI.scale(6)
             icon = avatar.icon
         }
@@ -136,7 +136,7 @@ internal class TimelineViews(private val pane: () -> MarkdownPane) {
                 MyMessageBundle.message(if (item.willClose) "issue.event.will.close" else "issue.event.mentioned", who, link)
             }
         }
-        val time = esc(DateFormatUtil.formatPrettyDateTime(item.createdAt.toEpochMilli()))
+        val time = esc(DateFormats.texts.prettyDateTime(item.createdAt))
         return pane().apply {
             font = JBFont.small()
             setTrustedHtml("<span>$html · <font color=\"${hex()}\">$time</font></span>")

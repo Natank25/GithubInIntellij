@@ -2,7 +2,6 @@ package io.github.natank25.issues.list
 
 import com.intellij.openapi.components.service
 import com.intellij.ui.components.JBLabel
-import com.intellij.util.text.DateFormatUtil
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.UIUtil
@@ -10,6 +9,7 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.model.Issue
 import io.github.natank25.api.model.IssueState
+import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.AvatarCache
 import io.github.natank25.ui.GHInPlaceIcons
 import io.github.natank25.ui.LabelChips
@@ -92,10 +92,10 @@ class IssueCellRenderer(private val list: JList<*>) : ListCellRenderer<Issue> {
     private fun detailsText(issue: Issue): String {
         val author = issue.author?.login ?: MyMessageBundle.message("issue.author.ghost")
         val base = if (issue.state == IssueState.OPEN) {
-            MyMessageBundle.message("issue.list.details.opened", issue.number, DateFormatUtil.formatPrettyDate(issue.createdAt.toEpochMilli()), author)
+            MyMessageBundle.message("issue.list.details.opened", issue.number, DateFormats.texts.prettyDate(issue.createdAt), author)
         } else {
-            val closedAt = (issue.closedAt ?: issue.updatedAt).toEpochMilli()
-            MyMessageBundle.message("issue.list.details.closed", issue.number, author, DateFormatUtil.formatPrettyDate(closedAt))
+            val closedAt = issue.closedAt ?: issue.updatedAt
+            MyMessageBundle.message("issue.list.details.closed", issue.number, author, DateFormats.texts.prettyDate(closedAt))
         }
         return issue.milestone?.let { "$base · ${it.title}" } ?: base
     }
