@@ -9,6 +9,8 @@ import io.github.natank25.api.IssuesApi
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.Actor
 import io.github.natank25.api.model.Issue
+import io.github.natank25.api.model.IssueComment
+import io.github.natank25.api.model.IssueDetail
 import io.github.natank25.api.model.Label
 import io.github.natank25.api.model.Milestone
 import io.github.natank25.api.model.Page
@@ -38,6 +40,19 @@ class IssuesRepository(private val project: Project) {
 
     suspend fun openMilestones(repo: RepoCoordinates): List<Milestone> =
         milestones.getOrLoad(repo) { api(repo.server).openMilestones(repo) }
+
+    suspend fun issueDetail(repo: RepoCoordinates, number: Int): IssueDetail = api(repo.server).issueDetail(repo, number)
+
+    suspend fun addComment(repo: RepoCoordinates, issue: Issue, body: String): IssueComment =
+        api(repo.server).addComment(issue.id, body).also { notifyChanged(repo, issue.number) }
+
+    suspend fun updateComment(repo: RepoCoordinates, issueNumber: Int, commentId: String, body: String): IssueComment =
+        api(repo.server).updateComment(commentId, body).also { notifyChanged(repo, issueNumber) }
+
+    suspend fun deleteComment(repo: RepoCoordinates, issueNumber: Int, commentId: String) {
+        api(repo.server).deleteComment(commentId)
+        notifyChanged(repo, issueNumber)
+    }
 
     /** Drops cached metadata so the next read goes to GitHub, and tells open views to refresh. */
     suspend fun refreshMetadata(repo: RepoCoordinates) {

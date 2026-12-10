@@ -33,6 +33,7 @@ import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.Issue
 import io.github.natank25.issues.IssuesChangedListener
+import io.github.natank25.issues.detail.IssueEditorOpener
 import io.github.natank25.issues.IssuesRepository
 import io.github.natank25.repo.GitHubRepoContext
 import io.github.natank25.settings.GitHubAccountConfigurable
@@ -130,8 +131,9 @@ class IssueListPanel(private val project: Project, private val scope: CoroutineS
         PopupHandler.installPopupMenu(list, popup, "GHInPlace.IssueList.Popup")
     }
 
-    /** Until the issue view exists (M2), opening an issue shows it on GitHub. */
-    private fun openIssue(issue: Issue) = BrowserUtil.browse(issue.url)
+    private fun openIssue(issue: Issue) {
+        viewModel.state.value.repo?.let { IssueEditorOpener.open(project, it, issue.number) }
+    }
 
     private fun subscribe() {
         scope.launch(Dispatchers.EDT) { viewModel.state.collect(::render) }

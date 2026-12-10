@@ -2,6 +2,8 @@ package io.github.natank25.api
 
 import io.github.natank25.api.model.Actor
 import io.github.natank25.api.model.Issue
+import io.github.natank25.api.model.IssueComment
+import io.github.natank25.api.model.IssueDetail
 import io.github.natank25.api.model.Label
 import io.github.natank25.api.model.Milestone
 import io.github.natank25.api.model.Page
@@ -45,6 +47,48 @@ class IssuesApi(private val client: GitHubGraphQLClient) {
     suspend fun openMilestones(repo: RepoCoordinates): List<Milestone> =
         fetchAll { after -> repositoryConnection(repo, "repository/milestones", after, RepositoryData.serializer(MilestonesRepo.serializer())) { it.milestones } }
             .map { it.toModel() }
+
+    /** The issue with its description and complete timeline (all pages, up to 1000 items). */
+    suspend fun issueDetail(repo: RepoCoordinates, number: Int): IssueDetail {
+        var first: JsonObject? = null
+        val nodes = fetchAll { after ->
+            val data = client.query("issues/issueDetail", buildJsonObject {
+                put("owner", repo.owner)
+                put("name", repo.name)
+                put("number", number)
+                put("after", after)
+            }, RepositoryData.serializer(IssueDetailRepo.serializer()))
+            val issue = data.repository?.issue
+                ?: throw GitHubApiException(GitHubApiError.NotFound("Issue #$number not found in ${repo.fullName}"))
+            if (first == null) first = issue
+            GitHubJson.decodeFromJsonElement(IssueBodyDto.serializer(), issue).timelineItems
+        }
+        val issueJson = first!!
+        val body = GitHubJson.decodeFromJsonElement(IssueBodyDto.serializer(), issueJson)
+        return IssueDetail(
+            issue = GitHubJson.decodeFromJsonElement(IssueDto.serializer(), issueJson).toModel(),
+            body = body.body,
+            bodyLastEditedAt = body.lastEditedAt,
+            viewerCanUpdate = body.viewerCanUpdate,
+            timeline = nodes.mapNotNull(::parseTimelineItem),
+        )
+    }
+
+    suspend fun addComment(issueId: String, body: String): IssueComment =
+        client.query("issues/addComment", buildJsonObject {
+            put("subjectId", issueId)
+            put("body", body)
+        }, AddCommentData.serializer()).addComment.commentEdge.node.toModel()
+
+    suspend fun updateComment(commentId: String, body: String): IssueComment =
+        client.query("issues/updateComment", buildJsonObject {
+            put("id", commentId)
+            put("body", body)
+        }, UpdateCommentData.serializer()).updateIssueComment.issueComment.toModel()
+
+    suspend fun deleteComment(commentId: String) {
+        client.query("issues/deleteComment", buildJsonObject { put("id", commentId) }, DeleteCommentData.serializer())
+    }
 
     private suspend fun <R, T> repositoryConnection(
         repo: RepoCoordinates,

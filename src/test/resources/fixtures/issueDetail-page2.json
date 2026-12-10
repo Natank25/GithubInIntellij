@@ -1,0 +1,21 @@
+{ "data": { "repository": { "issue": {
+  "id": "I_kwDOAbc123", "number": 17, "title": "Crash when opening settings", "state": "CLOSED", "stateReason": "COMPLETED",
+  "url": "https://github.com/octo/hello/issues/17", "createdAt": "2026-11-02T09:15:00Z", "updatedAt": "2026-12-01T18:40:12Z",
+  "closedAt": "2026-12-01T18:40:12Z", "author": null,
+  "labels": { "nodes": [] }, "assignees": { "nodes": [] }, "milestone": null, "comments": { "totalCount": 1 },
+  "body": "ignored on later pages", "viewerCanUpdate": true,
+  "timelineItems": {
+    "pageInfo": { "hasNextPage": false, "endCursor": "t2" },
+    "nodes": [
+      { "__typename": "CrossReferencedEvent", "createdAt": "2026-11-20T08:00:00Z", "willCloseTarget": true,
+        "actor": { "login": "hubot", "avatarUrl": "b", "url": "v" },
+        "source": { "__typename": "PullRequest", "number": 21, "title": "Fix settings crash", "url": "https://github.com/octo/hello/pull/21",
+                    "repository": { "nameWithOwner": "octo/hello" } } },
+      { "__typename": "CrossReferencedEvent", "createdAt": "2026-11-21T08:00:00Z", "willCloseTarget": false,
+        "actor": { "login": "someone", "avatarUrl": "c", "url": "w" }, "source": { "__typename": "Issue" } },
+      { "__typename": "ClosedEvent", "createdAt": "2026-12-01T18:40:12Z", "stateReason": "COMPLETED",
+        "actor": { "login": "octocat", "avatarUrl": "a", "url": "u" } },
+      { "__typename": "SomeFutureEvent", "createdAt": "2026-12-02T00:00:00Z" }
+    ]
+  }
+} } } }

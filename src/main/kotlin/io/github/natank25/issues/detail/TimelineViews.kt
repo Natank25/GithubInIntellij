@@ -1,0 +1,152 @@
+package io.github.natank25.issues.detail
+
+import com.intellij.openapi.components.service
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.ui.components.ActionLink
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextArea
+import com.intellij.ui.JBColor
+import com.intellij.util.text.DateFormatUtil
+import com.intellij.util.ui.JBFont
+import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.NamedColorUtil
+import com.intellij.util.ui.components.BorderLayoutPanel
+import io.github.natank25.MyMessageBundle
+import io.github.natank25.api.model.Actor
+import io.github.natank25.api.model.IssueStateReason
+import io.github.natank25.api.model.TimelineItem
+import io.github.natank25.ui.AvatarCache
+import io.github.natank25.ui.MarkdownPane
+import java.awt.FlowLayout
+import java.time.Instant
+import javax.swing.JButton
+import javax.swing.JComponent
+import javax.swing.JPanel
+
+/** Builds the Swing pieces of the issue view. [pane] creates a markdown pane wired to the view's link handling. */
+internal class TimelineViews(private val pane: () -> MarkdownPane) {
+
+    /** What a comment card offers; null callbacks hide the matching link. */
+    class CommentActions(
+        val onSave: ((String, (String?) -> Unit) -> Unit)?,
+        val onDelete: (() -> Unit)?,
+        val url: String?,
+    )
+
+    fun commentCard(author: Actor?, createdAt: Instant, editedAt: Instant?, body: String, verb: String, actions: CommentActions): JComponent {
+        val card = BorderLayoutPanel().apply {
+            border = JBUI.Borders.compound(JBUI.Borders.customLine(JBColor.border()), JBUI.Borders.empty(8, 10))
+            isOpaque = false
+        }
+        val bodyPane = pane().apply { setMarkdown(body.ifBlank { "*${MyMessageBundle.message("issue.detail.no.description")}*" }) }
+        val links = JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply { isOpaque = false }
+
+        fun showBody() {
+            card.removeAll()
+            card.addToTop(header(author, createdAt, editedAt, verb, links))
+            card.addToCenter(bodyPane)
+            card.revalidate()
+            card.repaint()
+        }
+
+        fun showEditor() {
+            val area = JBTextArea(body, 6, 40).apply { lineWrap = true; wrapStyleWord = true }
+            val error = JBLabel().apply { foreground = NamedColorUtil.getErrorForeground(); isVisible = false }
+            val save = JButton(MyMessageBundle.message("issue.detail.comment.save"))
+            val cancel = JButton(MyMessageBundle.message("issue.detail.comment.cancel")).apply { addActionListener { showBody() } }
+            save.addActionListener {
+                save.isEnabled = false
+                actions.onSave?.invoke(area.text) { failure ->
+                    save.isEnabled = true
+                    error.text = failure.orEmpty()
+                    error.isVisible = failure != null
+                }
+            }
+            card.removeAll()
+            card.addToTop(header(author, createdAt, editedAt, verb, null))
+            card.addToCenter(JBScrollPane(area))
+            card.addToBottom(BorderLayoutPanel().apply {
+                isOpaque = false
+                border = JBUI.Borders.emptyTop(6)
+                addToCenter(error)
+                addToRight(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(6), 0)).apply {
+                    isOpaque = false
+                    add(cancel)
+                    add(save)
+                })
+            })
+            card.revalidate()
+            card.repaint()
+            area.requestFocusInWindow()
+        }
+
+        actions.onSave?.let { links.add(ActionLink(MyMessageBundle.message("issue.detail.comment.edit")) { showEditor() }) }
+        actions.onDelete?.let { delete -> links.add(ActionLink(MyMessageBundle.message("issue.detail.comment.delete")) { delete() }) }
+        showBody()
+        return card
+    }
+
+    private fun header(author: Actor?, createdAt: Instant, editedAt: Instant?, verb: String, links: JComponent?): JComponent {
+        val login = author?.login ?: MyMessageBundle.message("issue.author.ghost")
+        val avatar = JBLabel()
+        author?.let { avatar.icon = service<AvatarCache>().icon(it.avatarUrl, 20) { avatar.repaint() } }
+        val text = JBLabel().apply {
+            val edited = if (editedAt != null) " · ${MyMessageBundle.message("issue.detail.edited")}" else ""
+            text = "<html><b>${esc(login)}</b> ${esc(verb)} ${esc(DateFormatUtil.formatPrettyDateTime(createdAt.toEpochMilli()))}${esc(edited)}</html>"
+            iconTextGap = JBUI.scale(6)
+            icon = avatar.icon
+        }
+        return BorderLayoutPanel().apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyBottom(6)
+            addToCenter(text)
+            links?.let { addToRight(it) }
+        }
+    }
+
+    /** One line for a timeline event, e.g. "octocat added the bug label · 3 days ago". */
+    fun eventRow(item: TimelineItem, issueLinkFor: (TimelineItem.Reference) -> String): JComponent? {
+        val who = "<b>${esc(item.actor?.login ?: MyMessageBundle.message("issue.author.ghost"))}</b>"
+        val html = when (item) {
+            is TimelineItem.Comment -> return null
+            is TimelineItem.Labeled -> MyMessageBundle.message(
+                if (item.added) "issue.event.labeled" else "issue.event.unlabeled", who, "<code>${esc(item.label.name)}</code>")
+            is TimelineItem.Assigned -> when {
+                item.assignee != null && item.assignee.login == item.actor?.login ->
+                    MyMessageBundle.message(if (item.added) "issue.event.self.assigned" else "issue.event.self.unassigned", who)
+                else -> MyMessageBundle.message(
+                    if (item.added) "issue.event.assigned" else "issue.event.unassigned", who,
+                    "<b>${esc(item.assignee?.login ?: MyMessageBundle.message("issue.author.ghost"))}</b>")
+            }
+            is TimelineItem.Closed -> MyMessageBundle.message(
+                when (item.stateReason) {
+                    IssueStateReason.NOT_PLANNED -> "issue.event.closed.not.planned"
+                    IssueStateReason.DUPLICATE -> "issue.event.closed.duplicate"
+                    IssueStateReason.COMPLETED -> "issue.event.closed.completed"
+                    else -> "issue.event.closed"
+                }, who)
+            is TimelineItem.Reopened -> MyMessageBundle.message("issue.event.reopened", who)
+            is TimelineItem.Renamed -> MyMessageBundle.message("issue.event.renamed", who, "<s>${esc(item.from)}</s>", "<b>${esc(item.to)}</b>")
+            is TimelineItem.Milestoned -> MyMessageBundle.message(
+                if (item.added) "issue.event.milestoned" else "issue.event.demilestoned", who, "<b>${esc(item.milestoneTitle)}</b>")
+            is TimelineItem.CrossReferenced -> {
+                val source = item.source
+                val link = "<a href=\"${esc(issueLinkFor(source))}\">${esc(source.repository)}#${source.number}</a> ${esc(source.title)}"
+                MyMessageBundle.message(if (item.willClose) "issue.event.will.close" else "issue.event.mentioned", who, link)
+            }
+        }
+        val time = esc(DateFormatUtil.formatPrettyDateTime(item.createdAt.toEpochMilli()))
+        return pane().apply {
+            font = JBFont.small()
+            setTrustedHtml("<span>$html · <font color=\"${hex()}\">$time</font></span>")
+            border = JBUI.Borders.emptyLeft(12)
+        }
+    }
+
+    private fun hex(): String = NamedColorUtil.getInactiveTextColor().let { "#%02x%02x%02x".format(it.red, it.green, it.blue) }
+
+    companion object {
+        fun esc(text: String): String = StringUtil.escapeXmlEntities(text)
+    }
+}

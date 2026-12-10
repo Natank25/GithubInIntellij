@@ -35,6 +35,9 @@
 
         <toolWindow id="GitHub Issues" anchor="left" secondary="true" icon="/icons/toolWindowIssues.svg"
                     factoryClass="io.github.natank25.issues.list.IssuesToolWindowFactory"/>
+
+        <fileEditorProvider implementation="io.github.natank25.issues.detail.IssueFileEditorProvider"/>
+        <editorTabTitleProvider implementation="io.github.natank25.issues.detail.IssueTabTitleProvider"/>
     </extensions>
 
     <actions>

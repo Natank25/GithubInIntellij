@@ -1,0 +1,24 @@
+{ "data": { "repository": { "issue": {
+  "id": "I_kwDOAbc123", "number": 17, "title": "Crash when opening settings", "state": "CLOSED", "stateReason": "COMPLETED",
+  "url": "https://github.com/octo/hello/issues/17", "createdAt": "2026-11-02T09:15:00Z", "updatedAt": "2026-12-01T18:40:12Z",
+  "closedAt": "2026-12-01T18:40:12Z",
+  "author": { "login": "octocat", "avatarUrl": "https://avatars.githubusercontent.com/u/1?v=4", "url": "https://github.com/octocat" },
+  "labels": { "nodes": [ { "id": "LA_1", "name": "bug", "color": "d73a4a", "description": null } ] },
+  "assignees": { "nodes": [] }, "milestone": null, "comments": { "totalCount": 1 },
+  "body": "Steps:\n1. Open settings\n2. Boom", "lastEditedAt": null, "viewerCanUpdate": true,
+  "timelineItems": {
+    "pageInfo": { "hasNextPage": true, "endCursor": "t1" },
+    "nodes": [
+      { "__typename": "LabeledEvent", "createdAt": "2026-11-02T09:16:00Z", "actor": { "login": "octocat", "avatarUrl": "a", "url": "u" },
+        "label": { "id": "LA_1", "name": "bug", "color": "d73a4a", "description": null } },
+      { "__typename": "AssignedEvent", "createdAt": "2026-11-02T09:17:00Z", "actor": { "login": "octocat", "avatarUrl": "a", "url": "u" },
+        "assignee": { "login": "hubot", "avatarUrl": "b", "url": "v" } },
+      { "__typename": "IssueComment", "id": "IC_1", "url": "https://github.com/octo/hello/issues/17#issuecomment-1",
+        "body": "Can reproduce on #16 too.", "createdAt": "2026-11-03T10:00:00Z", "updatedAt": "2026-11-03T11:00:00Z",
+        "lastEditedAt": "2026-11-03T11:00:00Z", "viewerCanUpdate": true, "viewerCanDelete": true,
+        "author": { "login": "hubot", "avatarUrl": "b", "url": "v" } },
+      { "__typename": "RenamedTitleEvent", "createdAt": "2026-11-03T12:00:00Z", "actor": null,
+        "previousTitle": "Crash", "currentTitle": "Crash when opening settings" }
+    ]
+  }
+} } } }

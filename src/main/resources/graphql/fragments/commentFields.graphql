@@ -1,0 +1,11 @@
+fragment CommentFields on IssueComment {
+  id
+  url
+  body
+  createdAt
+  updatedAt
+  lastEditedAt
+  viewerCanUpdate
+  viewerCanDelete
+  author { login avatarUrl url }
+}

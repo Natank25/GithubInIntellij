@@ -1,0 +1,45 @@
+#import "fragments/issueFields.graphql"
+#import "fragments/commentFields.graphql"
+query IssueDetail($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      ...IssueFields
+      body
+      lastEditedAt
+      viewerCanUpdate
+      timelineItems(
+        first: 100
+        after: $after
+        itemTypes: [
+          ISSUE_COMMENT, LABELED_EVENT, UNLABELED_EVENT, ASSIGNED_EVENT, UNASSIGNED_EVENT, CLOSED_EVENT,
+          REOPENED_EVENT, CROSS_REFERENCED_EVENT, RENAMED_TITLE_EVENT, MILESTONED_EVENT, DEMILESTONED_EVENT
+        ]
+      ) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          __typename
+          ... on IssueComment { ...CommentFields }
+          ... on LabeledEvent { createdAt actor { login avatarUrl url } label { id name color description } }
+          ... on UnlabeledEvent { createdAt actor { login avatarUrl url } label { id name color description } }
+          ... on AssignedEvent { createdAt actor { login avatarUrl url } assignee { ... on Actor { login avatarUrl url } } }
+          ... on UnassignedEvent { createdAt actor { login avatarUrl url } assignee { ... on Actor { login avatarUrl url } } }
+          ... on ClosedEvent { createdAt stateReason actor { login avatarUrl url } }
+          ... on ReopenedEvent { createdAt actor { login avatarUrl url } }
+          ... on RenamedTitleEvent { createdAt previousTitle currentTitle actor { login avatarUrl url } }
+          ... on MilestonedEvent { createdAt milestoneTitle actor { login avatarUrl url } }
+          ... on DemilestonedEvent { createdAt milestoneTitle actor { login avatarUrl url } }
+          ... on CrossReferencedEvent {
+            createdAt
+            willCloseTarget
+            actor { login avatarUrl url }
+            source {
+              __typename
+              ... on Issue { number title url repository { nameWithOwner } }
+              ... on PullRequest { number title url repository { nameWithOwner } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

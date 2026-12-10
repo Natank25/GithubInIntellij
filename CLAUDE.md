@@ -13,7 +13,8 @@ template's Marketplace release workflow was deleted on purpose, don't restore it
 rules forbid "JetBrains" in plugin names, and `verifyPlugin` enforces them.
 
 Issues management is being built in milestones (M0 foundation, M1 list, M2 detail, M3 create/edit, M4 branch and
-commit linking). M0 (plumbing) and M1 (the "GitHub Issues" tool window: list, filters, search) are done.
+commit linking). M0 (plumbing), M1 (the "GitHub Issues" tool window: list, filters, search) and M2 (issue
+view in an editor tab with comments) are done.
 
 ## Commands
 
@@ -62,8 +63,11 @@ Packages:
 - `issues/list/`: the tool window. `IssueFilter` + `SearchQueryBuilder` (filter to GitHub search syntax),
   `IssueListViewModel` (StateFlow state, debounced reloads, paging), and the Swing parts: `IssueListPanel`,
   `IssueFilterBar`, `IssueCellRenderer`, `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
+- `issues/detail/`: one issue per editor tab. `IssueVirtualFile` (get it from the `IssueFiles` service so each
+  issue has one tab; open with `IssueEditorOpener`), `IssueFileEditorProvider`, `IssueDetailViewModel`,
+  `IssueDetailPanel`, `TimelineViews`, `CommentComposer`.
 - `ui/`: shared UI: `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
-  `GitHubApiError.toUserMessage()`.
+  `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.
 - `PluginScope`: project coroutine scope; UI gets a `childScope()` that it cancels on dispose.
 - `settings/`: Settings > Tools > GH InPlace (host and personal access token).
 
@@ -89,13 +93,18 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - **Avoid experimental UI APIs** such as the `listCellRenderer {}` DSL; use `ColoredListCellRenderer`.
 - **Disposables:** register listeners and resources with a parent `Disposable` (a service or the tool window
   content) so the plugin can be unloaded without a restart.
+- **HTML from GitHub is untrusted.** Swing HTML (JEditorPane, and JLabel with `<html>`) can instantiate Java
+  classes from `<object>` tags. Markdown goes through `MarkdownRenderer` (which sanitizes); any other GitHub text
+  put into HTML must be escaped with `StringUtil.escapeXmlEntities`. `MarkdownPane.setTrustedHtml` is only for
+  HTML we build ourselves from escaped parts.
 - **Secrets:** tokens go only in `PasswordSafe`. Never log them, write them to files, or put them in persisted state.
 - **Bundled GitHub plugin:** we depend on `org.jetbrains.plugins.github`, but only for repository detection
   (`GHHostedRepositoriesManager`, `GHGitRepositoryMapping`, `GHRepositoryCoordinates`, `GithubServerPath`), and only
   in `repo/`. Do not use its account or token classes (`GHAccountManager`, `GHAccountsUtil`, `GHCompatibilityUtil`):
   they are internal API from 2026.3 on, which is why sign-in is our own token plus `gh`. Before using any other class
   from it, check that it is not `@ApiStatus.Internal`, and run `verifyPlugin`.
-- **Known verifier noise:** "deprecated/experimental `ToolWindowFactory.*` overridden/invoked" comes from bridge
+- **Known verifier noise:** "deprecated/experimental `ToolWindowFactory.*` / `EditorTabTitleProvider.*`
+  overridden/invoked" comes from bridge
   methods Kotlin generates for the interface's default methods, not from our code. Ignore those, but treat any
   other new deprecated, experimental or internal usage as something to fix.
 - **API lookup:** when you are unsure of a platform API, check the sources of the IntelliJ jars in the Gradle cache,
@@ -110,6 +119,10 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - Test the GitHub API layer with `FakeHttpExecutor` and JSON fixtures in `src/test/resources/fixtures/` (written in
   GitHub's response shape), never against live GitHub.
 - See `PluginSmokeTest.kt` for the platform-test template.
+- Light platform tests use a `FileEditorManager` that only creates text editors; test `FileEditorProvider`s by
+  calling them directly (see `IssueEditorTest`).
+- Platform tests that may reach the auth chain must use a fake host such as `example.invalid`, so no real token
+  (e.g. from `gh` on the developer's machine) is used and nothing goes to the network.
 
 ## Git and workflow
 
