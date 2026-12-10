@@ -42,6 +42,7 @@
         <applicationConfigurable id="io.github.natank25.settings.issues" parentId="io.github.natank25.settings.account"
                                  instance="io.github.natank25.settings.GitHubIssuesConfigurable"
                                  key="settings.issues.display.name"/>
+        <fileEditorProvider implementation="io.github.natank25.projects.board.ProjectBoardEditorProvider"/>
         <statusBarWidgetFactory id="GHInPlace.CurrentIssue" implementation="io.github.natank25.issues.vcs.CurrentIssueWidgetFactory"/>
         <vcs.commitMessageProvider implementation="io.github.natank25.issues.vcs.ClosesIssueCommitMessageProvider"/>
         <completion.contributor language="any" implementationClass="io.github.natank25.issues.vcs.IssueReferenceCompletionContributor"/>
@@ -56,6 +57,7 @@
         <action id="GHInPlace.Issue.Close" class="io.github.natank25.issues.edit.CloseIssueAction"/>
         <action id="GHInPlace.Issue.CloseNotPlanned" class="io.github.natank25.issues.edit.CloseIssueNotPlannedAction"/>
         <action id="GHInPlace.Issue.Reopen" class="io.github.natank25.issues.edit.ReopenIssueAction"/>
+        <action id="GHInPlace.Project.OpenBoard" class="io.github.natank25.projects.board.OpenProjectBoardAction"/>
         <action id="GHInPlace.Issue.CreateBranch" class="io.github.natank25.issues.vcs.CreateBranchForIssueAction"/>
         <group id="GHInPlace.IssueList.Popup">
             <reference ref="GHInPlace.Issue.OpenInBrowser"/>

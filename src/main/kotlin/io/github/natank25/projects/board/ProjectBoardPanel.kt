@@ -1,0 +1,471 @@
+package io.github.natank25.projects.board
+
+import com.intellij.ide.BrowserUtil
+import com.intellij.ide.util.PropertiesComponent
+import com.intellij.openapi.actionSystem.ActionGroup
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnAction
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DataSink
+import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.UiDataProvider
+import com.intellij.openapi.application.EDT
+import com.intellij.openapi.components.service
+import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.project.DumbAware
+import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
+import com.intellij.ui.AnimatedIcon
+import com.intellij.ui.CollectionComboBoxModel
+import com.intellij.ui.CollectionListModel
+import com.intellij.ui.ColoredListCellRenderer
+import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.JBColor
+import com.intellij.ui.PopupHandler
+import com.intellij.ui.SearchTextField
+import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.components.ActionLink
+import com.intellij.ui.components.JBCheckBox
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBList
+import com.intellij.ui.components.JBPanelWithEmptyText
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.util.ui.ColorIcon
+import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.NamedColorUtil
+import com.intellij.util.ui.components.BorderLayoutPanel
+import io.github.natank25.MyMessageBundle
+import io.github.natank25.api.GitHubApiError
+import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.api.model.ItemContent
+import io.github.natank25.api.model.ProjectItem
+import io.github.natank25.api.model.ProjectOption
+import io.github.natank25.api.model.ProjectSummary
+import io.github.natank25.api.model.SingleSelectField
+import io.github.natank25.issues.IssuesChangedListener
+import io.github.natank25.issues.detail.IssueEditorOpener
+import io.github.natank25.issues.list.IssueDataKeys
+import io.github.natank25.projects.ProjectsRepository
+import io.github.natank25.repo.GitHubRepoContext
+import io.github.natank25.settings.GitHubAccountConfigurable
+import io.github.natank25.ui.notifyFailure
+import io.github.natank25.ui.plainForSwing
+import io.github.natank25.ui.toUserMessage
+import com.intellij.openapi.util.text.StringUtil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import java.awt.CardLayout
+import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.Rectangle
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import javax.swing.Box
+import javax.swing.BoxLayout
+import javax.swing.DropMode
+import javax.swing.JComponent
+import javax.swing.JList
+import javax.swing.JPanel
+import javax.swing.ListSelectionModel
+import javax.swing.Scrollable
+import javax.swing.ScrollPaneConstants
+import javax.swing.SwingConstants
+import javax.swing.SwingUtilities
+import javax.swing.TransferHandler
+import javax.swing.event.DocumentEvent
+
+/**
+ * The project board tab: a GitHub Project's items in one column per option of a single-select field (normally
+ * Status). Drag a card, or use "Move to", to change its option. Follows the repository selected in the GitHub
+ * Issues tool window.
+ */
+class ProjectBoardPanel(private val project: Project, private val scope: CoroutineScope) : BorderLayoutPanel(), UiDataProvider {
+    private val repository = project.service<ProjectsRepository>()
+    private val properties = PropertiesComponent.getInstance(project)
+    private var repo: RepoCoordinates? = null
+    private var viewModel: ProjectBoardViewModel? = null
+    private var viewModelScope: CoroutineScope? = null
+
+    private val projectCombo = ComboBox<ProjectSummary>().apply { renderer = ProjectRenderer() }
+    private val fieldLabel = JBLabel(MyMessageBundle.message("board.field"))
+    private val fieldCombo = ComboBox<SingleSelectField>().apply { renderer = FieldRenderer() }
+    private val search = SearchTextField(false).apply { textEditor.emptyText.text = MyMessageBundle.message("board.search.empty") }
+    private val onlyRepository = JBCheckBox(MyMessageBundle.message("board.only.repository"), properties.getBoolean(ONLY_REPOSITORY_KEY))
+    private val loadingLabel = JBLabel(AnimatedIcon.Default())
+    private var updatingControls = false
+
+    private val columnsPanel = ColumnsPanel()
+    private val message = JBPanelWithEmptyText()
+    private val cards = CardLayout()
+    private val center = JPanel(cards)
+    private var columnKey: List<String> = emptyList()
+    private val columnViews = mutableListOf<ColumnView>()
+    private var selectedItemId: String? = null
+
+    val preferredFocus: JComponent get() = search.textEditor
+
+    init {
+        addToTop(toolbar())
+        center.add(JBScrollPane(columnsPanel, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED)
+            .apply { border = JBUI.Borders.empty() }, BOARD)
+        center.add(message, MESSAGE)
+        addToCenter(center)
+        showMessage(MyMessageBundle.message("board.loading"))
+
+        projectCombo.addActionListener {
+            if (!updatingControls) (projectCombo.selectedItem as? ProjectSummary)?.let { viewModel?.selectProject(it) }
+        }
+        fieldCombo.addActionListener {
+            if (!updatingControls) (fieldCombo.selectedItem as? SingleSelectField)?.let { viewModel?.selectField(it) }
+        }
+        search.addDocumentListener(object : DocumentAdapter() {
+            override fun textChanged(e: DocumentEvent) {
+                viewModel?.setQuery(search.text)
+            }
+        })
+        onlyRepository.addActionListener {
+            properties.setValue(ONLY_REPOSITORY_KEY, onlyRepository.isSelected)
+            viewModel?.setOnlyRepository(onlyRepositoryName())
+        }
+
+        scope.launch(Dispatchers.EDT) {
+            project.service<GitHubRepoContext>().selected.collect(::showRepository)
+        }
+        project.messageBus.connect(scope).subscribe(IssuesChangedListener.TOPIC, IssuesChangedListener { _, _ ->
+            scope.launch(Dispatchers.EDT) { viewModel?.load() }
+        })
+    }
+
+    private fun toolbar(): JComponent = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(4))).apply {
+        add(JBLabel(MyMessageBundle.message("board.project")))
+        add(projectCombo)
+        add(fieldLabel)
+        add(fieldCombo)
+        add(search)
+        add(onlyRepository)
+        add(ActionLink(MyMessageBundle.message("issue.list.action.refresh")) { viewModel?.load(refresh = true) })
+        add(ActionLink(MyMessageBundle.message("board.open.on.github")) {
+            viewModel?.state?.value?.project?.let { BrowserUtil.browse(it.url) }
+        })
+        add(loadingLabel)
+    }
+
+    private fun onlyRepositoryName(): String? = if (onlyRepository.isSelected) repo?.fullName else null
+
+    private fun showRepository(newRepo: RepoCoordinates?) {
+        viewModelScope?.cancel()
+        viewModel = null
+        repo = newRepo
+        if (newRepo == null) {
+            showMessage(MyMessageBundle.message("issue.list.no.repository"))
+            return
+        }
+        val childScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
+        val model = ProjectBoardViewModel(childScope, RepositoryBoardSource(newRepo, repository))
+        viewModelScope = childScope
+        viewModel = model
+        model.setOnlyRepository(onlyRepositoryName())
+        model.setQuery(search.text)
+        childScope.launch(Dispatchers.EDT) { model.state.collect(::render) }
+        childScope.launch(Dispatchers.EDT) {
+            model.moveFailures.collect { notifyFailure(project, MyMessageBundle.message("board.move.failed"), it) }
+        }
+        model.load()
+    }
+
+    private fun render(state: BoardState) {
+        updatingControls = true
+        try {
+            if ((projectCombo.model as? CollectionComboBoxModel<ProjectSummary>)?.items != state.projects) {
+                projectCombo.model = CollectionComboBoxModel(state.projects)
+            }
+            projectCombo.selectedItem = state.project
+            if ((fieldCombo.model as? CollectionComboBoxModel<SingleSelectField>)?.items != state.fields) {
+                fieldCombo.model = CollectionComboBoxModel(state.fields)
+            }
+            fieldCombo.selectedItem = state.field
+            fieldCombo.isVisible = state.fields.size > 1
+            fieldLabel.isVisible = fieldCombo.isVisible
+        } finally {
+            updatingControls = false
+        }
+        loadingLabel.isVisible = state.loading
+        val error = state.error
+        when {
+            error != null -> showError(error)
+            state.project == null && state.loading -> showMessage(MyMessageBundle.message("board.loading"))
+            state.project == null -> showMessage(MyMessageBundle.message("board.no.projects", repo?.fullName.orEmpty()))
+            state.field == null && state.loading -> showMessage(MyMessageBundle.message("board.loading"))
+            state.field == null -> showMessage(MyMessageBundle.message("board.no.field"))
+            else -> {
+                renderColumns(state)
+                cards.show(center, BOARD)
+            }
+        }
+    }
+
+    private fun showMessage(text: String) {
+        message.emptyText.clear()
+        message.emptyText.appendLine(text)
+        cards.show(center, MESSAGE)
+    }
+
+    private fun showError(error: GitHubApiError) {
+        val text = message.emptyText
+        text.clear()
+        if (error is GitHubApiError.MissingScopes) {
+            text.appendLine(MyMessageBundle.message("board.scopes.title"))
+            text.appendLine(MyMessageBundle.message("board.scopes.token"), SimpleTextAttributes.GRAYED_ATTRIBUTES, null)
+            text.appendLine(MyMessageBundle.message("board.scopes.gh"), SimpleTextAttributes.GRAYED_ATTRIBUTES, null)
+            text.appendLine(MyMessageBundle.message("board.open.settings"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
+                ShowSettingsUtil.getInstance().showSettingsDialog(project, GitHubAccountConfigurable::class.java)
+            }
+        } else {
+            text.appendLine(error.toUserMessage())
+        }
+        text.appendLine(MyMessageBundle.message("issue.list.retry"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { viewModel?.load(refresh = true) }
+        cards.show(center, MESSAGE)
+    }
+
+    private fun renderColumns(state: BoardState) {
+        val columns = state.columns
+        val fieldName = state.field?.name.orEmpty()
+        val key = columns.map { "${it.option?.id}|${it.option?.name}|${it.option?.color}|${it.option?.description}" } + fieldName
+        if (key != columnKey) {
+            columnKey = key
+            columnsPanel.removeAll()
+            columnViews.clear()
+            for (column in columns) {
+                val view = ColumnView(column.option, fieldName)
+                columnViews += view
+                columnsPanel.add(view.component)
+                columnsPanel.add(Box.createHorizontalStrut(JBUI.scale(COLUMN_GAP)))
+            }
+            columnsPanel.revalidate()
+            columnsPanel.repaint()
+        }
+        columns.zip(columnViews).forEach { (column, view) -> view.update(column.items) }
+        if (columns.none { column -> column.items.any { it.id == selectedItemId } }) selectedItemId = null
+    }
+
+    private fun selectedItem(): ProjectItem? =
+        selectedItemId?.let { id -> viewModel?.state?.value?.items?.firstOrNull { it.id == id } }
+
+    private fun repoFor(nameWithOwner: String): RepoCoordinates? {
+        val server = repo?.server ?: return null
+        val parts = nameWithOwner.split('/', limit = 2).takeIf { it.size == 2 } ?: return null
+        return RepoCoordinates(server, parts[0], parts[1])
+    }
+
+    private fun open(item: ProjectItem) {
+        when (val content = item.content) {
+            is ItemContent.IssueItem -> repoFor(content.repository)?.let { IssueEditorOpener.open(project, it, content.issue.number) }
+            is ItemContent.PullRequestItem -> BrowserUtil.browse(content.url)
+            is ItemContent.DraftItem -> viewModel?.state?.value?.project?.let { BrowserUtil.browse(it.url) }
+        }
+    }
+
+    override fun uiDataSnapshot(sink: DataSink) {
+        val content = selectedItem()?.content as? ItemContent.IssueItem ?: return
+        val issueRepo = repoFor(content.repository) ?: return
+        sink[IssueDataKeys.ISSUE] = content.issue
+        sink[IssueDataKeys.REPO] = issueRepo
+    }
+
+    /** One column: header with the option's color, name and count, then the cards. */
+    private inner class ColumnView(val option: ProjectOption?, fieldName: String) {
+        private val model = CollectionListModel<ProjectItem>()
+        private val count = JBLabel().apply { foreground = NamedColorUtil.getInactiveTextColor() }
+        private val transfer = CardTransferHandler(this)
+        val list = JBList(model).apply {
+            cellRenderer = BoardCardRenderer({ repo?.fullName }, { JBUI.scale(COLUMN_WIDTH) })
+            selectionMode = ListSelectionModel.SINGLE_SELECTION
+            dragEnabled = true
+            dropMode = DropMode.ON
+            transferHandler = transfer
+            emptyText.text = MyMessageBundle.message("board.column.empty")
+        }
+        val component: JComponent
+
+        init {
+            val name = option?.name ?: MyMessageBundle.message("board.column.none", fieldName)
+            val header = JBLabel(plainForSwing(name), option?.let { ColorIcon(10, it.color.toColor()) }, SwingConstants.LEADING).apply {
+                putClientProperty("html.disable", true)
+                font = JBUI.Fonts.label().asBold()
+                option?.description?.let { toolTipText = "<html>${StringUtil.escapeXmlEntities(it)}</html>" }
+            }
+            val scroll = JBScrollPane(list).apply {
+                border = JBUI.Borders.customLine(JBColor.border(), 1)
+                viewport.transferHandler = transfer
+            }
+            component = BorderLayoutPanel().apply {
+                addToTop(BorderLayoutPanel().apply {
+                    isOpaque = false
+                    border = JBUI.Borders.empty(6, 2)
+                    addToLeft(header)
+                    addToRight(count)
+                })
+                addToCenter(scroll)
+                transferHandler = transfer
+                val width = JBUI.scale(COLUMN_WIDTH)
+                preferredSize = Dimension(width, JBUI.scale(200))
+                minimumSize = Dimension(width, 0)
+                maximumSize = Dimension(width, Int.MAX_VALUE)
+            }
+            list.addListSelectionListener { event ->
+                if (event.valueIsAdjusting) return@addListSelectionListener
+                val value = list.selectedValue ?: return@addListSelectionListener
+                selectedItemId = value.id
+                columnViews.filter { it !== this }.forEach { it.list.clearSelection() }
+            }
+            list.addMouseListener(object : MouseAdapter() {
+                override fun mousePressed(e: MouseEvent) {
+                    if (!SwingUtilities.isRightMouseButton(e)) return
+                    val index = list.locationToIndex(e.point)
+                    if (index >= 0 && list.getCellBounds(index, index)?.contains(e.point) == true) list.selectedIndex = index
+                }
+
+                override fun mouseClicked(e: MouseEvent) {
+                    if (e.clickCount == 2 && SwingUtilities.isLeftMouseButton(e)) list.selectedValue?.let(::open)
+                }
+            })
+            list.addKeyListener(object : KeyAdapter() {
+                override fun keyPressed(e: KeyEvent) {
+                    if (e.keyCode == KeyEvent.VK_ENTER) list.selectedValue?.let(::open)
+                }
+            })
+            PopupHandler.installPopupMenu(list, popupGroup(), POPUP_PLACE)
+        }
+
+        fun update(items: List<ProjectItem>) {
+            if (model.items != items) {
+                model.replaceAll(items)
+                items.indexOfFirst { it.id == selectedItemId }.takeIf { it >= 0 }?.let { list.selectedIndex = it }
+            }
+            count.text = items.size.toString()
+        }
+    }
+
+    private inner class CardTransferHandler(private val column: ColumnView) : TransferHandler() {
+        override fun getSourceActions(c: JComponent) = MOVE
+
+        override fun createTransferable(c: JComponent): Transferable? =
+            ((c as? JList<*>)?.selectedValue as? ProjectItem)?.let { ItemTransferable(it.id) }
+
+        override fun canImport(support: TransferSupport) = support.isDataFlavorSupported(ITEM_FLAVOR)
+
+        override fun importData(support: TransferSupport): Boolean {
+            if (!canImport(support)) return false
+            val itemId = support.transferable.getTransferData(ITEM_FLAVOR) as? String ?: return false
+            viewModel?.move(itemId, column.option?.id)
+            return true
+        }
+    }
+
+    private class ItemTransferable(private val itemId: String) : Transferable {
+        override fun getTransferDataFlavors() = arrayOf(ITEM_FLAVOR)
+        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == ITEM_FLAVOR
+        override fun getTransferData(flavor: DataFlavor): Any = itemId
+    }
+
+    private fun popupGroup(): ActionGroup = DefaultActionGroup().apply {
+        add(object : DumbAwareAction(MyMessageBundle.message("board.action.open")) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = selectedItem() != null
+            }
+
+            override fun actionPerformed(e: AnActionEvent) {
+                selectedItem()?.let(::open)
+            }
+        })
+        add(MoveToGroup())
+        addSeparator()
+        ActionManager.getInstance().getAction("GHInPlace.IssueList.Popup")?.let(::add)
+    }
+
+    /** "Move to" submenu: every column but the item's own. */
+    private inner class MoveToGroup : ActionGroup(MyMessageBundle.message("board.move.to"), true), DumbAware {
+        override fun getActionUpdateThread() = ActionUpdateThread.EDT
+
+        override fun getChildren(e: AnActionEvent?): Array<AnAction> {
+            val item = selectedItem() ?: return AnAction.EMPTY_ARRAY
+            val field = viewModel?.state?.value?.field ?: return AnAction.EMPTY_ARRAY
+            val current = item.optionId?.takeIf { id -> field.options.any { it.id == id } }
+            val targets: List<ProjectOption?> = listOf<ProjectOption?>(null) + field.options
+            return targets.filter { it?.id != current }.map { option ->
+                object : DumbAwareAction() {
+                    init {
+                        templatePresentation.setText(plainForSwing(option?.name ?: MyMessageBundle.message("board.column.none", field.name)), false)
+                        templatePresentation.icon = option?.let { ColorIcon(10, it.color.toColor()) }
+                    }
+
+                    override fun actionPerformed(e: AnActionEvent) {
+                        viewModel?.move(item.id, option?.id)
+                    }
+                }
+            }.toTypedArray()
+        }
+    }
+
+    /** Lays the columns out side by side, filling the height and scrolling sideways. */
+    private class ColumnsPanel : JPanel(), Scrollable {
+        init {
+            layout = BoxLayout(this, BoxLayout.X_AXIS)
+            border = JBUI.Borders.empty(4, 8)
+        }
+
+        override fun getPreferredScrollableViewportSize(): Dimension = preferredSize
+        override fun getScrollableUnitIncrement(visibleRect: Rectangle, orientation: Int, direction: Int) = JBUI.scale(24)
+        override fun getScrollableBlockIncrement(visibleRect: Rectangle, orientation: Int, direction: Int) = visibleRect.width
+        override fun getScrollableTracksViewportWidth() = (parent?.width ?: 0) > preferredSize.width
+        override fun getScrollableTracksViewportHeight() = true
+    }
+
+    private class ProjectRenderer : ColoredListCellRenderer<ProjectSummary>() {
+        override fun customizeCellRenderer(list: JList<out ProjectSummary>, value: ProjectSummary?, index: Int, selected: Boolean, hasFocus: Boolean) {
+            value ?: return
+            append(value.title)
+            append("  #${value.number}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+        }
+    }
+
+    private class FieldRenderer : ColoredListCellRenderer<SingleSelectField>() {
+        override fun customizeCellRenderer(list: JList<out SingleSelectField>, value: SingleSelectField?, index: Int, selected: Boolean, hasFocus: Boolean) {
+            value?.let { append(it.name) }
+        }
+    }
+
+    private companion object {
+        const val BOARD = "board"
+        const val MESSAGE = "message"
+        const val COLUMN_WIDTH = 280
+        const val COLUMN_GAP = 10
+        const val POPUP_PLACE = "GHInPlace.ProjectBoard.Popup"
+        const val ONLY_REPOSITORY_KEY = "io.github.natank25.board.onlyRepository"
+        val ITEM_FLAVOR = DataFlavor(DataFlavor.javaJVMLocalObjectMimeType + ";class=java.lang.String", "GitHub project item")
+    }
+}
+
+/** [BoardSource] for one repository, through [ProjectsRepository]. */
+internal class RepositoryBoardSource(private val repo: RepoCoordinates, private val repository: ProjectsRepository) : BoardSource {
+    override suspend fun projects(refresh: Boolean) = repository.projects(repo, refresh)
+    override suspend fun fields(projectId: String, refresh: Boolean) = repository.singleSelectFields(repo.server, projectId, refresh)
+    override suspend fun items(projectId: String, fieldName: String) = repository.items(repo.server, projectId, fieldName)
+    override suspend fun setOption(projectId: String, itemId: String, fieldId: String, optionId: String?) =
+        repository.setOption(repo.server, projectId, itemId, fieldId, optionId)
+    override fun rememberedProject() = repository.rememberedProject(repo)
+    override fun rememberProject(projectId: String) = repository.rememberProject(repo, projectId)
+    override fun rememberedField(projectId: String) = repository.rememberedField(projectId)
+    override fun rememberField(projectId: String, fieldId: String) = repository.rememberField(projectId, fieldId)
+}

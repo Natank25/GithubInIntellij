@@ -91,9 +91,16 @@ class GitHubGraphQLClient(
         return when {
             "RATE_LIMITED" in types -> GitHubApiError.RateLimited(resetAt(response))
             "NOT_FOUND" in types -> GitHubApiError.NotFound(messages.firstOrNull().orEmpty())
+            "INSUFFICIENT_SCOPES" in types -> GitHubApiError.MissingScopes(requiredScopes(messages))
             else -> GitHubApiError.GraphQL(messages.ifEmpty { listOf("Unknown GraphQL error") })
         }
     }
+
+    /** From "... requires one of the following scopes: ['read:project'], but your token has ...". */
+    private fun requiredScopes(messages: List<String>): List<String> = messages
+        .firstNotNullOfOrNull { REQUIRED_SCOPES.find(it) }
+        ?.groupValues?.get(1)?.split(',')?.map { it.trim().trim('\'', '"') }?.filter { it.isNotEmpty() }
+        .orEmpty()
 
     private fun isRateLimited(response: HttpResponse): Boolean =
         response.header("x-ratelimit-remaining") == "0" ||
@@ -113,5 +120,6 @@ class GitHubGraphQLClient(
 
     private companion object {
         const val USER_AGENT = "GithubInJetbrains"
+        val REQUIRED_SCOPES = Regex("""following scopes: \[([^\]]*)]""")
     }
 }

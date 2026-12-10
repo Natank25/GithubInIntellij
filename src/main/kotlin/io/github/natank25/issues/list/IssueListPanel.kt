@@ -223,6 +223,7 @@ class IssueListPanel(private val project: Project, private val scope: CoroutineS
 
     private fun toolbarActions() = DefaultActionGroup(
         ActionManager.getInstance().getAction("GHInPlace.Issue.Create"),
+        ActionManager.getInstance().getAction("GHInPlace.Project.OpenBoard"),
         object : DumbAwareAction(MyMessageBundle.message("issue.list.action.refresh"), null, AllIcons.Actions.Refresh) {
             override fun getActionUpdateThread() = ActionUpdateThread.EDT
             override fun actionPerformed(e: AnActionEvent) {

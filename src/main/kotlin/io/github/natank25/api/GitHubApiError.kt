@@ -13,6 +13,9 @@ sealed interface GitHubApiError {
     /** The repository or object does not exist, or the token cannot see it. */
     data class NotFound(val message: String) : GitHubApiError
 
+    /** The token lacks a scope the request needs, such as `read:project`. [scopes]: any one of them is enough. */
+    data class MissingScopes(val scopes: List<String>) : GitHubApiError
+
     /** GitHub answered with errors in the GraphQL response body. */
     data class GraphQL(val messages: List<String>) : GitHubApiError
 

@@ -1,0 +1,36 @@
+#import "fragments/issueFields.graphql"
+query ProjectItems($projectId: ID!, $fieldName: String!, $after: String) {
+  node(id: $projectId) {
+    ... on ProjectV2 {
+      items(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          isArchived
+          fieldValueByName(name: $fieldName) {
+            __typename
+            ... on ProjectV2ItemFieldSingleSelectValue { optionId }
+          }
+          content {
+            __typename
+            ... on Issue {
+              ...IssueFields
+              repository { nameWithOwner }
+            }
+            ... on PullRequest {
+              id
+              number
+              title
+              url
+              state
+              isDraft
+              author { login avatarUrl url }
+              repository { nameWithOwner }
+            }
+            ... on DraftIssue { id title }
+          }
+        }
+      }
+    }
+  }
+}

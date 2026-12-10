@@ -16,7 +16,9 @@ Issues management was built in milestones M0 to M4 and is complete: M0 (plumbing
 tool window: list, filters, search), M2 (issue view in an editor tab with comments), M3 (create, edit,
 close/reopen) and M4 (branches and commits: create a branch from an issue, the current branch's issue in the status
 bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git log, Settings > Tools > GH InPlace >
-Issues). Pull requests and GitHub Projects are next; nothing is planned in detail yet.
+Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
+Status, cards moved by drag and drop). Pull requests and the rest of Projects are next; nothing is planned in
+detail yet.
 
 ## Commands
 
@@ -79,7 +81,13 @@ Packages:
   (Git4Idea `GitBrancher`, then GitHub's `createLinkedBranch`), `CurrentIssueWidget` (status bar),
   `CommitMessageSupport` ("Closes #N" provider, `#` completion from a prefetched snapshot, since completion must
   not wait for the network), `IssueLinksStartupActivity` (asks once to add an `IssueNavigationLink` for `#N`).
-- `ui/`: shared UI: `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (Write/Preview tabs),
+- `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, fields, items, setting an item's option;
+  remembers the board's project and field), API in `api/ProjectsApi` (needs the `read:project` / `project` token
+  scopes; GitHub's `INSUFFICIENT_SCOPES` becomes `GitHubApiError.MissingScopes`).
+- `projects/board/`: the board in an editor tab (`ProjectBoardFiles`, `ProjectBoardEditorProvider`, opened by
+  `GHInPlace.Project.OpenBoard`), `ProjectBoardViewModel` (columns, filter, optimistic moves rolled back on
+  failure), `ProjectBoardPanel` (Swing, drag and drop, "Move to" menu), `BoardCardRenderer`.
+- `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (Write/Preview tabs),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
   `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.
 - `PluginScope`: project coroutine scope; UI gets a `childScope()` that it cancels on dispose.
@@ -114,8 +122,9 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   content) so the plugin can be unloaded without a restart.
 - **HTML from GitHub is untrusted.** Swing HTML (JEditorPane, and JLabel with `<html>`) can instantiate Java
   classes from `<object>` tags. Markdown goes through `MarkdownRenderer` (which sanitizes); any other GitHub text
-  put into HTML must be escaped with `StringUtil.escapeXmlEntities`. `MarkdownPane.setTrustedHtml` is only for
-  HTML we build ourselves from escaped parts.
+  put into HTML must be escaped with `StringUtil.escapeXmlEntities`. GitHub text shown as a plain label, menu
+  item or tooltip goes through `plainForSwing`, because Swing renders text starting with `<html>` as HTML.
+  `MarkdownPane.setTrustedHtml` is only for HTML we build ourselves from escaped parts.
 - **Secrets:** tokens go only in `PasswordSafe`. Never log them, write them to files, or put them in persisted state.
 - **Bundled GitHub plugin:** we depend on `org.jetbrains.plugins.github`, but only for repository detection
   (`GHHostedRepositoriesManager`, `GHGitRepositoryMapping`, `GHRepositoryCoordinates`, `GithubServerPath`), and only

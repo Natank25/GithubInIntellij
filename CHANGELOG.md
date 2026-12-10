@@ -30,6 +30,10 @@
 - Dates and times follow the system locale and the desktop's 12/24-hour clock, with a choice of format and
   clock in Settings > Tools > GH InPlace
 
+- Project board: a GitHub Project of the repository in an editor tab, with one column per Status (or another
+  single-select field). Drag a card or use "Move To" to change its status; filter by text, number, label or
+  user, or to this repository. Open it from the GitHub Issues tool window toolbar or Find Action
+
 ### Fixed
 
 - Messages with an apostrophe and a parameter, such as "Can't reach GitHub: …", lost the apostrophe and showed

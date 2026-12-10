@@ -1,0 +1,43 @@
+{
+  "data": {
+    "node": {
+      "items": {
+        "pageInfo": { "hasNextPage": false, "endCursor": "c5" },
+        "nodes": [
+          {
+            "id": "PVTI_issue",
+            "isArchived": false,
+            "fieldValueByName": { "__typename": "ProjectV2ItemFieldSingleSelectValue", "optionId": "o_doing" },
+            "content": {
+              "__typename": "Issue",
+              "id": "I_17", "number": 17, "title": "Crash when opening settings", "state": "OPEN", "stateReason": null,
+              "url": "https://github.com/octo/hello/issues/17",
+              "createdAt": "2026-12-01T10:00:00Z", "updatedAt": "2026-12-09T10:00:00Z", "closedAt": null,
+              "author": { "login": "octo", "avatarUrl": "https://avatars/octo", "url": "https://github.com/octo" },
+              "labels": { "nodes": [ { "id": "L_1", "name": "bug", "color": "d73a4a", "description": null } ] },
+              "assignees": { "nodes": [ { "login": "mona", "avatarUrl": "https://avatars/mona", "url": "https://github.com/mona" } ] },
+              "milestone": null,
+              "comments": { "totalCount": 2 },
+              "repository": { "nameWithOwner": "octo/hello" }
+            }
+          },
+          {
+            "id": "PVTI_pr",
+            "isArchived": false,
+            "fieldValueByName": { "__typename": "ProjectV2ItemFieldSingleSelectValue", "optionId": "o_done" },
+            "content": {
+              "__typename": "PullRequest",
+              "id": "PR_5", "number": 5, "title": "Fix the crash", "url": "https://github.com/octo/other/pull/5",
+              "state": "MERGED", "isDraft": false,
+              "author": { "login": "mona", "avatarUrl": "https://avatars/mona", "url": "https://github.com/mona" },
+              "repository": { "nameWithOwner": "octo/other" }
+            }
+          },
+          { "id": "PVTI_draft", "isArchived": false, "fieldValueByName": null, "content": { "__typename": "DraftIssue", "id": "DI_1", "title": "Write docs" } },
+          { "id": "PVTI_archived", "isArchived": true, "fieldValueByName": null, "content": { "__typename": "DraftIssue", "id": "DI_2", "title": "Old" } },
+          { "id": "PVTI_redacted", "isArchived": false, "fieldValueByName": null, "content": null }
+        ]
+      }
+    }
+  }
+}

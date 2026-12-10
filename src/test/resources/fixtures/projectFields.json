@@ -1,0 +1,28 @@
+{
+  "data": {
+    "node": {
+      "fields": {
+        "nodes": [
+          { "__typename": "ProjectV2Field" },
+          {
+            "__typename": "ProjectV2SingleSelectField",
+            "id": "PVTSSF_status",
+            "name": "Status",
+            "options": [
+              { "id": "o_todo", "name": "Todo", "color": "GRAY", "description": "" },
+              { "id": "o_doing", "name": "In Progress", "color": "YELLOW", "description": "Being worked on" },
+              { "id": "o_done", "name": "Done", "color": "PURPLE", "description": "" }
+            ]
+          },
+          { "__typename": "ProjectV2IterationField" },
+          {
+            "__typename": "ProjectV2SingleSelectField",
+            "id": "PVTSSF_priority",
+            "name": "Priority",
+            "options": [ { "id": "o_p1", "name": "P1", "color": "SOMETHING_NEW", "description": null } ]
+          }
+        ]
+      }
+    }
+  }
+}

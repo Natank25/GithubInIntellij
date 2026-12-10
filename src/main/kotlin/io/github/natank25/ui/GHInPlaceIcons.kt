@@ -13,6 +13,7 @@ object GHInPlaceIcons {
     @JvmField val IssueClosed = load("/icons/issueClosed.svg")
     @JvmField val IssueNotPlanned = load("/icons/issueNotPlanned.svg")
     @JvmField val Comment = load("/icons/comment.svg")
+    @JvmField val ProjectBoard = load("/icons/projectBoard.svg")
 
     fun forIssue(issue: Issue): Icon = when {
         issue.state == IssueState.OPEN -> IssueOpen

@@ -12,6 +12,8 @@ fun GitHubApiError.toUserMessage(): String = when (this) {
         ?.let { MyMessageBundle.message("error.rate.limited.until", DateFormats.texts.time(it)) }
         ?: MyMessageBundle.message("error.rate.limited")
     is GitHubApiError.NotFound -> MyMessageBundle.message("error.not.found")
+    is GitHubApiError.MissingScopes -> MyMessageBundle.message("error.missing.scopes",
+        scopes.joinToString(" / ").ifEmpty { "?" }, scopes.firstOrNull()?.removePrefix("read:") ?: "project")
     is GitHubApiError.GraphQL -> MyMessageBundle.message("error.graphql", messages.joinToString("; "))
     is GitHubApiError.Http -> MyMessageBundle.message("error.http", status, message)
     is GitHubApiError.Network -> MyMessageBundle.message("error.network", message)

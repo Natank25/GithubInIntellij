@@ -135,7 +135,7 @@ internal fun parseTimelineItem(node: JsonObject): TimelineItem? {
     }
 }
 
-private fun JsonObject.typename(): String? = (this["__typename"] as? JsonPrimitive)?.contentOrNull
+internal fun JsonObject.typename(): String? = (this["__typename"] as? JsonPrimitive)?.contentOrNull
 
 @Serializable
 internal data class AddCommentData(val addComment: AddCommentPayload) {
