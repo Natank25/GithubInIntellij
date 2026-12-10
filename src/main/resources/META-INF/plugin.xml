@@ -32,5 +32,17 @@
         <applicationConfigurable id="io.github.natank25.settings.account" parentId="tools"
                                  instance="io.github.natank25.settings.GitHubAccountConfigurable"
                                  key="settings.display.name"/>
+
+        <toolWindow id="GitHub Issues" anchor="left" secondary="true" icon="/icons/toolWindowIssues.svg"
+                    factoryClass="io.github.natank25.issues.list.IssuesToolWindowFactory"/>
     </extensions>
+
+    <actions>
+        <action id="GHInPlace.Issue.OpenInBrowser" class="io.github.natank25.issues.list.OpenIssueInBrowserAction"/>
+        <action id="GHInPlace.Issue.CopyLink" class="io.github.natank25.issues.list.CopyIssueLinkAction"/>
+        <group id="GHInPlace.IssueList.Popup">
+            <reference ref="GHInPlace.Issue.OpenInBrowser"/>
+            <reference ref="GHInPlace.Issue.CopyLink"/>
+        </group>
+    </actions>
 </idea-plugin>

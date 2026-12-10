@@ -13,7 +13,7 @@ template's Marketplace release workflow was deleted on purpose, don't restore it
 rules forbid "JetBrains" in plugin names, and `verifyPlugin` enforces them.
 
 Issues management is being built in milestones (M0 foundation, M1 list, M2 detail, M3 create/edit, M4 branch and
-commit linking). M0, the plumbing below, is done.
+commit linking). M0 (plumbing) and M1 (the "GitHub Issues" tool window: list, filters, search) are done.
 
 ## Commands
 
@@ -24,7 +24,7 @@ Run everything through the Gradle wrapper. The IDE dependency is cached in `.int
 | Compile and run all checks | `./gradlew build` |
 | Run tests | `./gradlew test` |
 | Run one test class | `./gradlew test --tests 'io.github.natank25.PluginSmokeTest'` |
-| Plugin compatibility check (slow, ~2 min) | `./gradlew verifyPlugin` (must report "Compatible" with no internal API usage) |
+| Plugin compatibility check (slow, ~2 min) | `./gradlew verifyPlugin` (must report "Compatible" with no internal API usage; see below for known noise) |
 | Build the distributable ZIP | `./gradlew buildPlugin` (output in `build/distributions/`) |
 | Launch a sandbox IDE with the plugin | `./gradlew runIde` (interactive; only when the user asks) |
 
@@ -58,7 +58,13 @@ Packages:
   combined in `GitHubAuthService`.
 - `repo/`: `GitHubRepoContext`, the project's GitHub repositories (from the IDE's GitHub plugin) and the selected one.
 - `issues/`: `IssuesRepository`, the single entry point for issue reads and writes; publishes
-  `IssuesChangedListener.TOPIC` after changes. UI subpackages (`issues/list`, `issues/detail`, ...) come with M1+.
+  `IssuesChangedListener.TOPIC` after changes.
+- `issues/list/`: the tool window. `IssueFilter` + `SearchQueryBuilder` (filter to GitHub search syntax),
+  `IssueListViewModel` (StateFlow state, debounced reloads, paging), and the Swing parts: `IssueListPanel`,
+  `IssueFilterBar`, `IssueCellRenderer`, `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
+- `ui/`: shared UI: `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
+  `GitHubApiError.toUserMessage()`.
+- `PluginScope`: project coroutine scope; UI gets a `childScope()` that it cancels on dispose.
 - `settings/`: Settings > Tools > GH InPlace (host and personal access token).
 
 Keep the UI separate from the API and data layer so the logic can be tested without Swing.
@@ -77,6 +83,10 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - **UI:** use the Kotlin UI DSL (`com.intellij.ui.dsl.builder.panel {}`) and `JB*` components (`JBList`,
   `JBScrollPane`, ...), and follow the IntelliJ UI guidelines (https://jetbrains.github.io/ui). Use `AllIcons` for
   icons where one fits.
+- **Pattern for views:** a plain view model (no Swing, constructor takes a `CoroutineScope` and suspend
+  functions/interfaces for data) exposes a `StateFlow`; the Swing panel collects it on `Dispatchers.EDT`. Test the
+  view model with plain JUnit, `Dispatchers.Default`, `debounce = Duration.ZERO` and `state.first { ... }`.
+- **Avoid experimental UI APIs** such as the `listCellRenderer {}` DSL; use `ColoredListCellRenderer`.
 - **Disposables:** register listeners and resources with a parent `Disposable` (a service or the tool window
   content) so the plugin can be unloaded without a restart.
 - **Secrets:** tokens go only in `PasswordSafe`. Never log them, write them to files, or put them in persisted state.
@@ -85,6 +95,9 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   in `repo/`. Do not use its account or token classes (`GHAccountManager`, `GHAccountsUtil`, `GHCompatibilityUtil`):
   they are internal API from 2026.3 on, which is why sign-in is our own token plus `gh`. Before using any other class
   from it, check that it is not `@ApiStatus.Internal`, and run `verifyPlugin`.
+- **Known verifier noise:** "deprecated/experimental `ToolWindowFactory.*` overridden/invoked" comes from bridge
+  methods Kotlin generates for the interface's default methods, not from our code. Ignore those, but treat any
+  other new deprecated, experimental or internal usage as something to fix.
 - **API lookup:** when you are unsure of a platform API, check the sources of the IntelliJ jars in the Gradle cache,
   the IntelliJ Platform SDK docs (https://plugins.jetbrains.com/docs/intellij) and
   https://github.com/JetBrains/intellij-community. Don't guess signatures.
