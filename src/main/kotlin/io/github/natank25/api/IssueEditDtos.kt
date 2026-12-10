@@ -41,3 +41,9 @@ internal data class CloseIssueData(val closeIssue: IssuePayload)
 
 @Serializable
 internal data class ReopenIssueData(val reopenIssue: IssuePayload)
+
+@Serializable
+internal data class LinkedBranchData(val createLinkedBranch: kotlinx.serialization.json.JsonObject? = null)
+
+@Serializable
+internal data class IssueSummaryRepo(val issue: IssueDto? = null)

@@ -134,6 +134,28 @@ class IssuesApi(private val client: GitHubGraphQLClient) {
         client.query("issues/reopenIssue", buildJsonObject { put("issueId", issueId) }, ReopenIssueData.serializer())
             .reopenIssue.issue.toModel()
 
+    /** One issue's list fields, e.g. for the status bar. */
+    suspend fun issue(repo: RepoCoordinates, number: Int): Issue =
+        client.query("issues/issueSummary", buildJsonObject {
+            put("owner", repo.owner)
+            put("name", repo.name)
+            put("number", number)
+        }, RepositoryData.serializer(IssueSummaryRepo.serializer())).repository?.issue?.toModel()
+            ?: throw GitHubApiException(GitHubApiError.NotFound("Issue #$number not found in ${repo.fullName}"))
+
+    /**
+     * Creates branch [name] on GitHub at commit [oid] and links it to the issue (its "Development" section).
+     * Fails when the commit is not on GitHub yet.
+     */
+    suspend fun createLinkedBranch(issueId: String, repositoryId: String, oid: String, name: String) {
+        client.query("issues/createLinkedBranch", buildJsonObject {
+            put("issueId", issueId)
+            put("repositoryId", repositoryId)
+            put("oid", oid)
+            put("name", name)
+        }, LinkedBranchData.serializer())
+    }
+
     private fun ownerAndName(repo: RepoCoordinates) = buildJsonObject {
         put("owner", repo.owner)
         put("name", repo.name)

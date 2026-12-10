@@ -20,3 +20,14 @@
   markdown body with preview, labels, assignees, milestone and the repository's issue templates
 - Edit an issue's title, description, labels, assignees and milestone from its tab (changes show at once and
   roll back if GitHub refuses), and close (as completed or not planned) or reopen it from the tab or the list
+- Create Branch for Issue (issue list menu and issue tab): names the branch from a pattern, checks it out, and
+  links it to the issue on GitHub
+- The checked-out branch's issue in the status bar; click to open it
+- Commit messages start with "Closes #N" on an issue's branch, and `#` completes open issues
+- Offer to make `#123` in commit messages and the Git log link to the repository's issues
+- Settings > Tools > GH InPlace > Issues: branch name pattern, linking branches on GitHub, "Closes #N"
+
+### Fixed
+
+- Messages with an apostrophe and a parameter, such as "Can't reach GitHub: …", lost the apostrophe and showed
+  `{0}` instead of the details

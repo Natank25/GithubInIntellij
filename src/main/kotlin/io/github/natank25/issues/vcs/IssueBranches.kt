@@ -1,0 +1,73 @@
+package io.github.natank25.issues.vcs
+
+import com.intellij.openapi.components.BaseState
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.SimplePersistentStateComponent
+import com.intellij.openapi.components.State
+import com.intellij.openapi.components.Storage
+import com.intellij.openapi.components.StoragePathMacros
+import com.intellij.openapi.components.service
+import com.intellij.openapi.project.Project
+import git4idea.repo.GitRepository
+import git4idea.repo.GitRepositoryChangeListener
+import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.repo.GitHubRepoContext
+import io.github.natank25.settings.GitHubIssuesSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+
+/** The issue the checked-out branch belongs to. */
+data class CurrentIssue(val repo: RepoCoordinates, val number: Int, val branch: String)
+
+class IssueBranchesState : BaseState() {
+    /** "repoKey|branch" to issue number, for branches created from issues. */
+    var links by map<String, Int>()
+}
+
+/**
+ * Which issue a branch belongs to: remembered for branches created with "Create Branch for Issue", otherwise
+ * read from the branch name with the configured pattern. [currentIssue] follows checkouts.
+ */
+@Service(Service.Level.PROJECT)
+@State(name = "GHInPlaceIssueBranches", storages = [Storage(StoragePathMacros.WORKSPACE_FILE)])
+class IssueBranches(private val project: Project, scope: CoroutineScope) :
+    SimplePersistentStateComponent<IssueBranchesState>(IssueBranchesState()) {
+
+    private val repoChanges = MutableStateFlow(0)
+
+    val currentIssue: StateFlow<CurrentIssue?> =
+        combine(project.service<GitHubRepoContext>().selected, repoChanges) { repo, _ -> repo?.let(::resolveCurrent) }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    init {
+        project.messageBus.connect(scope).subscribe(GitRepository.GIT_REPO_CHANGE, GitRepositoryChangeListener {
+            repoChanges.update { it + 1 }
+        })
+    }
+
+    fun remember(repo: RepoCoordinates, branch: String, number: Int) {
+        state.links[key(repo, branch)] = number
+        repoChanges.update { it + 1 }
+    }
+
+    fun issueFor(repo: RepoCoordinates, branch: String): Int? =
+        resolve(state.links[key(repo, branch)], service<GitHubIssuesSettings>().branchNamePattern, branch)
+
+    private fun resolveCurrent(repo: RepoCoordinates): CurrentIssue? {
+        val branch = project.service<GitHubRepoContext>().gitRepositoryFor(repo)?.currentBranchName ?: return null
+        return issueFor(repo, branch)?.let { CurrentIssue(repo, it, branch) }
+    }
+
+    companion object {
+        internal fun key(repo: RepoCoordinates, branch: String) = "${repo.toKey()}|$branch"
+
+        /** A remembered link wins over the branch name. */
+        internal fun resolve(remembered: Int?, pattern: String, branch: String): Int? =
+            remembered ?: BranchNaming.issueNumber(pattern, branch)
+    }
+}

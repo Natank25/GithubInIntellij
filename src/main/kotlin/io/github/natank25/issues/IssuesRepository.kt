@@ -71,8 +71,27 @@ class IssuesRepository(private val project: Project) {
         }
     }
 
+    private val summaries = TtlCache<Pair<RepoCoordinates, Int>, Issue>(METADATA_TTL)
+    private val openIssues = TtlCache<RepoCoordinates, List<Issue>>(OPEN_ISSUES_TTL)
+
+    /** An issue's list fields, cached briefly (for the status bar). */
+    suspend fun issueSummary(repo: RepoCoordinates, number: Int): Issue =
+        summaries.getOrLoad(repo to number) { api(repo.server).issue(repo, number) }
+
+    /** The most recently updated open issues (one page), cached briefly, for `#` completion. */
+    suspend fun recentOpenIssues(repo: RepoCoordinates): List<Issue> = openIssues.getOrLoad(repo) {
+        api(repo.server).searchIssues("repo:${repo.fullName} is:issue is:open sort:updated-desc", first = 100).items
+    }
+
+    suspend fun createLinkedBranch(repo: RepoCoordinates, issue: Issue, branch: String, oid: String) {
+        api(repo.server).createLinkedBranch(issue.id, repositoryId(repo), oid, branch)
+        notifyChanged(repo, issue.number)
+    }
+
+    private suspend fun repositoryId(repo: RepoCoordinates) = repositoryIds.getOrLoad(repo) { api(repo.server).repositoryId(repo) }
+
     suspend fun createIssue(repo: RepoCoordinates, draft: IssueDraft): Issue {
-        val repositoryId = repositoryIds.getOrLoad(repo) { api(repo.server).repositoryId(repo) }
+        val repositoryId = repositoryId(repo)
         return api(repo.server).createIssue(repositoryId, draft).also { notifyChanged(repo, it.number) }
     }
 
@@ -94,7 +113,9 @@ class IssuesRepository(private val project: Project) {
         notifyChanged(repo, null)
     }
 
-    private fun notifyChanged(repo: RepoCoordinates, issueNumber: Int?) {
+    private suspend fun notifyChanged(repo: RepoCoordinates, issueNumber: Int?) {
+        openIssues.invalidate(repo)
+        issueNumber?.let { summaries.invalidate(repo to it) }
         project.messageBus.syncPublisher(IssuesChangedListener.TOPIC).issuesChanged(repo, issueNumber)
     }
 
@@ -104,5 +125,6 @@ class IssuesRepository(private val project: Project) {
 
     private companion object {
         val METADATA_TTL = 5.minutes
+        val OPEN_ISSUES_TTL = 2.minutes
     }
 }

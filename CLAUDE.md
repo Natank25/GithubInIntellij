@@ -12,12 +12,11 @@ The plugin is for the owner's personal use: **never publish it** (no `publishPlu
 template's Marketplace release workflow was deleted on purpose, don't restore it). Its display name is "GH InPlace"; Marketplace
 rules forbid "JetBrains" in plugin names, and `verifyPlugin` enforces them.
 
-Issues management is being built in milestones (M0 foundation, M1 list, M2 detail, M3 create/edit, M4 branch and
-commit linking). M0 (plumbing), M1 (the "GitHub Issues" tool window: list, filters, search), M2 (issue
-view in an editor tab with comments) and M3 (create, edit, close/reopen) are done. Next is M4: create a branch from
-an issue (name pattern from settings, Git4Idea, plus GitHub's `createLinkedBranch`), show the current branch's
-issue in the status bar, pre-fill "Closes #N" and complete `#` references in commit messages, make `#N` clickable
-in the commit log, and a settings page for these.
+Issues management was built in milestones M0 to M4 and is complete: M0 (plumbing), M1 (the "GitHub Issues"
+tool window: list, filters, search), M2 (issue view in an editor tab with comments), M3 (create, edit,
+close/reopen) and M4 (branches and commits: create a branch from an issue, the current branch's issue in the status
+bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git log, Settings > Tools > GH InPlace >
+Issues). Pull requests and GitHub Projects are next; nothing is planned in detail yet.
 
 ## Commands
 
@@ -75,11 +74,17 @@ Packages:
 - `issues/edit/`: `IssueFormModel` (new-issue form state: templates, validation, draft), `CreateIssueDialog`,
   and the registered actions `GHInPlace.Issue.Create`, `.Close`, `.CloseNotPlanned`, `.Reopen` (they read
   `IssueDataKeys.ISSUE` / `IssueDataKeys.REPO`, which the list and the issue view provide).
+- `issues/vcs/`: branches and commits. `BranchNaming` (pattern to branch name and back), `IssueBranches` (which
+  issue the checked-out branch belongs to; remembered links, then the name pattern), `CreateBranchForIssueAction`
+  (Git4Idea `GitBrancher`, then GitHub's `createLinkedBranch`), `CurrentIssueWidget` (status bar),
+  `CommitMessageSupport` ("Closes #N" provider, `#` completion from a prefetched snapshot, since completion must
+  not wait for the network), `IssueLinksStartupActivity` (asks once to add an `IssueNavigationLink` for `#N`).
 - `ui/`: shared UI: `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (Write/Preview tabs),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
   `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.
 - `PluginScope`: project coroutine scope; UI gets a `childScope()` that it cancels on dispose.
-- `settings/`: Settings > Tools > GH InPlace (host and personal access token).
+- `settings/`: Settings > Tools > GH InPlace (host and personal access token) and its Issues page
+  (`GitHubIssuesSettings`: branch name pattern, link branches on GitHub, "Closes #N").
 
 Keep the UI separate from the API and data layer so the logic can be tested without Swing.
 
@@ -93,7 +98,8 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - **Services:** `@Service(Service.Level.PROJECT)` light services, obtained with `project.service<T>()`. Don't
   keep a `Project` in static state.
 - **Strings:** user-visible text goes in `MyMessageBundle.properties` and is read through `MyMessageBundle.message`.
-  Never hardcode it.
+  Never hardcode it. Messages are `MessageFormat` patterns: in a message with `{0}` parameters write an apostrophe
+  as `''`, and pass literal braces such as `{number}` as parameters (`IssueVcsPlatformTest` checks every message).
 - **UI:** use the Kotlin UI DSL (`com.intellij.ui.dsl.builder.panel {}`) and `JB*` components (`JBList`,
   `JBScrollPane`, ...), and follow the IntelliJ UI guidelines (https://jetbrains.github.io/ui). Use `AllIcons` for
   icons where one fits.
@@ -113,7 +119,8 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   in `repo/`. Do not use its account or token classes (`GHAccountManager`, `GHAccountsUtil`, `GHCompatibilityUtil`):
   they are internal API from 2026.3 on, which is why sign-in is our own token plus `gh`. Before using any other class
   from it, check that it is not `@ApiStatus.Internal`, and run `verifyPlugin`.
-- **Known verifier noise:** "deprecated/experimental `ToolWindowFactory.*` / `EditorTabTitleProvider.*`
+- **Known verifier noise:** "deprecated/experimental `ToolWindowFactory.*` / `EditorTabTitleProvider.*` /
+  `StatusBarWidget.getPresentation(PlatformType)`
   overridden/invoked" comes from bridge
   methods Kotlin generates for the interface's default methods, not from our code. Ignore those, but treat any
   other new deprecated, experimental or internal usage as something to fix.

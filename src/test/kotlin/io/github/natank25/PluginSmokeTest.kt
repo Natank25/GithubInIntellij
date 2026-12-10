@@ -32,7 +32,7 @@ class PluginSmokeTest : BasePlatformTestCase() {
     fun testIssueActionsAreRegistered() {
         val manager = com.intellij.openapi.actionSystem.ActionManager.getInstance()
         listOf("GHInPlace.Issue.Create", "GHInPlace.Issue.Close", "GHInPlace.Issue.CloseNotPlanned", "GHInPlace.Issue.Reopen",
-            "GHInPlace.Issue.OpenInBrowser", "GHInPlace.Issue.CopyLink", "GHInPlace.IssueList.Popup").forEach {
+            "GHInPlace.Issue.OpenInBrowser", "GHInPlace.Issue.CopyLink", "GHInPlace.Issue.CreateBranch", "GHInPlace.IssueList.Popup").forEach {
             assertNotNull(it, manager.getAction(it))
         }
     }

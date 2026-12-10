@@ -1,6 +1,8 @@
 package io.github.natank25.issues.detail
 
 import com.intellij.ide.BrowserUtil
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.DataSink
 import com.intellij.openapi.actionSystem.UiDataProvider
 import com.intellij.ui.components.JBTextField
@@ -254,6 +256,12 @@ class IssueDetailPanel(
                             add(ActionLink(MyMessageBundle.message("issue.detail.reopen")) { changeState { viewModel.reopen() } })
                         }
                     }
+                    lateinit var branchLink: ActionLink
+                    branchLink = ActionLink(MyMessageBundle.message("action.GHInPlace.Issue.CreateBranch.text")) {
+                        val action = ActionManager.getInstance().getAction(CREATE_BRANCH_ACTION) ?: return@ActionLink
+                        ActionManager.getInstance().tryToExecute(action, null, branchLink, ActionPlaces.UNKNOWN, true)
+                    }
+                    add(branchLink)
                     add(ActionLink(MyMessageBundle.message("issue.list.action.refresh")) { viewModel.refresh() })
                     add(ActionLink(MyMessageBundle.message("action.GHInPlace.Issue.OpenInBrowser.text")) { BrowserUtil.browse(issue.url) })
                 })
@@ -425,3 +433,5 @@ class IssueDetailPanel(
 
     private fun newPane() = MarkdownPane(userUrlPrefix, onIssueLink = { number -> IssueEditorOpener.open(project, repo, number) })
 }
+
+private const val CREATE_BRANCH_ACTION = "GHInPlace.Issue.CreateBranch"

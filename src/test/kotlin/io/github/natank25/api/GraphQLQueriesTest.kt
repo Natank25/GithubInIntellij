@@ -9,7 +9,7 @@ class GraphQLQueriesTest {
     fun `every document loads and imports each fragment once`() {
         for (name in listOf(
             "issues/searchIssues", "issues/issueDetail", "issues/addComment", "issues/updateComment", "issues/deleteComment",
-            "issues/createIssue", "issues/updateIssue", "issues/closeIssue", "issues/reopenIssue",
+            "issues/createIssue", "issues/updateIssue", "issues/createLinkedBranch", "issues/issueSummary", "issues/closeIssue", "issues/reopenIssue",
             "repository/repositoryId", "repository/issueTemplates",
             "repository/labels", "repository/assignableUsers", "repository/milestones", "user/viewer",
         )) {

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import git4idea.repo.GitRepository
 import org.jetbrains.plugins.github.api.GHRepositoryCoordinates
 import org.jetbrains.plugins.github.api.GithubServerPath
 import org.jetbrains.plugins.github.util.GHGitRepositoryMapping
@@ -39,12 +40,16 @@ class GitHubRepoContext(project: Project, scope: CoroutineScope) :
 
     private val selectedKey = MutableStateFlow<String?>(null)
 
-    /** Every GitHub repository among the project's remotes, sorted by name. */
     @OptIn(ExperimentalCoroutinesApi::class) // knownRepositoriesState is marked experimental by the GitHub plugin.
+    private val mappings: StateFlow<Set<GHGitRepositoryMapping>> = project.service<GHHostedRepositoriesManager>().knownRepositoriesState
+
+    /** Every GitHub repository among the project's remotes, sorted by name. */
     val repositories: StateFlow<List<RepoCoordinates>> =
-        project.service<GHHostedRepositoriesManager>().knownRepositoriesState
-            .map(::toCoordinates)
-            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+        mappings.map(::toCoordinates).stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The local git repository whose remote is [repo], if any. */
+    fun gitRepositoryFor(repo: RepoCoordinates): GitRepository? =
+        mappings.value.firstOrNull { it.repository.toRepoCoordinates() == repo }?.gitRepository
 
     /** The repository to show; null when the project has no GitHub remote. */
     val selected: StateFlow<RepoCoordinates?> =

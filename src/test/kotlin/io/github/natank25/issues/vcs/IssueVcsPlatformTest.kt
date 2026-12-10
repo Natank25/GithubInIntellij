@@ -1,0 +1,62 @@
+package io.github.natank25.issues.vcs
+
+import com.intellij.openapi.components.service
+import com.intellij.openapi.vcs.changes.ChangeListManager
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import io.github.natank25.MyMessageBundle
+import io.github.natank25.api.GitHubServer
+import io.github.natank25.api.RepoCoordinates
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import io.github.natank25.settings.GitHubIssuesConfigurable
+import io.github.natank25.settings.GitHubIssuesSettings
+import java.util.ResourceBundle
+
+class IssueVcsPlatformTest : BasePlatformTestCase() {
+    fun testDefaultsAndNoCurrentIssueWithoutRepository() {
+        val settings = service<GitHubIssuesSettings>()
+        assertEquals(BranchNaming.DEFAULT_PATTERN, settings.branchNamePattern)
+        assertTrue(settings.state.addClosesLine)
+        assertNull(project.service<IssueBranches>().currentIssue.value)
+        val changeList = ChangeListManager.getInstance(project).defaultChangeList
+        assertNull(ClosesIssueCommitMessageProvider().getCommitMessage(changeList, project))
+    }
+
+    fun testRememberedBranchIsPersisted() {
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val branches = IssueBranches(project, scope)
+            val repo = RepoCoordinates(GitHubServer("example.invalid", "https://example.invalid", "https://example.invalid/api/graphql"), "o", "r")
+            val before = branches.state.modificationCount
+            branches.remember(repo, "17-something", 5)
+            assertTrue(branches.state.modificationCount > before)
+            assertEquals(5, branches.issueFor(repo, "17-something"))
+            assertEquals(17, branches.issueFor(repo, "17-other"))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    fun testSettingsPageBuilds() {
+        val configurable = GitHubIssuesConfigurable()
+        try {
+            assertNotNull(configurable.createComponent())
+            assertFalse(configurable.isModified)
+        } finally {
+            configurable.disposeUIResources()
+        }
+    }
+
+    /** Every message must format; a stray `{word}` or apostrophe would break MessageFormat or vanish. */
+    fun testAllMessagesFormat() {
+        val bundle = ResourceBundle.getBundle("messages.MyMessageBundle")
+        for (key in bundle.keySet()) {
+            val text = MyMessageBundle.message(key, "A", "B", "C", "D", 1)
+            assertFalse(key, text.contains("{") && Regex("""\{\d""").containsMatchIn(text))
+            if (bundle.getString(key).contains('\'')) assertTrue("apostrophe lost in $key", text.contains('\''))
+        }
+        assertTrue(MyMessageBundle.message("error.not.found").contains("can't"))
+        assertTrue(MyMessageBundle.message("settings.issues.branch.pattern.no.number", "{number}").endsWith("{number}"))
+    }
+}
