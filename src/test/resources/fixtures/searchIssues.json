@@ -1,0 +1,43 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 42,
+      "pageInfo": { "hasNextPage": true, "endCursor": "Y3Vyc29yOjI=" },
+      "nodes": [
+        {
+          "id": "I_kwDOAbc123",
+          "number": 17,
+          "title": "Crash when opening settings",
+          "state": "OPEN",
+          "stateReason": null,
+          "url": "https://github.com/octo/hello/issues/17",
+          "createdAt": "2026-11-02T09:15:00Z",
+          "updatedAt": "2026-12-01T18:40:12Z",
+          "closedAt": null,
+          "author": { "login": "octocat", "avatarUrl": "https://avatars.githubusercontent.com/u/1?v=4", "url": "https://github.com/octocat" },
+          "labels": { "nodes": [ { "id": "LA_1", "name": "bug", "color": "d73a4a", "description": "Something isn't working" } ] },
+          "assignees": { "nodes": [ { "login": "hubot", "avatarUrl": "https://avatars.githubusercontent.com/u/2?v=4", "url": "https://github.com/hubot" } ] },
+          "milestone": { "id": "MI_1", "number": 3, "title": "v1.0", "dueOn": "2027-01-15T00:00:00Z" },
+          "comments": { "totalCount": 5 }
+        },
+        {},
+        {
+          "id": "I_kwDOAbc456",
+          "number": 9,
+          "title": "Old issue by a deleted user",
+          "state": "CLOSED",
+          "stateReason": "NOT_PLANNED",
+          "url": "https://github.com/octo/hello/issues/9",
+          "createdAt": "2025-05-20T12:00:00Z",
+          "updatedAt": "2025-06-01T12:00:00Z",
+          "closedAt": "2025-06-01T12:00:00Z",
+          "author": null,
+          "labels": { "nodes": [] },
+          "assignees": { "nodes": [] },
+          "milestone": null,
+          "comments": { "totalCount": 0 }
+        }
+      ]
+    }
+  }
+}

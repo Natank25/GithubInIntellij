@@ -1,38 +1,36 @@
 <!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
 <idea-plugin>
-    <!-- Unique identifier of the plugin. It should be FQN. It cannot be changed between the plugin versions. -->
+    <!-- Unique identifier of the plugin. It cannot be changed between the plugin versions. -->
     <id>io.github.natank25.GithubInJetbrains</id>
 
-    <!-- Public plugin name should be written in Title Case.
-     Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-name -->
-    <name>GithubInJetbrains</name>
+    <name>GH InPlace</name>
 
-    <!-- A displayed Vendor name or Organization ID displayed on the Plugins Page. -->
-    <vendor url="https://www.yourcompany.com">YourCompany</vendor>
+    <vendor url="https://github.com/Natank25">Natank25</vendor>
 
-    <!-- Description of the plugin displayed on the Plugin Page and IDE Plugin Manager.
-         Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-description -->
     <description><![CDATA[
-        Enter short description for your plugin here.<br>
-        <em>most HTML tags may be used</em>
+        A fuller GitHub integration for JetBrains IDEs.<br>
+        Browse, search, create and edit GitHub issues, follow their discussions, and link them to your
+        branches and commits without leaving the IDE. Signs in with a personal access token or the GitHub CLI.
         ]]></description>
 
     <!-- Product and plugin compatibility requirements.
          Read more: https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html -->
-    <depends>com.intellij.modules.json</depends>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>Git4Idea</depends>
+    <!-- The IDE's own GitHub plugin: repository detection only (its account classes are internal API). -->
+    <depends>org.jetbrains.plugins.github</depends>
 
     <resource-bundle>messages.MyMessageBundle</resource-bundle>
 
-    <!-- Extensions defined by the plugin.
-         Read more: https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html -->
     <extensions defaultExtensionNs="com.intellij">
-        <!-- If the plugin is published on JetBrains Marketplace, errors reported by users are available on the plugin page.
-             See https://plugins.jetbrains.com/docs/marketplace/error-handler.html#developers-side for details. -->
-        <errorHandler
-                implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
-        <toolWindow id="MyToolWindow"
-                    factoryClass="io.github.natank25.MyToolWindowFactory"
-                    icon="AllIcons.Toolwindows.ToolWindowPalette"/>
-    </extensions>
+        <!-- Errors reported by users show up on the plugin's Marketplace page.
+             See https://plugins.jetbrains.com/docs/marketplace/error-handler.html#developers-side -->
+        <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
 
+        <notificationGroup id="GitHub Issues" displayType="BALLOON" key="notification.group.issues"/>
+
+        <applicationConfigurable id="io.github.natank25.settings.account" parentId="tools"
+                                 instance="io.github.natank25.settings.GitHubAccountConfigurable"
+                                 key="settings.display.name"/>
+    </extensions>
 </idea-plugin>

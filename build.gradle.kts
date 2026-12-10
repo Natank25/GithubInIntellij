@@ -2,6 +2,7 @@ import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.changelog")
     id("org.jetbrains.intellij.platform")
 }
@@ -16,6 +17,8 @@ dependencies {
         testFramework(TestFrameworkType.Platform)
 
         // Add plugin dependencies for compilation here:
-        bundledPlugin("com.intellij.modules.json")
+        // The IDE's own GitHub plugin: reused for accounts, tokens and repository detection (see CLAUDE.md).
+        bundledPlugin("org.jetbrains.plugins.github")
+        bundledPlugin("Git4Idea")
     }
 }

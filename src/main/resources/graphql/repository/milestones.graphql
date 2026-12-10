@@ -1,0 +1,8 @@
+query RepositoryMilestones($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    milestones(first: 100, after: $after, states: [OPEN], orderBy: { field: DUE_DATE, direction: ASC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id number title dueOn }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+fragment IssueFields on Issue {
+  id
+  number
+  title
+  state
+  stateReason
+  url
+  createdAt
+  updatedAt
+  closedAt
+  author { login avatarUrl url }
+  labels(first: 20) { nodes { id name color description } }
+  assignees(first: 10) { nodes { login avatarUrl url } }
+  milestone { id number title dueOn }
+  comments { totalCount }
+}

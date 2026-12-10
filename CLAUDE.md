@@ -1,4 +1,4 @@
-# GithubInJetbrains
+# GH InPlace (repository: GithubInJetbrains)
 
 An IntelliJ Platform plugin that brings a fuller GitHub integration to JetBrains IDEs, going beyond the bundled
 GitHub plugin:
@@ -8,7 +8,12 @@ GitHub plugin:
 - **GitHub Projects (v2):** boards and tables, item fields, status changes from the IDE
 - More later (Actions, Discussions, notifications)
 
-The project is at the template stage: only the sample tool window from the IntelliJ Platform Plugin Template exists.
+The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload, no
+GitHub release that would trigger `.github/workflows/release.yml`). Its display name is "GH InPlace"; Marketplace
+rules forbid "JetBrains" in plugin names, and `verifyPlugin` enforces them.
+
+Issues management is being built in milestones (M0 foundation, M1 list, M2 detail, M3 create/edit, M4 branch and
+commit linking). M0, the plumbing below, is done.
 
 ## Commands
 
@@ -19,7 +24,7 @@ Run everything through the Gradle wrapper. The IDE dependency is cached in `.int
 | Compile and run all checks | `./gradlew build` |
 | Run tests | `./gradlew test` |
 | Run one test class | `./gradlew test --tests 'io.github.natank25.PluginSmokeTest'` |
-| Plugin compatibility check (slow, downloads IDEs) | `./gradlew verifyPlugin` |
+| Plugin compatibility check (slow, ~2 min) | `./gradlew verifyPlugin` (must report "Compatible" with no internal API usage) |
 | Build the distributable ZIP | `./gradlew buildPlugin` (output in `build/distributions/`) |
 | Launch a sandbox IDE with the plugin | `./gradlew runIde` (interactive; only when the user asks) |
 
@@ -44,9 +49,19 @@ src/main/resources/messages/MyMessageBundle.properties   all user-facing strings
 src/test/kotlin/io/github/natank25/   tests
 ```
 
-Each feature gets its own subpackage as it is built: `api` (GitHub REST/GraphQL client and models), `auth`, `pr`,
-`issues`, `projects`, `ui` (shared components). Keep the UI separate from the API and data layer so the logic can be
-tested without Swing.
+Packages:
+
+- `api/`: our GitHub GraphQL client (`GitHubGraphQLClient`), errors (`GitHubApiError`), wire DTOs and the plain models
+  in `api/model/`. Queries are `.graphql` files in `src/main/resources/graphql/`, loaded by name through
+  `GraphQLQueries` (supports `#import "fragments/x.graphql"`). No IntelliJ UI or bundled-GitHub-plugin types here.
+- `auth/`: where tokens come from: `GitHubTokenStore` (PasswordSafe), then the `gh` CLI (`GhCliTokenProvider`),
+  combined in `GitHubAuthService`.
+- `repo/`: `GitHubRepoContext`, the project's GitHub repositories (from the IDE's GitHub plugin) and the selected one.
+- `issues/`: `IssuesRepository`, the single entry point for issue reads and writes; publishes
+  `IssuesChangedListener.TOPIC` after changes. UI subpackages (`issues/list`, `issues/detail`, ...) come with M1+.
+- `settings/`: Settings > Tools > GH InPlace (host and personal access token).
+
+Keep the UI separate from the API and data layer so the logic can be tested without Swing.
 
 ## IntelliJ Platform conventions
 
@@ -65,10 +80,11 @@ tested without Swing.
 - **Disposables:** register listeners and resources with a parent `Disposable` (a service or the tool window
   content) so the plugin can be unloaded without a restart.
 - **Secrets:** tokens go only in `PasswordSafe`. Never log them, write them to files, or put them in persisted state.
-- **Bundled GitHub plugin:** `org.jetbrains.plugins.github` ships with the target IDE. If we depend on it (for
-  example to reuse its accounts and auth), add `bundledPlugin("org.jetbrains.plugins.github")` in
-  `build.gradle.kts` and `<depends>org.jetbrains.plugins.github</depends>` in `plugin.xml`. Its internal APIs can
-  change between IDE versions, so keep that usage behind our own interfaces.
+- **Bundled GitHub plugin:** we depend on `org.jetbrains.plugins.github`, but only for repository detection
+  (`GHHostedRepositoriesManager`, `GHGitRepositoryMapping`, `GHRepositoryCoordinates`, `GithubServerPath`), and only
+  in `repo/`. Do not use its account or token classes (`GHAccountManager`, `GHAccountsUtil`, `GHCompatibilityUtil`):
+  they are internal API from 2026.3 on, which is why sign-in is our own token plus `gh`. Before using any other class
+  from it, check that it is not `@ApiStatus.Internal`, and run `verifyPlugin`.
 - **API lookup:** when you are unsure of a platform API, check the sources of the IntelliJ jars in the Gradle cache,
   the IntelliJ Platform SDK docs (https://plugins.jetbrains.com/docs/intellij) and
   https://github.com/JetBrains/intellij-community. Don't guess signatures.
@@ -77,8 +93,10 @@ tested without Swing.
 
 - Extend `BasePlatformTestCase` for anything that needs a project, PSI or services. Test method names must
   start with `test` (JUnit 3 style).
-- Test the GitHub API layer against recorded JSON fixtures in `src/test/resources/`, never against live GitHub.
-- See `PluginSmokeTest.kt` for the template.
+- Logic without platform dependencies can use plain JUnit 4 (`@Test`, backtick names), like `GitHubGraphQLClientTest`.
+- Test the GitHub API layer with `FakeHttpExecutor` and JSON fixtures in `src/test/resources/fixtures/` (written in
+  GitHub's response shape), never against live GitHub.
+- See `PluginSmokeTest.kt` for the platform-test template.
 
 ## Git and workflow
 

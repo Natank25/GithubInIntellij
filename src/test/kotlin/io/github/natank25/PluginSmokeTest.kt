@@ -1,6 +1,10 @@
 package io.github.natank25
 
+import com.intellij.openapi.components.service
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import io.github.natank25.auth.GitHubAuthService
+import io.github.natank25.issues.IssuesRepository
+import io.github.natank25.repo.GitHubRepoContext
 
 /**
  * Minimal headless-IDE test: proves the plugin loads and the test fixture works.
@@ -9,11 +13,19 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 class PluginSmokeTest : BasePlatformTestCase() {
 
     fun testMessageBundleResolves() {
-        assertEquals("Shuffle", MyMessageBundle.message("toolwindow.MyToolWindow.shuffle.button"))
+        assertEquals("GitHub Issues", MyMessageBundle.message("notification.group.issues"))
     }
 
     fun testProjectFixtureIsAvailable() {
         assertNotNull(project)
         assertFalse(project.isDisposed)
+    }
+
+    fun testServicesStartInAProjectWithoutGitHubRemotes() {
+        assertNotNull(project.service<GitHubAuthService>())
+        assertNotNull(project.service<IssuesRepository>())
+        val repoContext = project.service<GitHubRepoContext>()
+        assertEmpty(repoContext.repositories.value)
+        assertNull(repoContext.selected.value)
     }
 }

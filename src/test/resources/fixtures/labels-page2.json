@@ -1,0 +1,4 @@
+{ "data": { "repository": { "labels": {
+  "pageInfo": { "hasNextPage": false, "endCursor": "c2" },
+  "nodes": [ { "id": "LA_2", "name": "enhancement", "color": "a2eeef", "description": null } ]
+} } } }
