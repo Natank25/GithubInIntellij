@@ -8,8 +8,8 @@ GitHub plugin:
 - **GitHub Projects (v2):** boards and tables, item fields, status changes from the IDE
 - More later (Actions, Discussions, notifications)
 
-The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload, no
-GitHub release that would trigger `.github/workflows/release.yml`). Its display name is "GH InPlace"; Marketplace
+The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload; the
+template's Marketplace release workflow was deleted on purpose, don't restore it). Its display name is "GH InPlace"; Marketplace
 rules forbid "JetBrains" in plugin names, and `verifyPlugin` enforces them.
 
 Issues management is being built in milestones (M0 foundation, M1 list, M2 detail, M3 create/edit, M4 branch and
@@ -101,5 +101,5 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 ## Git and workflow
 
 - The default branch is `main` (CI triggers on it). Work on feature branches and open PRs.
-- Record user-visible changes under `## [Unreleased]` in `CHANGELOG.md`; the release workflow reads it.
+- Record user-visible changes under `## [Unreleased]` in `CHANGELOG.md`; the build workflow's draft release reads it.
 - Don't commit `build/`, `.gradle/`, `.intellijPlatform/` or `.idea/` (all gitignored).

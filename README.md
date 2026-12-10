@@ -169,7 +169,6 @@ automated CI/CD:
 | Workflow                                 | Trigger        | Description                                                     |
 |------------------------------------------|----------------|-----------------------------------------------------------------|
 | [Build](.github/workflows/build.yml)     | Push / PR      | Builds, tests, and verifies the plugin; creates a draft release |
-| [Release](.github/workflows/release.yml) | GitHub Release | Publishes the plugin to JetBrains Marketplace                   |
 
 ### GitHub issue templates
 
