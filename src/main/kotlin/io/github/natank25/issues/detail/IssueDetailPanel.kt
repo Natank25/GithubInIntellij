@@ -1,6 +1,9 @@
 package io.github.natank25.issues.detail
 
 import com.intellij.ide.BrowserUtil
+import com.intellij.openapi.actionSystem.DataSink
+import com.intellij.openapi.actionSystem.UiDataProvider
+import com.intellij.ui.components.JBTextField
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
@@ -19,14 +22,24 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
+import io.github.natank25.api.GitHubApiError
+import io.github.natank25.api.GitHubApiException
+import io.github.natank25.api.model.CloseReason
 import io.github.natank25.api.model.Issue
+import io.github.natank25.api.model.IssueChanges
+import io.github.natank25.api.model.Milestone
+import io.github.natank25.api.model.MilestoneChange
 import io.github.natank25.api.model.IssueDetail
 import io.github.natank25.api.model.IssueState
 import io.github.natank25.api.model.IssueStateReason
 import io.github.natank25.api.model.TimelineItem
 import io.github.natank25.issues.IssuesChangedListener
 import io.github.natank25.issues.IssuesRepository
+import io.github.natank25.issues.edit.IssueFormModel
+import io.github.natank25.issues.list.IssueDataKeys
 import io.github.natank25.ui.AvatarCache
+import io.github.natank25.ui.ChooserPopups
+import io.github.natank25.ui.notifyFailure
 import io.github.natank25.ui.GHInPlaceIcons
 import io.github.natank25.ui.LabelChips
 import io.github.natank25.ui.MarkdownPane
@@ -38,6 +51,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.FlowLayout
+import java.util.Optional
+import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JTextArea
@@ -51,7 +66,7 @@ class IssueDetailPanel(
     private val project: Project,
     private val scope: CoroutineScope,
     private val file: IssueVirtualFile,
-) : BorderLayoutPanel() {
+) : BorderLayoutPanel(), UiDataProvider {
     private val repo = file.repo
     private val repository = project.service<IssuesRepository>()
     private val userUrlPrefix = repo.server.webUrl.trimEnd('/') + "/"
@@ -65,6 +80,15 @@ class IssueDetailPanel(
             repository.updateComment(repo, file.number, commentId, body)
         }
         override suspend fun deleteComment(commentId: String) = repository.deleteComment(repo, file.number, commentId)
+        override suspend fun updateIssue(issue: Issue, changes: IssueChanges) {
+            repository.updateIssue(repo, issue, changes)
+        }
+        override suspend fun closeIssue(issue: Issue, reason: CloseReason) {
+            repository.closeIssue(repo, issue, reason)
+        }
+        override suspend fun reopenIssue(issue: Issue) {
+            repository.reopenIssue(repo, issue)
+        }
     })
 
     private val views = TimelineViews(::newPane)
@@ -75,6 +99,11 @@ class IssueDetailPanel(
     private var rendered: IssueDetail? = null
 
     val preferredFocus: JComponent get() = composer.textArea
+
+    override fun uiDataSnapshot(sink: DataSink) {
+        sink[IssueDataKeys.REPO] = repo
+        sink[IssueDataKeys.ISSUE] = viewModel.state.value.detail?.issue
+    }
 
     init {
         addToCenter(placeholder)
@@ -102,7 +131,7 @@ class IssueDetailPanel(
             file.issue = detail.issue
             FileEditorManagerEx.getInstanceEx(project).updateFilePresentation(file)
             renderContent(detail)
-            renderSidebar(detail.issue)
+            renderSidebar(detail.issue, detail.viewerCanUpdate)
             composer.isEnabled = true
             if (components.none { it is JBScrollPane && it.viewport.view === content }) {
                 remove(placeholder)
@@ -146,10 +175,10 @@ class IssueDetailPanel(
         val issue = detail.issue
         content.removeAll()
         errorBanner = null
-        content.add(header(issue))
+        content.add(header(issue, detail.viewerCanUpdate))
         content.add(views.commentCard(issue.author, issue.createdAt, detail.bodyLastEditedAt, detail.body,
             MyMessageBundle.message("issue.detail.verb.opened"),
-            TimelineViews.CommentActions(onSave = null, onDelete = null, url = issue.url)))
+            TimelineViews.CommentActions(onSave = if (detail.viewerCanUpdate) ::saveBody else null, onDelete = null, url = issue.url)))
         for (item in detail.timeline) {
             val view = when (item) {
                 is TimelineItem.Comment -> commentView(item)
@@ -186,8 +215,8 @@ class IssueDetailPanel(
             MyMessageBundle.message("issue.detail.verb.commented"), TimelineViews.CommentActions(onSave, onDelete, comment.url))
     }
 
-    private fun header(issue: Issue): JComponent {
-        val title = JTextArea(issue.title).apply {
+    private fun header(issue: Issue, canEdit: Boolean): JComponent {
+        val titleArea = JTextArea(issue.title).apply {
             isEditable = false
             isOpaque = false
             lineWrap = true
@@ -206,45 +235,174 @@ class IssueDetailPanel(
                 DateFormatUtil.formatPrettyDate(issue.createdAt.toEpochMilli()), issue.commentCount),
             GHInPlaceIcons.forIssue(issue), JBLabel.LEADING,
         ).apply { foreground = NamedColorUtil.getInactiveTextColor() }
-        return BorderLayoutPanel().apply {
-            isOpaque = false
-            addToCenter(title)
-            addToBottom(BorderLayoutPanel().apply {
+        val header = BorderLayoutPanel().apply { isOpaque = false }
+        fun showTitle() {
+            header.removeAll()
+            header.addToCenter(titleArea)
+            header.addToBottom(BorderLayoutPanel().apply {
                 isOpaque = false
                 border = JBUI.Borders.emptyTop(4)
                 addToCenter(subtitle)
                 addToRight(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(10), 0)).apply {
                     isOpaque = false
+                    if (canEdit) {
+                        add(ActionLink(MyMessageBundle.message("issue.detail.title.edit")) { editTitle(header, issue, ::showTitle) })
+                        if (issue.state == IssueState.OPEN) {
+                            add(ActionLink(MyMessageBundle.message("issue.detail.close")) { changeState { viewModel.close(CloseReason.COMPLETED) } })
+                            add(ActionLink(MyMessageBundle.message("issue.detail.close.not.planned")) { changeState { viewModel.close(CloseReason.NOT_PLANNED) } })
+                        } else {
+                            add(ActionLink(MyMessageBundle.message("issue.detail.reopen")) { changeState { viewModel.reopen() } })
+                        }
+                    }
                     add(ActionLink(MyMessageBundle.message("issue.list.action.refresh")) { viewModel.refresh() })
                     add(ActionLink(MyMessageBundle.message("action.GHInPlace.Issue.OpenInBrowser.text")) { BrowserUtil.browse(issue.url) })
                 })
             })
+            header.revalidate()
+            header.repaint()
+        }
+        showTitle()
+        return header
+    }
+
+    private fun editTitle(header: BorderLayoutPanel, issue: Issue, cancel: () -> Unit) {
+        val field = JBTextField(issue.title).apply { font = JBFont.h2() }
+        val error = JBLabel().apply { foreground = NamedColorUtil.getErrorForeground() }
+        val save = JButton(MyMessageBundle.message("issue.detail.title.save"))
+        fun submit() {
+            val newTitle = field.text.trim()
+            if (newTitle.isEmpty() || newTitle.length > IssueFormModel.MAX_TITLE_LENGTH) {
+                error.text = MyMessageBundle.message(if (newTitle.isEmpty()) "issue.create.error.title.blank" else "issue.create.error.title.long", IssueFormModel.MAX_TITLE_LENGTH)
+                return
+            }
+            if (newTitle == issue.title) return cancel()
+            save.isEnabled = false
+            scope.launch {
+                val failure = viewModel.edit(IssueChanges(title = newTitle)) { it.copy(issue = it.issue.copy(title = newTitle)) }
+                withContext(Dispatchers.EDT) {
+                    save.isEnabled = true
+                    failure?.let { error.text = it.toUserMessage() }
+                }
+            }
+        }
+        save.addActionListener { submit() }
+        field.addActionListener { submit() }
+        header.removeAll()
+        header.addToCenter(field)
+        header.addToBottom(BorderLayoutPanel().apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyTop(4)
+            addToCenter(error)
+            addToRight(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(6), 0)).apply {
+                isOpaque = false
+                add(JButton(MyMessageBundle.message("issue.detail.comment.cancel")).apply { addActionListener { cancel() } })
+                add(save)
+            })
+        })
+        header.revalidate()
+        header.repaint()
+        field.requestFocusInWindow()
+        field.selectAll()
+    }
+
+    private fun saveBody(body: String, done: (String?) -> Unit) {
+        scope.launch {
+            val failure = viewModel.edit(IssueChanges(body = body)) { it.copy(body = body) }
+            withContext(Dispatchers.EDT) { done(failure?.toUserMessage()) }
         }
     }
 
-    private fun renderSidebar(issue: Issue) {
+    private fun changeState(change: suspend () -> GitHubApiError?) {
+        val number = file.number
+        scope.launch {
+            change()?.let { error ->
+                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", number), error) }
+            }
+        }
+    }
+
+    private fun renderSidebar(issue: Issue, canEdit: Boolean) {
         sidebar.removeAll()
-        fun section(title: String) = sidebar.add(JBLabel(title).apply {
-            font = JBFont.small().asBold()
-            foreground = NamedColorUtil.getInactiveTextColor()
+        fun section(title: String, edit: ((JComponent) -> Unit)? = null) = sidebar.add(BorderLayoutPanel().apply {
+            isOpaque = false
             border = JBUI.Borders.emptyTop(if (sidebar.componentCount == 0) 0 else 10)
+            addToCenter(JBLabel(title).apply {
+                font = JBFont.small().asBold()
+                foreground = NamedColorUtil.getInactiveTextColor()
+            })
+            if (canEdit && edit != null) {
+                lateinit var link: ActionLink
+                link = ActionLink(MyMessageBundle.message("issue.detail.sidebar.edit")) { edit(link) }
+                addToRight(link)
+            }
         })
         fun none() = sidebar.add(JBLabel(MyMessageBundle.message("issue.detail.sidebar.none")).apply { foreground = NamedColorUtil.getInactiveTextColor() })
 
-        section(MyMessageBundle.message("issue.filter.assignee"))
+        section(MyMessageBundle.message("issue.filter.assignee")) { editAssignees(it, issue) }
         if (issue.assignees.isEmpty()) none()
         issue.assignees.forEach { actor ->
             val label = JBLabel(actor.login)
             label.icon = service<AvatarCache>().icon(actor.avatarUrl, 20) { label.repaint() }
             sidebar.add(label)
         }
-        section(MyMessageBundle.message("issue.detail.sidebar.labels"))
+        section(MyMessageBundle.message("issue.detail.sidebar.labels")) { editLabels(it, issue) }
         if (issue.labels.isEmpty()) none()
         issue.labels.forEach { sidebar.add(LabelChips(maxChips = 1).apply { labels = listOf(it) }) }
-        section(MyMessageBundle.message("issue.filter.milestone"))
+        section(MyMessageBundle.message("issue.filter.milestone")) { editMilestone(it, issue) }
         issue.milestone?.let { sidebar.add(JBLabel(it.title)) } ?: none()
         sidebar.revalidate()
         sidebar.repaint()
+    }
+
+    /** Loads repository metadata in the background, then shows a picker on the EDT. */
+    private fun <T> withMetadata(load: suspend () -> T, show: (T) -> Unit) {
+        scope.launch {
+            try {
+                val data = load()
+                withContext(Dispatchers.EDT) { show(data) }
+            } catch (e: GitHubApiException) {
+                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", file.number), e.error) }
+            }
+        }
+    }
+
+    private fun editLabels(owner: JComponent, issue: Issue) = withMetadata({ repository.labels(repo) }) { labels ->
+        val byId = labels.associateBy { it.id }
+        ChooserPopups.multiSelect(owner, MyMessageBundle.message("issue.detail.sidebar.labels"), labels.map { it.id },
+            issue.labels.map { it.id }.toSet(), { byId.getValue(it).name }) { chosen ->
+            val newLabels = labels.filter { it.id in chosen }
+            applyEdit(IssueChanges(labelIds = newLabels.map { it.id })) { it.copy(issue = it.issue.copy(labels = newLabels)) }
+        }
+    }
+
+    private fun editAssignees(owner: JComponent, issue: Issue) = withMetadata({ repository.assignableUsers(repo) }) { users ->
+        val withIds = users.filter { it.id != null }
+        val current = issue.assignees.map { it.login }.toSet()
+        val byId = withIds.associateBy { it.id!! }
+        ChooserPopups.multiSelect(owner, MyMessageBundle.message("issue.filter.assignee"), withIds.map { it.id!! },
+            withIds.filter { it.login in current }.map { it.id!! }.toSet(), { byId.getValue(it).login }) { chosen ->
+            val newAssignees = withIds.filter { it.id in chosen }
+            applyEdit(IssueChanges(assigneeIds = newAssignees.map { it.id!! })) { it.copy(issue = it.issue.copy(assignees = newAssignees)) }
+        }
+    }
+
+    private fun editMilestone(owner: JComponent, issue: Issue) = withMetadata({ repository.openMilestones(repo) }) { milestones ->
+        val choices: List<Milestone?> = listOf(null) + milestones
+        ChooserPopups.singleSelect(owner, MyMessageBundle.message("issue.filter.milestone"), choices.map { Optional.ofNullable(it) },
+            { it.orElse(null)?.title ?: MyMessageBundle.message("issue.filter.no.milestone") }) { chosen ->
+            val milestone = chosen.orElse(null)
+            if (milestone?.id == issue.milestone?.id) return@singleSelect
+            val change = milestone?.let { MilestoneChange.Set(it.id) } ?: MilestoneChange.Clear
+            applyEdit(IssueChanges(milestone = change)) { it.copy(issue = it.issue.copy(milestone = milestone)) }
+        }
+    }
+
+    private fun applyEdit(changes: IssueChanges, optimistic: (IssueDetail) -> IssueDetail) {
+        scope.launch {
+            viewModel.edit(changes, optimistic)?.let { error ->
+                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", file.number), error) }
+            }
+        }
     }
 
     private fun postComment(body: String) {

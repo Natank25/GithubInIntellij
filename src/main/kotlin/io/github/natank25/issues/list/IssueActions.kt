@@ -7,6 +7,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataKey
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.DumbAwareAction
+import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.Issue
 import java.awt.datatransfer.StringSelection
 
@@ -14,6 +15,10 @@ object IssueDataKeys {
     /** The issue selected in an issue list or shown in an issue view. */
     @JvmField
     val ISSUE: DataKey<Issue> = DataKey.create("GHInPlace.Issue")
+
+    /** The repository of the issue list or issue view the action runs in. */
+    @JvmField
+    val REPO: DataKey<RepoCoordinates> = DataKey.create("GHInPlace.Repository")
 }
 
 /** Base for actions on the selected issue: hidden when there is none. */

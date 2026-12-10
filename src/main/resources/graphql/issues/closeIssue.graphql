@@ -1,0 +1,4 @@
+#import "fragments/issueFields.graphql"
+mutation CloseIssue($issueId: ID!, $stateReason: IssueClosedStateReason!) {
+  closeIssue(input: { issueId: $issueId, stateReason: $stateReason }) { issue { ...IssueFields } }
+}

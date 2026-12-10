@@ -2,7 +2,9 @@ package io.github.natank25.issues.detail
 
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
+import io.github.natank25.api.model.CloseReason
 import io.github.natank25.api.model.Issue
+import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.IssueDetail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,9 @@ interface IssueDetailSource {
     suspend fun addComment(issue: Issue, body: String)
     suspend fun updateComment(commentId: String, body: String)
     suspend fun deleteComment(commentId: String)
+    suspend fun updateIssue(issue: Issue, changes: IssueChanges)
+    suspend fun closeIssue(issue: Issue, reason: CloseReason)
+    suspend fun reopenIssue(issue: Issue)
 }
 
 data class IssueDetailState(
@@ -52,6 +57,34 @@ class IssueDetailViewModel(private val scope: CoroutineScope, private val source
     suspend fun updateComment(commentId: String, body: String): GitHubApiError? = change { source.updateComment(commentId, body.trim()) }
 
     suspend fun deleteComment(commentId: String): GitHubApiError? = change { source.deleteComment(commentId) }
+
+    /**
+     * Changes the issue's fields. The view shows [optimistic]'s result at once; if GitHub refuses, it goes back
+     * to the previous state. Either way it then reloads.
+     */
+    suspend fun edit(changes: IssueChanges, optimistic: (IssueDetail) -> IssueDetail = { it }): GitHubApiError? {
+        val before = _state.value.detail ?: return GitHubApiError.NotFound("Issue not loaded")
+        _state.update { it.copy(detail = optimistic(before)) }
+        return try {
+            source.updateIssue(before.issue, changes)
+            refresh()
+            null
+        } catch (e: GitHubApiException) {
+            _state.update { it.copy(detail = before) }
+            refresh()
+            e.error
+        }
+    }
+
+    suspend fun close(reason: CloseReason): GitHubApiError? {
+        val issue = _state.value.detail?.issue ?: return GitHubApiError.NotFound("Issue not loaded")
+        return change { source.closeIssue(issue, reason) }
+    }
+
+    suspend fun reopen(): GitHubApiError? {
+        val issue = _state.value.detail?.issue ?: return GitHubApiError.NotFound("Issue not loaded")
+        return change { source.reopenIssue(issue) }
+    }
 
     private suspend fun change(action: suspend () -> Unit): GitHubApiError? = try {
         action()

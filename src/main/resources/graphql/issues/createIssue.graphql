@@ -1,0 +1,4 @@
+#import "fragments/issueFields.graphql"
+mutation CreateIssue($input: CreateIssueInput!) {
+  createIssue(input: $input) { issue { ...IssueFields } }
+}

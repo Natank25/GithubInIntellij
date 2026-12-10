@@ -1,0 +1,4 @@
+#import "fragments/issueFields.graphql"
+mutation ReopenIssue($issueId: ID!) {
+  reopenIssue(input: { issueId: $issueId }) { issue { ...IssueFields } }
+}

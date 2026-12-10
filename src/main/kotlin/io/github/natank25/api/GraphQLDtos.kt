@@ -34,8 +34,8 @@ internal data class ConnectionDto<T>(
 )
 
 @Serializable
-internal data class ActorDto(val login: String, val avatarUrl: String, val url: String) {
-    fun toModel() = Actor(login, avatarUrl, url)
+internal data class ActorDto(val login: String, val avatarUrl: String, val url: String, val id: String? = null) {
+    fun toModel() = Actor(login, avatarUrl, url, id)
 }
 
 @Serializable

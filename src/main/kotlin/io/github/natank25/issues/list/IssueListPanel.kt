@@ -113,6 +113,7 @@ class IssueListPanel(private val project: Project, private val scope: CoroutineS
 
     override fun uiDataSnapshot(sink: DataSink) {
         sink[IssueDataKeys.ISSUE] = list.selectedValue
+        sink[IssueDataKeys.REPO] = viewModel.state.value.repo
     }
 
     private fun installListInteractions() {
@@ -221,6 +222,7 @@ class IssueListPanel(private val project: Project, private val scope: CoroutineS
     }
 
     private fun toolbarActions() = DefaultActionGroup(
+        ActionManager.getInstance().getAction("GHInPlace.Issue.Create"),
         object : DumbAwareAction(MyMessageBundle.message("issue.list.action.refresh"), null, AllIcons.Actions.Refresh) {
             override fun getActionUpdateThread() = ActionUpdateThread.EDT
             override fun actionPerformed(e: AnActionEvent) {

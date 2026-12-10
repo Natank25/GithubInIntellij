@@ -1,7 +1,12 @@
 package io.github.natank25.api
 
 import io.github.natank25.api.model.Actor
+import io.github.natank25.api.model.CloseReason
 import io.github.natank25.api.model.Issue
+import io.github.natank25.api.model.IssueChanges
+import io.github.natank25.api.model.IssueDraft
+import io.github.natank25.api.model.IssueTemplate
+import io.github.natank25.api.model.MilestoneChange
 import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.IssueDetail
 import io.github.natank25.api.model.Label
@@ -12,7 +17,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /** Issue reads against one repository's server. Stateless; caching lives in `IssuesRepository`. */
 class IssuesApi(private val client: GitHubGraphQLClient) {
@@ -90,6 +98,47 @@ class IssuesApi(private val client: GitHubGraphQLClient) {
         client.query("issues/deleteComment", buildJsonObject { put("id", commentId) }, DeleteCommentData.serializer())
     }
 
+    /** The repository's GraphQL node ID, needed to create issues. */
+    suspend fun repositoryId(repo: RepoCoordinates): String =
+        client.query("repository/repositoryId", ownerAndName(repo), RepositoryData.serializer(RepositoryIdRepo.serializer()))
+            .repository?.id ?: throw GitHubApiException(GitHubApiError.NotFound("Repository ${repo.fullName} not found"))
+
+    suspend fun issueTemplates(repo: RepoCoordinates): List<IssueTemplate> =
+        client.query("repository/issueTemplates", ownerAndName(repo), RepositoryData.serializer(IssueTemplatesRepo.serializer()))
+            .repository?.issueTemplates.orEmpty().map { it.toModel() }
+
+    suspend fun createIssue(repositoryId: String, draft: IssueDraft): Issue {
+        val input = buildJsonObject {
+            put("repositoryId", repositoryId)
+            put("title", draft.title)
+            put("body", draft.body)
+            if (draft.labelIds.isNotEmpty()) putJsonArray("labelIds") { draft.labelIds.forEach(::add) }
+            if (draft.assigneeIds.isNotEmpty()) putJsonArray("assigneeIds") { draft.assigneeIds.forEach(::add) }
+            draft.milestoneId?.let { put("milestoneId", it) }
+        }
+        return client.query("issues/createIssue", buildJsonObject { put("input", input) }, CreateIssueData.serializer())
+            .createIssue.issue.toModel()
+    }
+
+    suspend fun updateIssue(issueId: String, changes: IssueChanges): Issue =
+        client.query("issues/updateIssue", buildJsonObject { put("input", updateInput(issueId, changes)) }, UpdateIssueData.serializer())
+            .updateIssue.issue.toModel()
+
+    suspend fun closeIssue(issueId: String, reason: CloseReason): Issue =
+        client.query("issues/closeIssue", buildJsonObject {
+            put("issueId", issueId)
+            put("stateReason", reason.name)
+        }, CloseIssueData.serializer()).closeIssue.issue.toModel()
+
+    suspend fun reopenIssue(issueId: String): Issue =
+        client.query("issues/reopenIssue", buildJsonObject { put("issueId", issueId) }, ReopenIssueData.serializer())
+            .reopenIssue.issue.toModel()
+
+    private fun ownerAndName(repo: RepoCoordinates) = buildJsonObject {
+        put("owner", repo.owner)
+        put("name", repo.name)
+    }
+
     private suspend fun <R, T> repositoryConnection(
         repo: RepoCoordinates,
         queryName: String,
@@ -109,6 +158,20 @@ class IssuesApi(private val client: GitHubGraphQLClient) {
 
     companion object {
         const val DEFAULT_PAGE_SIZE = 30
+
+        /** `UpdateIssueInput`: only changed fields are sent; clearing the milestone sends an explicit null. */
+        internal fun updateInput(issueId: String, changes: IssueChanges): JsonObject = buildJsonObject {
+            put("id", issueId)
+            changes.title?.let { put("title", it) }
+            changes.body?.let { put("body", it) }
+            changes.labelIds?.let { ids -> putJsonArray("labelIds") { ids.forEach(::add) } }
+            changes.assigneeIds?.let { ids -> putJsonArray("assigneeIds") { ids.forEach(::add) } }
+            when (val milestone = changes.milestone) {
+                MilestoneChange.Clear -> put("milestoneId", JsonNull)
+                is MilestoneChange.Set -> put("milestoneId", milestone.milestoneId)
+                null -> Unit
+            }
+        }
 
         /** Follows cursors until the last page, stopping after [maxPages] to bound huge repositories. */
         internal suspend fun <T> fetchAll(maxPages: Int = 10, fetch: suspend (after: String?) -> ConnectionDto<T>): List<T> {

@@ -43,9 +43,19 @@
     <actions>
         <action id="GHInPlace.Issue.OpenInBrowser" class="io.github.natank25.issues.list.OpenIssueInBrowserAction"/>
         <action id="GHInPlace.Issue.CopyLink" class="io.github.natank25.issues.list.CopyIssueLinkAction"/>
+        <action id="GHInPlace.Issue.Create" class="io.github.natank25.issues.edit.CreateIssueAction"/>
+        <action id="GHInPlace.Issue.Close" class="io.github.natank25.issues.edit.CloseIssueAction"/>
+        <action id="GHInPlace.Issue.CloseNotPlanned" class="io.github.natank25.issues.edit.CloseIssueNotPlannedAction"/>
+        <action id="GHInPlace.Issue.Reopen" class="io.github.natank25.issues.edit.ReopenIssueAction"/>
         <group id="GHInPlace.IssueList.Popup">
             <reference ref="GHInPlace.Issue.OpenInBrowser"/>
             <reference ref="GHInPlace.Issue.CopyLink"/>
+            <separator/>
+            <reference ref="GHInPlace.Issue.Close"/>
+            <reference ref="GHInPlace.Issue.CloseNotPlanned"/>
+            <reference ref="GHInPlace.Issue.Reopen"/>
+            <separator/>
+            <reference ref="GHInPlace.Issue.Create"/>
         </group>
     </actions>
 </idea-plugin>

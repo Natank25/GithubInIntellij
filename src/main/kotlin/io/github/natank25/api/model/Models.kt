@@ -2,7 +2,8 @@ package io.github.natank25.api.model
 
 import java.time.Instant
 
-data class Actor(val login: String, val avatarUrl: String, val url: String)
+/** A GitHub user or bot. [id] is only loaded where it is needed (assignable users, for mutations). */
+data class Actor(val login: String, val avatarUrl: String, val url: String, val id: String? = null)
 
 data class Label(val id: String, val name: String, val color: String, val description: String?)
 
@@ -88,3 +89,39 @@ sealed interface TimelineItem {
 
 /** One page of a cursor-paged list. Pass [endCursor] as `after` to get the next page. */
 data class Page<T>(val items: List<T>, val totalCount: Int?, val hasNextPage: Boolean, val endCursor: String?)
+
+/** A new issue. IDs are GraphQL node IDs of the repository's labels, users and milestone. */
+data class IssueDraft(
+    val title: String,
+    val body: String,
+    val labelIds: List<String> = emptyList(),
+    val assigneeIds: List<String> = emptyList(),
+    val milestoneId: String? = null,
+)
+
+/** Changes to an issue; null fields stay as they are. Label and assignee lists replace the current ones. */
+data class IssueChanges(
+    val title: String? = null,
+    val body: String? = null,
+    val labelIds: List<String>? = null,
+    val assigneeIds: List<String>? = null,
+    val milestone: MilestoneChange? = null,
+)
+
+sealed interface MilestoneChange {
+    data object Clear : MilestoneChange
+    data class Set(val milestoneId: String) : MilestoneChange
+}
+
+/** Why an issue is closed; GitHub's `IssueClosedStateReason`. */
+enum class CloseReason { COMPLETED, NOT_PLANNED }
+
+/** A markdown issue template from the repository's `.github/ISSUE_TEMPLATE`. */
+data class IssueTemplate(
+    val name: String,
+    val about: String?,
+    val title: String?,
+    val body: String?,
+    val labelNames: List<String>,
+    val assigneeLogins: List<String>,
+)

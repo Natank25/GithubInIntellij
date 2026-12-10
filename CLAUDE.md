@@ -13,8 +13,11 @@ template's Marketplace release workflow was deleted on purpose, don't restore it
 rules forbid "JetBrains" in plugin names, and `verifyPlugin` enforces them.
 
 Issues management is being built in milestones (M0 foundation, M1 list, M2 detail, M3 create/edit, M4 branch and
-commit linking). M0 (plumbing), M1 (the "GitHub Issues" tool window: list, filters, search) and M2 (issue
-view in an editor tab with comments) are done.
+commit linking). M0 (plumbing), M1 (the "GitHub Issues" tool window: list, filters, search), M2 (issue
+view in an editor tab with comments) and M3 (create, edit, close/reopen) are done. Next is M4: create a branch from
+an issue (name pattern from settings, Git4Idea, plus GitHub's `createLinkedBranch`), show the current branch's
+issue in the status bar, pre-fill "Closes #N" and complete `#` references in commit messages, make `#N` clickable
+in the commit log, and a settings page for these.
 
 ## Commands
 
@@ -30,6 +33,9 @@ Run everything through the Gradle wrapper. The IDE dependency is cached in `.int
 | Launch a sandbox IDE with the plugin | `./gradlew runIde` (interactive; only when the user asks) |
 
 Test results: `build/test-results/test/*.xml`; HTML report: `build/reports/tests/test/index.html`.
+
+Gradle has once reported `compileKotlin` UP-TO-DATE right after source edits, hiding compile errors. If a
+result looks too good, run `./gradlew compileKotlin --rerun`, and finish milestones with `./gradlew clean build`.
 
 Before you say a change is done, run `./gradlew build`. It must pass, and new behavior should have a test.
 
@@ -66,7 +72,11 @@ Packages:
 - `issues/detail/`: one issue per editor tab. `IssueVirtualFile` (get it from the `IssueFiles` service so each
   issue has one tab; open with `IssueEditorOpener`), `IssueFileEditorProvider`, `IssueDetailViewModel`,
   `IssueDetailPanel`, `TimelineViews`, `CommentComposer`.
-- `ui/`: shared UI: `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
+- `issues/edit/`: `IssueFormModel` (new-issue form state: templates, validation, draft), `CreateIssueDialog`,
+  and the registered actions `GHInPlace.Issue.Create`, `.Close`, `.CloseNotPlanned`, `.Reopen` (they read
+  `IssueDataKeys.ISSUE` / `IssueDataKeys.REPO`, which the list and the issue view provide).
+- `ui/`: shared UI: `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (Write/Preview tabs),
+  `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
   `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.
 - `PluginScope`: project coroutine scope; UI gets a `childScope()` that it cancels on dispose.
 - `settings/`: Settings > Tools > GH InPlace (host and personal access token).

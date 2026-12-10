@@ -2,7 +2,7 @@ query RepositoryAssignableUsers($owner: String!, $name: String!, $after: String)
   repository(owner: $owner, name: $name) {
     assignableUsers(first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
-      nodes { login avatarUrl url }
+      nodes { id login avatarUrl url }
     }
   }
 }

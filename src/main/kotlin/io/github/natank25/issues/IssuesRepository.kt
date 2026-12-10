@@ -8,7 +8,13 @@ import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.IssuesApi
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.Actor
+import io.github.natank25.api.GitHubApiError
+import io.github.natank25.api.GitHubApiException
+import io.github.natank25.api.model.CloseReason
 import io.github.natank25.api.model.Issue
+import io.github.natank25.api.model.IssueChanges
+import io.github.natank25.api.model.IssueDraft
+import io.github.natank25.api.model.IssueTemplate
 import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.IssueDetail
 import io.github.natank25.api.model.Label
@@ -28,6 +34,8 @@ class IssuesRepository(private val project: Project) {
     private val labels = TtlCache<RepoCoordinates, List<Label>>(METADATA_TTL)
     private val assignableUsers = TtlCache<RepoCoordinates, List<Actor>>(METADATA_TTL)
     private val milestones = TtlCache<RepoCoordinates, List<Milestone>>(METADATA_TTL)
+    private val repositoryIds = TtlCache<RepoCoordinates, String>(kotlin.time.Duration.INFINITE)
+    private val templates = TtlCache<RepoCoordinates, List<IssueTemplate>>(METADATA_TTL)
 
     /** [query] is GitHub search syntax, including the `repo:` and `is:issue` qualifiers. */
     suspend fun searchIssues(repo: RepoCoordinates, query: String, after: String? = null): Page<Issue> =
@@ -54,11 +62,35 @@ class IssuesRepository(private val project: Project) {
         notifyChanged(repo, issueNumber)
     }
 
+    /** The repository's markdown issue templates; empty when GitHub cannot list them. */
+    suspend fun issueTemplates(repo: RepoCoordinates): List<IssueTemplate> = templates.getOrLoad(repo) {
+        try {
+            api(repo.server).issueTemplates(repo)
+        } catch (e: GitHubApiException) {
+            if (e.error is GitHubApiError.GraphQL) emptyList() else throw e
+        }
+    }
+
+    suspend fun createIssue(repo: RepoCoordinates, draft: IssueDraft): Issue {
+        val repositoryId = repositoryIds.getOrLoad(repo) { api(repo.server).repositoryId(repo) }
+        return api(repo.server).createIssue(repositoryId, draft).also { notifyChanged(repo, it.number) }
+    }
+
+    suspend fun updateIssue(repo: RepoCoordinates, issue: Issue, changes: IssueChanges): Issue =
+        api(repo.server).updateIssue(issue.id, changes).also { notifyChanged(repo, issue.number) }
+
+    suspend fun closeIssue(repo: RepoCoordinates, issue: Issue, reason: CloseReason): Issue =
+        api(repo.server).closeIssue(issue.id, reason).also { notifyChanged(repo, issue.number) }
+
+    suspend fun reopenIssue(repo: RepoCoordinates, issue: Issue): Issue =
+        api(repo.server).reopenIssue(issue.id).also { notifyChanged(repo, issue.number) }
+
     /** Drops cached metadata so the next read goes to GitHub, and tells open views to refresh. */
     suspend fun refreshMetadata(repo: RepoCoordinates) {
         labels.invalidate(repo)
         assignableUsers.invalidate(repo)
         milestones.invalidate(repo)
+        templates.invalidate(repo)
         notifyChanged(repo, null)
     }
 

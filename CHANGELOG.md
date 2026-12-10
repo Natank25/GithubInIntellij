@@ -16,3 +16,7 @@
   renames, milestones, references, close/reopen), sidebar with assignees, labels and milestone, a comment box with
   Write/Preview tabs (Ctrl/Cmd+Enter posts), and editing or deleting your own comments. `#123` links open
   the issue in the IDE
+- Create issues (New Issue in the tool window toolbar, the list's context menu, or Find Action) with title,
+  markdown body with preview, labels, assignees, milestone and the repository's issue templates
+- Edit an issue's title, description, labels, assignees and milestone from its tab (changes show at once and
+  roll back if GitHub refuses), and close (as completed or not planned) or reopen it from the tab or the list
