@@ -17,8 +17,8 @@ tool window: list, filters, search), M2 (issue view in an editor tab with commen
 close/reopen) and M4 (branches and commits: create a branch from an issue, the current branch's issue in the status
 bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git log, Settings > Tools > GH InPlace >
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
-Status, cards moved by drag and drop). Pull requests and the rest of Projects are next; nothing is planned in
-detail yet.
+Status, cards moved by drag and drop). Pull requests and the rest of Projects are next; `ROADMAP.md` lists what could
+come, in order. Nothing there is planned in detail yet. Keep it current when a feature lands or the order changes.
 
 ## Commands
 
