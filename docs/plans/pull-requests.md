@@ -25,11 +25,19 @@ labels, assignees and milestones. Where a piece is generic, P1 to P3 lift it out
   AI summaries, PR title generation, project sharing and gists, and its list and review code is internal. Adding a
   tab to its window would be fragile (it swaps its own contents on sign-in and repository changes). Users who want
   one PR window can remove the bundled one from the sidebar.
-- **No `collaborationTools`.** The platform's code-review UI library (`com.intellij.collaboration.*`, used by the
-  bundled GitHub and GitLab plugins) is `@ApiStatus.Experimental` in every package. The review UI is built from
-  public platform APIs instead: `DiffManager` / `DiffRequestChain` for the diff, `DiffExtension` to decorate diff
-  viewers, gutter icons on `RangeHighlighter`s, and `EditorEmbeddedComponentManager` for comment threads inside the
-  diff (not `addComponentInlay`, which is experimental).
+- **`collaborationTools` for writing reviews (P5b), from 2026-12-12.** The platform's code-review UI library
+  (`com.intellij.collaboration.*`, used by the bundled GitHub and GitLab plugins) is `@ApiStatus.Experimental`, which
+  is why P5a was built from public platform APIs: `DiffManager` / `DiffRequestChain` for the diff, `DiffExtension`
+  to decorate diff viewers, and `EditorEmbeddedComponentManager` for threads inside the diff (not
+  `addComponentInlay`, which is experimental). The plugin is never published, so P5b accepts the experimental
+  library to avoid writing the gutter controls, line-range selection and in-editor comment sizing ourselves.
+  Checked on 2026-12-11: between builds 262.13037 and 263.8311, 2 of 357 public classes in its review packages
+  (`ui/codereview/editor`, `diff`, `comment`, `timeline/thread`, `review`) changed signature (internal accessors
+  only), none were removed. In 2026.3 about half the library moved to the module
+  `intellij.platform.collaborationTools.shared`, same package names. Rules: use only the experimental parts, never
+  `@ApiStatus.Internal` ones (such as `viewerReadyFlow` in `diffViewerUtil.kt`); keep the library behind
+  `pullrequests/review/` so an IDE update breaks one package; keep our data layer (`ReviewThreads`,
+  `ThreadPlacement`, the API) free of its types.
 - **Diffs come from local git.** The project is a clone, so the PR's commits are fetched
   (`refs/pull/N/head`) and diffed with Git4Idea (`GitChangeUtils.getThreeDotDiffOrThrow`). That gives real files
   with highlighting and navigation, and works for large PRs. Fetching goes through a `GitLineHandler`
@@ -121,7 +129,17 @@ yet. Next: writing line comments into a pending review. Viewed checkmarks are no
 - **Threads in the diff:** `reviewThreads` (path, line, side LEFT / RIGHT, start line, outdated, resolved,
   comments) shown under their lines through `DiffExtension` + `EditorEmbeddedComponentManager`; outdated threads
   are listed in the Files section instead. Reply, edit, delete, resolve / unresolve.
-- **Writing a review:** a "+" gutter icon on changed lines (and a drag over several lines) adds a comment to a
+- **On `collaborationTools` (P5b).** First step: add the library to the build (the
+  `intellij.platform.collaborationTools` and `.shared` modules in `build.gradle.kts`, and whatever `plugin.xml`
+  needs so they load at runtime; check that `runIde` and `verifyPlugin` agree), then move the existing thread
+  display onto it: `showCodeReview(...)` / `controlInlaysIn(...)` on the diff viewer with our own
+  `CodeReviewEditorModel` / `CodeReviewInlayModel` / `DiffMapped` implementations fed by `ReviewThreads` and
+  `ThreadPlacement`, and the library's comment and thread components in place of `ReviewThreadView`. This likely
+  replaces `ReviewDiffExtension`'s `EditorEmbeddedComponentManager` code instead of extending it. Keep the existing
+  behavior (side-by-side and unified, reply, edit, delete, resolve, resolved threads collapsed) before adding
+  anything new.
+- **Writing a review:** a "+" gutter icon on changed lines (and a drag over several lines), from
+  `CodeReviewEditorGutterControlsRenderer` / `CodeReviewEditorGutterControlsModel`, adds a comment to a
   pending review (`addPullRequestReview` without an event, then `addPullRequestReviewThread`); pending comments
   are marked as such. "Submit Review" (approve, comment, request changes) with a summary body
   (`submitPullRequestReview`), or discard (`deletePullRequestReview`). Single comments outside a review also work.
@@ -131,8 +149,10 @@ yet. Next: writing line comments into a pending review. Viewed checkmarks are no
 
 ## Risks
 
-- **Review UI without `collaborationTools`** is a lot of custom code (thread components in editors, scrolling,
-  sizing). Keep the thread component itself plain Swing and test the position mapping separately.
+- **`collaborationTools` is experimental** and can change in any IDE release. Its stability was checked over one
+  release only (2026.2 to 2026.3). On each IDE upgrade, run `verifyPlugin` and open a review in `runIde`; if a
+  release breaks it badly, the fallback is the P5a approach (public APIs, our own components). Test the position
+  mapping and review state without the library, so they survive either way.
 - **`refs/pull/N/head` fetches** need network access and a remote pointing at GitHub; forks' head branches may be
   deleted. Fall back to showing the PR without local files, with a clear message.
 - **Search limits:** the search API allows 30 requests a minute. Debounce as for issues.

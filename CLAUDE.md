@@ -45,7 +45,7 @@ Before you say a change is done, run `./gradlew build`. It must pass, and new be
 ## Stack
 
 - Kotlin 2.4 (JVM), Gradle 9 with Kotlin DSL, configuration cache on
-- IntelliJ Platform Gradle Plugin 2.x; target platform `intellijIdea("2026.2.5.1")` in `build.gradle.kts`
+- IntelliJ Platform Gradle Plugin 2.x; target platform `intellijIdea("2026.3.1")` in `build.gradle.kts`
 - Dependency versions live in `gradle/libs.versions.toml`; plugin versions live in `settings.gradle.kts`
 - Tests: JUnit 4 with the IntelliJ test framework (`BasePlatformTestCase`, a headless IDE)
 - CI: `.github/workflows/build.yml` (build, test, verifyPlugin on PRs and pushes to `main`)
@@ -143,7 +143,8 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - **Pattern for views:** a plain view model (no Swing, constructor takes a `CoroutineScope` and suspend
   functions/interfaces for data) exposes a `StateFlow`; the Swing panel collects it on `Dispatchers.EDT`. Test the
   view model with plain JUnit, `Dispatchers.Default`, `debounce = Duration.ZERO` and `state.first { ... }`.
-- **Avoid experimental UI APIs** such as the `listCellRenderer {}` DSL; use `ColoredListCellRenderer`.
+- **Avoid experimental UI APIs** such as the `listCellRenderer {}` DSL; use `ColoredListCellRenderer`. The one
+  exception is `collaborationTools` in code review (see below).
 - **Disposables:** register listeners and resources with a parent `Disposable` (a service or the tool window
   content) so the plugin can be unloaded without a restart.
 - **HTML from GitHub is untrusted.** Swing HTML (JEditorPane, and JLabel with `<html>`) can instantiate Java
@@ -169,8 +170,16 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - **Known verifier noise:** "deprecated/experimental `ToolWindowFactory.*` / `EditorTabTitleProvider.*` /
   `StatusBarWidget.getPresentation(PlatformType)`
   overridden/invoked" comes from bridge
-  methods Kotlin generates for the interface's default methods, not from our code. Ignore those, but treat any
-  other new deprecated, experimental or internal usage as something to fix.
+  methods Kotlin generates for the interface's default methods, not from our code. Ignore those, and the
+  experimental `com.intellij.collaboration.*` usage below, but treat any other new deprecated, experimental or
+  internal usage as something to fix.
+- **`collaborationTools` (accepted experimental API):** code review (`pullrequests/review/`) may use the platform's
+  code-review UI library `com.intellij.collaboration.*` although it is `@ApiStatus.Experimental`, because the
+  plugin is never published (decision and reasons in `docs/plans/pull-requests.md`). Only there: keep it inside
+  `pullrequests/review/`, keep its types out of `api/` and the data layer, and never use its
+  `@ApiStatus.Internal` members (such as `viewerReadyFlow`). The rest of the plugin still avoids experimental APIs.
+  In 2026.3 the library is split between the `intellij.platform.collaborationTools` and
+  `intellij.platform.collaborationTools.shared` modules.
 - **API lookup:** when you are unsure of a platform API, check the sources of the IntelliJ jars in the Gradle cache,
   the IntelliJ Platform SDK docs (https://plugins.jetbrains.com/docs/intellij) and
   https://github.com/JetBrains/intellij-community. Don't guess signatures.
