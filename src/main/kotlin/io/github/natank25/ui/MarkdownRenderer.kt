@@ -8,7 +8,7 @@ import org.intellij.markdown.parser.MarkdownParser
 /**
  * GitHub-flavored markdown to HTML that is safe to show in a Swing HTML pane. Raw HTML in the markdown goes
  * through [HtmlSanitizer]: only a small set of formatting tags survives, links must be http(s) or mailto, and
- * `#123` / `@user` become links.
+ * `#123` / `@user` become links. As on GitHub in issues and comments, a single newline is a line break.
  */
 object MarkdownRenderer {
     /** Links to issues of the same repository use this scheme; the pane opens them in the IDE. */
@@ -17,13 +17,20 @@ object MarkdownRenderer {
     private val flavour = GFMFlavourDescriptor()
     private val STRIKETHROUGH = Regex("""<span class="user-del">(.*?)</span>""", RegexOption.DOT_MATCHES_ALL)
 
+    /**
+     * The parser reads `<!-- comment -->` followed by `---` as a heading with the comment as its text, which the
+     * sanitizer then empties. GitHub shows a rule there (and plain text for `===`, which we drop).
+     */
+    private val EMPTY_SETEXT_HEADING = Regex("""<h([12])></h\1>""")
+
     /** [userUrlPrefix] is the server's web URL with a trailing slash, for `@user` links. */
     fun toHtml(markdown: String, userUrlPrefix: String): String {
         val tree = MarkdownParser(flavour, false, CancellationToken.NonCancellable).buildMarkdownTreeFromString(markdown as CharSequence)
         val html = HtmlGenerator(markdown, tree, flavour, false).generateHtml()
-            // The generator marks ~~strikethrough~~ with a class, which the sanitizer would drop.
-            .replace(STRIKETHROUGH, "<del>$1</del>")
+            // The generator marks ~~strikethrough~~ with a class, which the sanitizer would drop; Swing knows <s>, not <del>.
+            .replace(STRIKETHROUGH, "<s>$1</s>")
         return HtmlSanitizer.sanitize(html, userUrlPrefix)
+            .replace(EMPTY_SETEXT_HEADING) { if (it.groupValues[1] == "2") "<hr>" else "" }
     }
 }
 
@@ -56,6 +63,7 @@ internal object HtmlSanitizer {
 
     private val TOKEN = Regex("""<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>""", RegexOption.DOT_MATCHES_ALL)
     private val ATTRIBUTE = Regex("""([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?""")
+    private val LINE_BREAK = Regex("""\n[ \t]*""")
     private val ISSUE_REF = Regex("""(?<![\w&/#])#(\d+)\b""")
     private val USER_REF = Regex("""(?<![\w/.@])@([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})(?![\w-])""")
 
@@ -67,7 +75,11 @@ internal object HtmlSanitizer {
 
         fun text(segment: String) {
             if (skipUntilClose != null || segment.isEmpty()) return
-            out.append(if (noLinkifyDepth.values.any { it > 0 }) segment else linkify(segment, userUrlPrefix))
+            val linked = if (noLinkifyDepth.values.any { it > 0 }) segment else linkify(segment, userUrlPrefix)
+            // GitHub turns a newline inside text into a line break. Code blocks keep theirs, and whitespace between
+            // tags (raw HTML on several lines) is layout, not text.
+            val keepNewlines = (noLinkifyDepth["pre"] ?: 0) > 0 || segment.isBlank()
+            out.append(if (keepNewlines) linked else LINE_BREAK.replace(linked, "<br>"))
         }
 
         for (match in TOKEN.findAll(html)) {
@@ -83,6 +95,9 @@ internal object HtmlSanitizer {
                 continue
             }
             when {
+                // Swing knows neither: show the summary as a bold line above the (always open) content.
+                tag == "details" -> out.append(if (closing) "</div>" else "<div>")
+                tag == "summary" -> out.append(if (closing) "</b></p>" else "<p><b>▸ ")
                 tag in DROPPED_WITH_CONTENT -> if (!closing && !rest.trimEnd().endsWith("/")) skipUntilClose = tag
                 tag == "input" -> if (!closing) out.append(checkboxText(rest))
                 tag !in ALLOWED_TAGS -> Unit // drop the tag, keep its text

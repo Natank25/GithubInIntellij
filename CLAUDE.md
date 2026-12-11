@@ -125,6 +125,9 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   put into HTML must be escaped with `StringUtil.escapeXmlEntities`. GitHub text shown as a plain label, menu
   item or tooltip goes through `plainForSwing`, because Swing renders text starting with `<html>` as HTML.
   `MarkdownPane.setTrustedHtml` is only for HTML we build ourselves from escaped parts.
+- **Swing HTML styling:** `HTMLEditorKitBuilder.withStyleSheet` replaces the IDE's default sheet (bold, heading
+  sizes, list markers) instead of adding to it, and that sheet is missing in tests anyway. `MarkdownPane` adds
+  every rule it needs to the kit's own sheet; Swing doesn't know `<del>`, `<details>` or `<summary>`.
 - **Secrets:** tokens go only in `PasswordSafe`. Never log them, write them to files, or put them in persisted state.
 - **Bundled GitHub plugin:** we depend on `org.jetbrains.plugins.github`, but only for repository detection
   (`GHHostedRepositoriesManager`, `GHGitRepositoryMapping`, `GHRepositoryCoordinates`, `GithubServerPath`), and only

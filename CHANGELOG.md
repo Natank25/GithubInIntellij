@@ -36,5 +36,7 @@
 
 ### Fixed
 
+- Markdown previews and issue bodies show headings, bold, italics, list markers, link colours, strikethrough and
+  `<details>`; single newlines become line breaks as on GitHub.
 - Messages with an apostrophe and a parameter, such as "Can't reach GitHub: …", lost the apostrophe and showed
   `{0}` instead of the details

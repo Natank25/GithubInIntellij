@@ -13,7 +13,7 @@ class MarkdownRendererTest {
         val html = render("# Title\n\nSome **bold** and ~~gone~~ text.\n\n```kotlin\nval x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |")
         assertTrue(html, html.contains("<h1>Title</h1>"))
         assertTrue(html, html.contains("<strong>bold</strong>"))
-        assertTrue(html, html.contains("<del>gone</del>") || html.contains("<s>gone</s>") || html.contains("<strike>gone</strike>"))
+        assertTrue("Swing has no <del>: $html", html.contains("<s>gone</s>"))
         assertTrue(html, html.contains("<pre>") && html.contains("val x = 1"))
         assertTrue(html, html.contains("<table>") && html.contains("<td>2</td>"))
         assertFalse("no wrapper body tag", html.contains("<body"))
@@ -74,5 +74,33 @@ class MarkdownRendererTest {
             """<a href="https://e.com/?q=&quot;x&quot;">l</a>""",
             HtmlSanitizer.sanitize("""<a href='https://e.com/?q="x"'>l</a>""", "https://github.com/"),
         )
+    }
+
+    @Test
+    fun `a single newline is a line break, as on GitHub, except in code blocks`() {
+        val html = render("first line\n**second** line\n\n```\na\nb\n```")
+        assertTrue(html, html.contains("first line<br><strong>second</strong> line"))
+        assertTrue(html, html.contains("a\nb"))
+    }
+
+    @Test
+    fun `whitespace between raw HTML tags gets no line breaks`() {
+        val html = render("<details>\n<summary>More</summary>\n\nhidden\n</details>")
+        assertFalse(html, html.contains("<br>"))
+    }
+
+    @Test
+    fun `details and summary become tags Swing can show`() {
+        val html = render("<details>\n<summary>More</summary>\n\nhidden\n</details>")
+        assertFalse(html, html.contains("<details") || html.contains("<summary"))
+        assertTrue(html, html.contains("<p><b>▸ More</b></p>"))
+        assertTrue(html, html.contains("hidden"))
+    }
+
+    @Test
+    fun `a rule after an HTML comment stays a rule`() {
+        val html = render("<!-- fill this in -->\n---\ntext")
+        assertTrue(html, html.contains("<hr>"))
+        assertFalse(html, Regex("<h\\d>").containsMatchIn(html))
     }
 }
