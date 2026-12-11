@@ -100,7 +100,10 @@ Packages:
 - `pullrequests/review/`: code review. `PullRequestChangesLoader` (fetch `refs/pull/N/head` and the base branch
   when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
   fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the
-  platform's `SimpleAsyncChangesBrowser`).
+  platform's `SimpleAsyncChangesBrowser`; the diffs it opens carry a `ReviewDiffInfo`), `ReviewThreads` (threads
+  per PR, shared by open diffs; reloads after changes), `ThreadPlacement` (thread to side and line),
+  `ReviewDiffExtension` (a `diff.DiffExtension` that embeds a `ReviewThreadView` under each thread's line with
+  `EditorEmbeddedComponentManager`, for side-by-side and unified viewers).
 - `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, fields, items, setting an item's option;
   remembers the board's project and field), API in `api/ProjectsApi` (needs the `read:project` / `project` token
   scopes; GitHub's `INSUFFICIENT_SCOPES` becomes `GitHubApiError.MissingScopes`).

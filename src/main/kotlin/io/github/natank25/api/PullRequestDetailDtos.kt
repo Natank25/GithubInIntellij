@@ -4,7 +4,9 @@ import io.github.natank25.api.model.Actor
 import io.github.natank25.api.model.Check
 import io.github.natank25.api.model.CheckState
 import io.github.natank25.api.model.ClosingIssue
+import io.github.natank25.api.model.DiffSide
 import io.github.natank25.api.model.Mergeable
+import io.github.natank25.api.model.ReviewThread
 import io.github.natank25.api.model.Reviewer
 import io.github.natank25.api.model.ReviewerState
 import io.github.natank25.api.model.ReviewState
@@ -244,4 +246,30 @@ internal fun parsePullRequestEvent(node: JsonObject): TimelineItem? {
         }
         else -> null
     }
+}
+
+@Serializable
+internal data class ReviewThreadsRepo(val pullRequest: ReviewThreadsPr? = null)
+
+@Serializable
+internal data class ReviewThreadsPr(val reviewThreads: ConnectionDto<ReviewThreadDto> = ConnectionDto())
+
+@Serializable
+internal data class ReviewThreadDto(
+    val id: String,
+    val path: String,
+    val line: Int? = null,
+    val startLine: Int? = null,
+    val diffSide: String = "RIGHT",
+    val isResolved: Boolean = false,
+    val isOutdated: Boolean = false,
+    val viewerCanResolve: Boolean = false,
+    val viewerCanUnresolve: Boolean = false,
+    val viewerCanReply: Boolean = false,
+    val comments: ConnectionDto<CommentDto> = ConnectionDto(),
+) {
+    fun toModel() = ReviewThread(
+        id, path, line, startLine, if (diffSide == "LEFT") DiffSide.LEFT else DiffSide.RIGHT,
+        isResolved, isOutdated, viewerCanResolve, viewerCanUnresolve, viewerCanReply, comments.nodes.map { it.toModel() },
+    )
 }

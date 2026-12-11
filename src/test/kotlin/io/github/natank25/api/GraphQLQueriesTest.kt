@@ -14,7 +14,9 @@ class GraphQLQueriesTest {
             "repository/repositoryId", "repository/issueTemplates",
             "repository/labels", "repository/assignableUsers", "repository/milestones", "user/viewer",
             "pullRequests/searchPullRequests", "pullRequests/pullRequestDetail", "pullRequests/submitReview",
-            "repository/issueOrPullRequest",
+            "repository/issueOrPullRequest", "pullRequests/reviewThreads", "pullRequests/replyToThread",
+            "pullRequests/resolveThread", "pullRequests/unresolveThread", "pullRequests/updateReviewComment",
+            "pullRequests/deleteReviewComment",
         )) {
             val text = GraphQLQueries.load(name)
             assertTrue(name, text.startsWith("query ") || text.startsWith("mutation "))

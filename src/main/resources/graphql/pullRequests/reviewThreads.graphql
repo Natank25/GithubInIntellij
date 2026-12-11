@@ -1,0 +1,24 @@
+query PullRequestReviewThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 50, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          path
+          line
+          startLine
+          diffSide
+          isResolved
+          isOutdated
+          viewerCanResolve
+          viewerCanUnresolve
+          viewerCanReply
+          comments(first: 100) {
+            nodes { id url body createdAt lastEditedAt viewerCanUpdate viewerCanDelete author { login avatarUrl url } }
+          }
+        }
+      }
+    }
+  }
+}

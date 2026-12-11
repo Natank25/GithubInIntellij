@@ -4,6 +4,7 @@ import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.Page
 import io.github.natank25.api.model.PullRequest
 import io.github.natank25.api.model.PullRequestDetail
+import io.github.natank25.api.model.ReviewThread
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -73,6 +74,41 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
             put("number", number)
         }, RepositoryData.serializer(IssueOrPullRequestRepo.serializer())).repository?.issueOrPullRequest?.typename()
             ?.let { it == "PullRequest" }
+
+    /** Every review thread of the pull request, with its comments. */
+    suspend fun reviewThreads(repo: RepoCoordinates, number: Int): List<ReviewThread> =
+        IssuesApi.fetchAll { after ->
+            client.query("pullRequests/reviewThreads", buildJsonObject {
+                put("owner", repo.owner)
+                put("name", repo.name)
+                put("number", number)
+                put("after", after)
+            }, RepositoryData.serializer(ReviewThreadsRepo.serializer())).repository?.pullRequest?.reviewThreads
+                ?: throw GitHubApiException(GitHubApiError.NotFound("Pull request #$number not found in ${repo.fullName}"))
+        }.map { it.toModel() }
+
+    suspend fun replyToThread(threadId: String, body: String) {
+        client.query("pullRequests/replyToThread", buildJsonObject {
+            put("threadId", threadId)
+            put("body", body)
+        }, JsonObject.serializer())
+    }
+
+    suspend fun setThreadResolved(threadId: String, resolved: Boolean) {
+        client.query(if (resolved) "pullRequests/resolveThread" else "pullRequests/unresolveThread",
+            buildJsonObject { put("threadId", threadId) }, JsonObject.serializer())
+    }
+
+    suspend fun updateReviewComment(commentId: String, body: String) {
+        client.query("pullRequests/updateReviewComment", buildJsonObject {
+            put("id", commentId)
+            put("body", body)
+        }, JsonObject.serializer())
+    }
+
+    suspend fun deleteReviewComment(commentId: String) {
+        client.query("pullRequests/deleteReviewComment", buildJsonObject { put("id", commentId) }, JsonObject.serializer())
+    }
 
     /** GitHub's comment mutations take a pull request's node ID like an issue's. */
     suspend fun addComment(pullRequestId: String, body: String): IssueComment =

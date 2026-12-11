@@ -42,6 +42,7 @@
         <fileEditorProvider implementation="io.github.natank25.issues.detail.IssueFileEditorProvider"/>
         <editorTabTitleProvider implementation="io.github.natank25.issues.detail.IssueTabTitleProvider"/>
         <fileEditorProvider implementation="io.github.natank25.pullrequests.detail.PullRequestFileEditorProvider"/>
+        <diff.DiffExtension implementation="io.github.natank25.pullrequests.review.ReviewDiffExtension"/>
         <editorTabTitleProvider implementation="io.github.natank25.pullrequests.detail.PullRequestTabTitleProvider"/>
 
         <applicationConfigurable id="io.github.natank25.settings.issues" parentId="io.github.natank25.settings.account"

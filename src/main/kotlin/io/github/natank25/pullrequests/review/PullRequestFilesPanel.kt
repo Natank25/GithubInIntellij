@@ -6,7 +6,10 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vcs.changes.Change
+import com.intellij.openapi.vcs.changes.actions.diff.ChangeDiffRequestProducer
+import com.intellij.openapi.vcs.changes.ui.ChangeDiffRequestChain
 import com.intellij.openapi.vcs.changes.ui.SimpleAsyncChangesBrowser
 import com.intellij.ui.ColoredListCellRenderer
 import com.intellij.ui.components.ActionLink
@@ -43,7 +46,18 @@ class PullRequestFilesPanel(
 
     private data class Choice(val scope: ChangesScope, val text: String)
 
-    private val browser = SimpleAsyncChangesBrowser(project, false, false)
+    /** Diffs opened from here carry a [ReviewDiffInfo], so [ReviewDiffExtension] shows the threads in them. */
+    private val browser = object : SimpleAsyncChangesBrowser(project, false, false) {
+        override fun getDiffRequestProducer(userObject: Any): ChangeDiffRequestChain.Producer? {
+            val change = userObject as? Change
+            val info = change?.let(::diffInfo) ?: return super.getDiffRequestProducer(userObject)
+            return ChangeDiffRequestProducer.create(project, change, mapOf(ReviewDiffInfo.KEY to info))
+        }
+    }
+
+    /** The repository root and scope of the changes on display. */
+    private var shownRoot: String? = null
+    private var shownScope: ChangesScope? = null
     private val commits = ComboBox<Choice>().apply {
         renderer = object : ColoredListCellRenderer<Choice>() {
             override fun customizeCellRenderer(list: JList<out Choice>, value: Choice?, index: Int, selected: Boolean, hasFocus: Boolean) {
@@ -82,6 +96,19 @@ class PullRequestFilesPanel(
         commits.addActionListener { if (!filling) loadIfNeeded() }
     }
 
+    /**
+     * Threads sit on lines of the whole pull request's diff, so only that view gets them. GitHub names files by
+     * their path in the repository, and a deleted file by its old path.
+     */
+    private fun diffInfo(change: Change): ReviewDiffInfo? {
+        val root = shownRoot ?: return null
+        if (shownScope != ChangesScope.All) return null
+        val file = (change.afterRevision ?: change.beforeRevision)?.file ?: return null
+        val path = FileUtil.getRelativePath(root, file.path, '/') ?: return null
+        val number = detail?.pullRequest?.number ?: return null
+        return ReviewDiffInfo(repo, number, path)
+    }
+
     /** Called with every loaded state of the pull request. */
     fun update(detail: PullRequestDetail) {
         this.detail = detail
@@ -115,7 +142,13 @@ class PullRequestFilesPanel(
         showStatus(MyMessageBundle.message("pr.files.loading"), error = false)
         job = scope.launch {
             val result = load(detail, changesScope)
-            withContext(Dispatchers.EDT) { show(result) }
+            withContext(Dispatchers.EDT) {
+                shownRoot = project.service<GitHubRepoContext>().gitRemoteFor(repo)?.first?.root?.path
+                shownScope = changesScope
+                show(result)
+                // Loading the threads now means they are ready when a diff opens.
+                if (result is ChangesResult.Loaded) project.service<ReviewThreads>().state(repo, detail.pullRequest.number)
+            }
         }
     }
 

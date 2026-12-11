@@ -96,3 +96,24 @@ data class PullRequestDetail(
     /** Oldest first. */
     val timeline: List<TimelineItem>,
 )
+
+/** Which side of a diff a review thread is on: the base (LEFT, removed lines) or the head (RIGHT). */
+enum class DiffSide { LEFT, RIGHT }
+
+/** A conversation on lines of a pull request's diff. */
+data class ReviewThread(
+    val id: String,
+    val path: String,
+    /** The 1-based line it is attached to (the last of a range) on [side]; null once outdated. */
+    val line: Int?,
+    /** The first line of a multi-line comment, else null. */
+    val startLine: Int?,
+    val side: DiffSide,
+    val isResolved: Boolean,
+    val isOutdated: Boolean,
+    val viewerCanResolve: Boolean,
+    val viewerCanUnresolve: Boolean,
+    val viewerCanReply: Boolean,
+    /** Oldest first. */
+    val comments: List<IssueComment>,
+)

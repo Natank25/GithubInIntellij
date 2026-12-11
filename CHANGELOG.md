@@ -6,6 +6,9 @@
 
 ### Added
 
+- Review comments in the diff viewer: a pull request's conversations appear under their lines when a file is
+  opened from Files Changed, with Reply, Resolve / Unresolve, and edit or delete for your own comments
+
 - "Files Changed" tab in the pull request view: the pull request's changed files from your clone (its commits
   are fetched when missing), for all commits or one, opening in the IDE's diff viewer
 

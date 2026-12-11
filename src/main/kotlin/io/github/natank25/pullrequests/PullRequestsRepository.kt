@@ -12,6 +12,7 @@ import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.Page
 import io.github.natank25.api.model.PullRequest
 import io.github.natank25.api.model.PullRequestDetail
+import io.github.natank25.api.model.ReviewThread
 import io.github.natank25.auth.GitHubAuthService
 import java.util.concurrent.ConcurrentHashMap
 
@@ -49,6 +50,19 @@ class PullRequestsRepository(private val project: Project) {
         api(repo.server).submitReview(pr.id, event, body)
         notifyChanged(repo, pr.number)
     }
+
+    suspend fun reviewThreads(repo: RepoCoordinates, number: Int): List<ReviewThread> = api(repo.server).reviewThreads(repo, number)
+
+    /** Thread changes do not notify: [io.github.natank25.pullrequests.review.ReviewThreads] reloads after them. */
+    suspend fun replyToThread(repo: RepoCoordinates, threadId: String, body: String) = api(repo.server).replyToThread(threadId, body)
+
+    suspend fun setThreadResolved(repo: RepoCoordinates, threadId: String, resolved: Boolean) =
+        api(repo.server).setThreadResolved(threadId, resolved)
+
+    suspend fun updateReviewComment(repo: RepoCoordinates, commentId: String, body: String) =
+        api(repo.server).updateReviewComment(commentId, body)
+
+    suspend fun deleteReviewComment(repo: RepoCoordinates, commentId: String) = api(repo.server).deleteReviewComment(commentId)
 
     /** Tells open views to reload, e.g. after "Refresh". */
     fun notifyChanged(repo: RepoCoordinates, number: Int? = null) {
