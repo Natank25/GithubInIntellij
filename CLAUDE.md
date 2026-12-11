@@ -84,7 +84,8 @@ Packages:
   `IssueDataKeys.ISSUE` / `IssueDataKeys.REPO`, which the list and the issue view provide).
 - `issues/vcs/`: branches and commits. `BranchNaming` (pattern to branch name and back), `IssueBranches` (which
   issue the checked-out branch belongs to; remembered links, then the name pattern), `CreateBranchForIssueAction`
-  (Git4Idea `GitBrancher`, then GitHub's `createLinkedBranch`), `CurrentIssueWidget` (status bar),
+  + `CreateBranchDialog` (name and base: current commit, branch or commit, see `BranchBase`; Git4Idea `GitBrancher`,
+  then GitHub's `createLinkedBranch`), `CurrentIssueWidget` (status bar),
   `CommitMessageSupport` ("Closes #N" provider, `#` completion from a prefetched snapshot, since completion must
   not wait for the network), `IssueLinksStartupActivity` (offers once to route `#N` through the `JBProtocolCommand`
   to the issue or pull request tab, and migrates the earlier browser link).

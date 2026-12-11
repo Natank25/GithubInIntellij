@@ -9,11 +9,9 @@ import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.InputValidatorEx
 import com.intellij.openapi.ui.Messages
 import git4idea.branch.GitBrancher
 import git4idea.repo.GitRepository
-import git4idea.validators.GitRefNameValidator
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.PluginScope
 import io.github.natank25.api.GitHubApiException
@@ -71,11 +69,15 @@ class CreateBranchForIssueAction : DumbAwareAction() {
 
     private fun createBranch(project: Project, issue: Issue, repo: RepoCoordinates, gitRepository: GitRepository, proposed: String) {
         val settings = service<GitHubIssuesSettings>()
-        val name = Messages.showInputDialog(project, MyMessageBundle.message("issue.branch.prompt"),
-            MyMessageBundle.message("issue.branch.title", issue.number), null, proposed, BranchNameValidator(gitRepository))?.trim() ?: return
-        val oid = gitRepository.currentRevision
+        val dialog = CreateBranchDialog(project, gitRepository, issue.number, proposed)
+        if (!dialog.showAndGet()) return
+        val name = dialog.name
+        val oid = dialog.baseHash
 
-        GitBrancher.getInstance(project).checkoutNewBranch(name, listOf(gitRepository))
+        val brancher = GitBrancher.getInstance(project)
+        // A hash, not the branch name, so a new branch based on origin/main doesn't track origin/main.
+        if (dialog.base == BranchBase.Head) brancher.checkoutNewBranch(name, listOf(gitRepository))
+        else brancher.checkoutNewBranchStartingFrom(name, oid!!, listOf(gitRepository), null)
         project.service<IssueBranches>().remember(repo, name, issue.number)
 
         if (settings.state.linkBranchOnGitHub && oid != null) {
@@ -94,19 +96,5 @@ class CreateBranchForIssueAction : DumbAwareAction() {
                 }
             }
         }
-    }
-
-    private class BranchNameValidator(private val repository: GitRepository) : InputValidatorEx {
-        override fun getErrorText(inputString: String): String? {
-            val name = inputString.trim()
-            return when {
-                name.isEmpty() || !GitRefNameValidator.getInstance().checkInput(name) -> MyMessageBundle.message("issue.branch.invalid")
-                repository.branches.findLocalBranch(name) != null -> MyMessageBundle.message("issue.branch.exists", name)
-                else -> null
-            }
-        }
-
-        override fun checkInput(inputString: String) = getErrorText(inputString) == null
-        override fun canClose(inputString: String) = checkInput(inputString)
     }
 }

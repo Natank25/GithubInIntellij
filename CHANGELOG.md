@@ -6,6 +6,9 @@
 
 ### Added
 
+- "Create Branch for Issue" asks what the branch starts from: the current commit, a local or remote branch (the
+  default branch is preselected), or a commit, typed or picked from the recent commits of all branches
+
 - Branch name pattern (Settings > Tools > GH InPlace > Issues): new placeholders `{type}` (the issue type), `{label}`, `{milestone}`,
   `{author}`, `{assignee}`, `{owner}`, `{repo}` and `{date}`, and none is required any more, `{number}` included.
   A placeholder without a value is left out with its separator, and the page shows an example as you type
