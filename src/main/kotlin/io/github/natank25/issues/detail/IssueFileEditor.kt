@@ -24,7 +24,7 @@ class IssueFileEditorProvider : FileEditorProvider, DumbAware {
 
 class IssueFileEditor(project: Project, private val file: IssueVirtualFile) : UserDataHolderBase(), FileEditor {
     private val scope = project.service<PluginScope>().childScope()
-    private val panel = IssueDetailPanel(project, scope, file)
+    private val panel = IssueDetailPanel(project, scope, file, this)
 
     override fun getComponent(): JComponent = panel
     override fun getPreferredFocusedComponent(): JComponent = panel.preferredFocus

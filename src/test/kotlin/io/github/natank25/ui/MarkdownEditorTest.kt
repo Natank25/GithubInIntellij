@@ -1,0 +1,46 @@
+package io.github.natank25.ui
+
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
+import com.intellij.openapi.util.Disposer
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
+
+class MarkdownEditorTest : BasePlatformTestCase() {
+
+    fun testUsesTheIdeMarkdownEditorWithPreview() {
+        val editor = MarkdownEditor(project, testRootDisposable, "# Hello")
+        assertTrue("expected the Markdown plugin's split editor, got the plain fallback", editor.hasPreview)
+        assertEquals("# Hello", editor.text)
+    }
+
+    fun testSettingTextNormalizesLineSeparatorsAndNotifiesListeners() {
+        val editor = MarkdownEditor(project, testRootDisposable)
+        var changes = 0
+        editor.addDocumentListener(object : DocumentListener {
+            override fun documentChanged(event: DocumentEvent) {
+                changes++
+            }
+        })
+        editor.text = "a\r\nb"
+        assertEquals("a\nb", editor.text)
+        assertEquals(1, changes)
+        editor.text = "a\nb"
+        assertEquals("unchanged text does not touch the document", 1, changes)
+    }
+
+    fun testReadOnlyWhileNotEditable() {
+        val editor = MarkdownEditor(project, testRootDisposable)
+        editor.isEditable = false
+        assertFalse(editor.isEditable)
+        editor.isEditable = true
+        assertTrue(editor.isEditable)
+    }
+
+    fun testDisposedWithItsParentOrEarlier() {
+        val parent = Disposer.newDisposable()
+        val editor = MarkdownEditor(project, parent)
+        Disposer.dispose(editor)
+        assertTrue(Disposer.isDisposed(editor))
+        Disposer.dispose(parent)
+    }
+}

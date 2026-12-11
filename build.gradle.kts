@@ -20,5 +20,6 @@ dependencies {
         // The IDE's own GitHub plugin: reused for accounts, tokens and repository detection (see CLAUDE.md).
         bundledPlugin("org.jetbrains.plugins.github")
         bundledPlugin("Git4Idea")
+        bundledPlugin("org.intellij.plugins.markdown")
     }
 }

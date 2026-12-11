@@ -34,6 +34,11 @@
   single-select field). Drag a card or use "Move To" to change its status; filter by text, number, label or
   user, or to this repository. Open it from the GitHub Issues tool window toolbar or Find Action
 
+### Changed
+
+- The new-issue body, the comment box and comment editing use the IDE's Markdown editor: highlighting, its
+  toolbar, and Editor / Split / Preview views (the default follows Settings > Languages & Frameworks > Markdown).
+
 ### Fixed
 
 - Markdown previews and issue bodies show headings, bold, italics, list markers, link colours, strikethrough and

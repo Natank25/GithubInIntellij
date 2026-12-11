@@ -19,6 +19,7 @@
     <depends>Git4Idea</depends>
     <!-- The IDE's own GitHub plugin: repository detection only (its account classes are internal API). -->
     <depends>org.jetbrains.plugins.github</depends>
+    <depends>org.intellij.plugins.markdown</depends>
 
     <resource-bundle>messages.MyMessageBundle</resource-bundle>
 

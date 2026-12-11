@@ -87,7 +87,8 @@ Packages:
 - `projects/board/`: the board in an editor tab (`ProjectBoardFiles`, `ProjectBoardEditorProvider`, opened by
   `GHInPlace.Project.OpenBoard`), `ProjectBoardViewModel` (columns, filter, optimistic moves rolled back on
   failure), `ProjectBoardPanel` (Swing, drag and drop, "Move to" menu), `BoardCardRenderer`.
-- `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (Write/Preview tabs),
+- `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (the IDE's Markdown editor with
+  preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
   `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.
 - `PluginScope`: project coroutine scope; UI gets a `childScope()` that it cancels on dispose.
@@ -125,6 +126,9 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   put into HTML must be escaped with `StringUtil.escapeXmlEntities`. GitHub text shown as a plain label, menu
   item or tooltip goes through `plainForSwing`, because Swing renders text starting with `<html>` as HTML.
   `MarkdownPane.setTrustedHtml` is only for HTML we build ourselves from escaped parts.
+- **Markdown input** uses the bundled Markdown plugin's split editor (Editor / Split / Preview), found through
+  `FileEditorProviderManager.getProvider("markdown-preview-editor")` because its classes are internal. Showing
+  GitHub content still goes through `MarkdownRenderer` + `MarkdownPane` (light, sanitized, one per comment).
 - **Swing HTML styling:** `HTMLEditorKitBuilder.withStyleSheet` replaces the IDE's default sheet (bold, heading
   sizes, list markers) instead of adding to it, and that sheet is missing in tests anyway. `MarkdownPane` adds
   every rule it needs to the kit's own sheet; Swing doesn't know `<del>`, `<details>` or `<summary>`.

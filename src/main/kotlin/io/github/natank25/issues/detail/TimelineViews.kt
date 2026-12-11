@@ -4,8 +4,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.components.JBTextArea
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
@@ -17,6 +16,7 @@ import io.github.natank25.api.model.IssueStateReason
 import io.github.natank25.api.model.TimelineItem
 import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.AvatarCache
+import io.github.natank25.ui.MarkdownEditor
 import io.github.natank25.ui.MarkdownPane
 import java.awt.FlowLayout
 import java.time.Instant
@@ -24,8 +24,11 @@ import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 
-/** Builds the Swing pieces of the issue view. [pane] creates a markdown pane wired to the view's link handling. */
-internal class TimelineViews(private val pane: () -> MarkdownPane) {
+/**
+ * Builds the Swing pieces of the issue view. [pane] creates a markdown pane wired to the view's link handling;
+ * [editor] creates a Markdown editor holding the given text, for editing a comment in place.
+ */
+internal class TimelineViews(private val pane: () -> MarkdownPane, private val editor: (String) -> MarkdownEditor) {
 
     /** What a comment card offers; null callbacks hide the matching link. */
     class CommentActions(
@@ -41,8 +44,11 @@ internal class TimelineViews(private val pane: () -> MarkdownPane) {
         }
         val bodyPane = pane().apply { setMarkdown(body.ifBlank { "*${MyMessageBundle.message("issue.detail.no.description")}*" }) }
         val links = JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply { isOpaque = false }
+        var openEditor: MarkdownEditor? = null
 
         fun showBody() {
+            openEditor?.let(Disposer::dispose)
+            openEditor = null
             card.removeAll()
             card.addToTop(header(author, createdAt, editedAt, verb, links))
             card.addToCenter(bodyPane)
@@ -51,7 +57,7 @@ internal class TimelineViews(private val pane: () -> MarkdownPane) {
         }
 
         fun showEditor() {
-            val area = JBTextArea(body, 6, 40).apply { lineWrap = true; wrapStyleWord = true }
+            val area = editor(body).also { openEditor = it }
             val error = JBLabel().apply { foreground = NamedColorUtil.getErrorForeground(); isVisible = false }
             val save = JButton(MyMessageBundle.message("issue.detail.comment.save"))
             val cancel = JButton(MyMessageBundle.message("issue.detail.comment.cancel")).apply { addActionListener { showBody() } }
@@ -65,7 +71,7 @@ internal class TimelineViews(private val pane: () -> MarkdownPane) {
             }
             card.removeAll()
             card.addToTop(header(author, createdAt, editedAt, verb, null))
-            card.addToCenter(JBScrollPane(area))
+            card.addToCenter(area.component.apply { preferredSize = JBUI.size(400, 180) })
             card.addToBottom(BorderLayoutPanel().apply {
                 isOpaque = false
                 border = JBUI.Borders.emptyTop(6)
@@ -78,7 +84,7 @@ internal class TimelineViews(private val pane: () -> MarkdownPane) {
             })
             card.revalidate()
             card.repaint()
-            area.requestFocusInWindow()
+            area.preferredFocusedComponent?.requestFocusInWindow()
         }
 
         actions.onSave?.let { links.add(ActionLink(MyMessageBundle.message("issue.detail.comment.edit")) { showEditor() }) }

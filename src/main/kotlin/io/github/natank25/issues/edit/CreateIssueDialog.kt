@@ -1,6 +1,7 @@
 package io.github.natank25.issues.edit
 
 import com.intellij.openapi.components.service
+import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
@@ -22,7 +23,6 @@ import io.github.natank25.api.model.IssueTemplate
 import io.github.natank25.issues.IssuesRepository
 import io.github.natank25.ui.ChooserPopups
 import io.github.natank25.ui.MarkdownEditor
-import io.github.natank25.ui.MarkdownPane
 import io.github.natank25.ui.toUserMessage
 import javax.swing.JComponent
 import javax.swing.JList
@@ -40,7 +40,7 @@ class CreateIssueDialog(
         private set
 
     private val titleField = JBTextField()
-    private val bodyEditor = MarkdownEditor(MarkdownPane(repo.server.webUrl.trimEnd('/') + "/", onIssueLink = {}), rows = 12)
+    private val bodyEditor = MarkdownEditor(project, disposable, initialText = form.body, fileName = "issue.md")
     private val labelsLink = ActionLink("") { pickLabels() }
     private val assigneesLink = ActionLink("") { pickAssignees() }
     private val milestoneLink = ActionLink("") { pickMilestone() }
@@ -53,8 +53,8 @@ class CreateIssueDialog(
                 form.title = titleField.text
             }
         })
-        bodyEditor.textArea.document.addDocumentListener(object : DocumentAdapter() {
-            override fun textChanged(e: DocumentEvent) {
+        bodyEditor.addDocumentListener(object : DocumentListener {
+            override fun documentChanged(event: com.intellij.openapi.editor.event.DocumentEvent) {
                 form.body = bodyEditor.text
             }
         })
@@ -72,12 +72,12 @@ class CreateIssueDialog(
             cell(titleField).align(AlignX.FILL)
         }
         row {
-            cell(bodyEditor).align(Align.FILL)
+            cell(bodyEditor.component).align(Align.FILL)
         }.resizableRow()
         row(MyMessageBundle.message("issue.detail.sidebar.labels") + ":") { cell(labelsLink) }
         row(MyMessageBundle.message("issue.filter.assignee") + ":") { cell(assigneesLink) }
         row(MyMessageBundle.message("issue.filter.milestone") + ":") { cell(milestoneLink) }
-    }.apply { preferredSize = JBUI.size(620, 520) }
+    }.apply { preferredSize = JBUI.size(820, 600) }
 
     override fun getPreferredFocusedComponent(): JComponent = titleField
 

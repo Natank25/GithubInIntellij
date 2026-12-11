@@ -7,6 +7,7 @@ import com.intellij.openapi.actionSystem.DataSink
 import com.intellij.openapi.actionSystem.UiDataProvider
 import com.intellij.ui.components.JBTextField
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.openapi.project.Project
@@ -44,6 +45,7 @@ import io.github.natank25.ui.ChooserPopups
 import io.github.natank25.ui.notifyFailure
 import io.github.natank25.ui.GHInPlaceIcons
 import io.github.natank25.ui.LabelChips
+import io.github.natank25.ui.MarkdownEditor
 import io.github.natank25.ui.MarkdownPane
 import io.github.natank25.ui.MarkdownRenderer
 import io.github.natank25.ui.ScrollablePanel
@@ -68,6 +70,8 @@ class IssueDetailPanel(
     private val project: Project,
     private val scope: CoroutineScope,
     private val file: IssueVirtualFile,
+    /** Owns the embedded Markdown editors; the issue's [com.intellij.openapi.fileEditor.FileEditor]. */
+    private val disposable: Disposable,
 ) : BorderLayoutPanel(), UiDataProvider {
     private val repo = file.repo
     private val repository = project.service<IssuesRepository>()
@@ -93,14 +97,14 @@ class IssueDetailPanel(
         }
     })
 
-    private val views = TimelineViews(::newPane)
+    private val views = TimelineViews(::newPane) { text -> MarkdownEditor(project, disposable, text) }
     private val content = ScrollablePanel(VerticalLayout(JBUI.scale(12))).apply { border = JBUI.Borders.empty(12, 16) }
     private val sidebar = ScrollablePanel(VerticalLayout(JBUI.scale(4))).apply { border = JBUI.Borders.empty(12) }
     private val placeholder = JBPanelWithEmptyText()
-    private val composer = CommentComposer(newPane(), ::postComment)
+    private val composer = CommentComposer(project, disposable, ::postComment)
     private var rendered: IssueDetail? = null
 
-    val preferredFocus: JComponent get() = composer.textArea
+    val preferredFocus: JComponent get() = composer.preferredFocus
 
     override fun uiDataSnapshot(sink: DataSink) {
         sink[IssueDataKeys.REPO] = repo
