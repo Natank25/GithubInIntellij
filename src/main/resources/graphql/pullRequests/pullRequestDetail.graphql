@@ -9,6 +9,7 @@ query PullRequestDetail($owner: String!, $name: String!, $number: Int!, $after: 
       viewerCanUpdate
       viewerDidAuthor
       headRefOid
+      baseRefOid
       mergeable
       mergeStateStatus
       commitCount: commits { totalCount }

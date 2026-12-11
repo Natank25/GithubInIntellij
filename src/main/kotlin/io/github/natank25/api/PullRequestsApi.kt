@@ -54,6 +54,7 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
             viewerCanUpdate = body.viewerCanUpdate,
             viewerIsAuthor = body.viewerDidAuthor,
             headRefOid = body.headRefOid,
+            baseRefOid = body.baseRefOid,
             commitCount = body.commitCount.totalCount,
             mergeable = body.mergeableModel(),
             mergeStateStatus = body.mergeStateStatus,

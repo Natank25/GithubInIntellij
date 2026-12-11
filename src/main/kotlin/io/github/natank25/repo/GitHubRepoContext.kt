@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import git4idea.repo.GitRemote
 import git4idea.repo.GitRepository
 import org.jetbrains.plugins.github.api.GHRepositoryCoordinates
 import org.jetbrains.plugins.github.api.GithubServerPath
@@ -50,6 +51,10 @@ class GitHubRepoContext(project: Project, scope: CoroutineScope) :
     /** The local git repository whose remote is [repo], if any. */
     fun gitRepositoryFor(repo: RepoCoordinates): GitRepository? =
         mappings.value.firstOrNull { it.repository.toRepoCoordinates() == repo }?.gitRepository
+
+    /** The local git repository and the remote that point at [repo], if any. */
+    fun gitRemoteFor(repo: RepoCoordinates): Pair<GitRepository, GitRemote>? =
+        mappings.value.firstOrNull { it.repository.toRepoCoordinates() == repo }?.let { it.gitRepository to it.gitRemote }
 
     /** The repository to show; null when the project has no GitHub remote. */
     val selected: StateFlow<RepoCoordinates?> =

@@ -109,6 +109,10 @@ N is an issue or a pull request and open the matching tab.
 
 The biggest milestone; it may be split in two (P5a: viewing changes and existing threads, P5b: writing a review).
 
+Progress: the "Files Changed" tab is done (fetch when commits are missing, merge base to head, all commits or one,
+the IDE's changes tree and diff viewer). Next: existing threads in the diff, then writing line comments. Viewed
+checkmarks are not started.
+
 - **Files:** a "Files" section in the PR tab (an `AsyncChangesBrowserBase` tree of the PR's changes from local git,
   after fetching), with "viewed" checkmarks (`markFileAsViewed` / `unmarkFileAsViewed`). Double-click opens the
   IDE's diff viewer in an editor tab, with next / previous file navigation (`DiffRequestChain`).

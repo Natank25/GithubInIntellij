@@ -17,6 +17,7 @@ import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPanelWithEmptyText
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTabbedPane
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
@@ -39,6 +40,7 @@ import io.github.natank25.issues.list.IssueDataKeys
 import io.github.natank25.pullrequests.PullRequestsChangedListener
 import io.github.natank25.pullrequests.PullRequestsRepository
 import io.github.natank25.pullrequests.list.PullRequestDataKeys
+import io.github.natank25.pullrequests.review.PullRequestFilesPanel
 import io.github.natank25.ui.AvatarCache
 import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.GHInPlaceIcons
@@ -102,6 +104,17 @@ class PullRequestDetailPanel(
     private val plainComposer = CommentComposer(project, disposable, onSubmit = ::postComment)
     private var rendered: PullRequestDetail? = null
 
+    internal val files = PullRequestFilesPanel(project, scope, repo, disposable)
+
+    /** "Conversation" (the timeline) and "Files changed". */
+    private val tabs = JBTabbedPane().apply {
+        addTab(MyMessageBundle.message("pr.tab.conversation"),
+            JBScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER)
+                .apply { border = JBUI.Borders.empty() })
+        addTab(MyMessageBundle.message("pr.tab.files"), files)
+        addChangeListener { files.active = selectedComponent === files }
+    }
+
     val preferredFocus: JComponent get() = activeComposer.preferredFocus
     private val activeComposer: CommentComposer
         get() = if (rendered?.let(::canReview) == true) composer else plainComposer
@@ -142,10 +155,10 @@ class PullRequestDetailPanel(
             renderContent(detail)
             renderSidebar(detail)
             showComposer(if (canReview(detail)) composer else plainComposer)
-            if (components.none { it is JBScrollPane && it.viewport.view === content }) {
+            files.update(detail)
+            if (tabs.parent !== this) {
                 remove(placeholder)
-                addToCenter(JBScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER)
-                    .apply { border = JBUI.Borders.empty() })
+                addToCenter(tabs)
                 revalidate()
             }
         }

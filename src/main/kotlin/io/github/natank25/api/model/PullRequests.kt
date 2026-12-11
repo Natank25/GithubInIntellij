@@ -84,6 +84,8 @@ data class PullRequestDetail(
     /** GitHub does not let authors approve or request changes on their own pull request. */
     val viewerIsAuthor: Boolean,
     val headRefOid: String,
+    /** The base branch's current commit; the diff starts at its merge base with [headRefOid]. */
+    val baseRefOid: String,
     val commitCount: Int,
     val mergeable: Mergeable,
     /** GitHub's `MergeStateStatus` (CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS, DRAFT, UNKNOWN), as sent. */

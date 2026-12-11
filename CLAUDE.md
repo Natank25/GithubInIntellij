@@ -97,6 +97,10 @@ Packages:
   `PullRequestDetailViewModel`, `PullRequestDetailPanel` (reuses the issue view's `TimelineViews` and
   `CommentComposer`), `PullRequestStatus` (merge and checks lines), `NumberLinks` (`#N` to the issue or PR tab).
   Pull request events are `TimelineItem` subtypes, parsed in `api/PullRequestDetailDtos`.
+- `pullrequests/review/`: code review. `PullRequestChangesLoader` (fetch `refs/pull/N/head` and the base branch
+  when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
+  fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the
+  platform's `SimpleAsyncChangesBrowser`).
 - `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, fields, items, setting an item's option;
   remembers the board's project and field), API in `api/ProjectsApi` (needs the `read:project` / `project` token
   scopes; GitHub's `INSUFFICIENT_SCOPES` becomes `GitHubApiError.MissingScopes`).

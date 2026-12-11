@@ -102,7 +102,7 @@ class PullRequestDetailViewModelTest {
                 baseRefName = "main", headRefName = "dark-mode", headOwner = null, labels = emptyList(), assignees = emptyList(),
                 milestone = null, commentCount = 0, reviewDecision = null, checks = null,
             ),
-            body = "", bodyLastEditedAt = null, viewerCanUpdate = true, viewerIsAuthor = false, headRefOid = "0".repeat(40),
+            body = "", bodyLastEditedAt = null, viewerCanUpdate = true, viewerIsAuthor = false, headRefOid = "0".repeat(40), baseRefOid = "1".repeat(40),
             commitCount = 1, mergeable = mergeable, mergeStateStatus = mergeStateStatus, reviewers = emptyList(),
             closingIssues = emptyList(), checks = emptyList(), timeline = emptyList(),
         )

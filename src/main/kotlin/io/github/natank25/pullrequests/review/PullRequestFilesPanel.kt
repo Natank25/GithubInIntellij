@@ -1,0 +1,157 @@
+package io.github.natank25.pullrequests.review
+
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.EDT
+import com.intellij.openapi.components.service
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vcs.changes.Change
+import com.intellij.openapi.vcs.changes.ui.SimpleAsyncChangesBrowser
+import com.intellij.ui.ColoredListCellRenderer
+import com.intellij.ui.components.ActionLink
+import com.intellij.ui.components.JBLabel
+import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.NamedColorUtil
+import com.intellij.util.ui.components.BorderLayoutPanel
+import git4idea.changes.GitChangeUtils
+import io.github.natank25.MyMessageBundle
+import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.api.model.PullRequestDetail
+import io.github.natank25.api.model.TimelineItem
+import io.github.natank25.repo.GitHubRepoContext
+import io.github.natank25.ui.plainForSwing
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.awt.FlowLayout
+import javax.swing.JList
+import javax.swing.JPanel
+
+/**
+ * The "Files changed" tab: the pull request's changes from the local clone (fetched on demand), for all commits
+ * or one, in the IDE's changes tree. Double-click or F4 opens the IDE's diff viewer.
+ */
+class PullRequestFilesPanel(
+    private val project: Project,
+    private val scope: CoroutineScope,
+    private val repo: RepoCoordinates,
+    parent: Disposable,
+) : BorderLayoutPanel() {
+
+    private data class Choice(val scope: ChangesScope, val text: String)
+
+    private val browser = SimpleAsyncChangesBrowser(project, false, false)
+    private val commits = ComboBox<Choice>().apply {
+        renderer = object : ColoredListCellRenderer<Choice>() {
+            override fun customizeCellRenderer(list: JList<out Choice>, value: Choice?, index: Int, selected: Boolean, hasFocus: Boolean) {
+                value?.let { append(plainForSwing(it.text)) }
+            }
+        }
+    }
+    private val status = JBLabel()
+    private val retry = ActionLink(MyMessageBundle.message("list.retry")) { reload() }.apply { isVisible = false }
+
+    private var detail: PullRequestDetail? = null
+    /** The head, base and scope last loaded, so a refresh that changed nothing does not fetch again. */
+    private var loadedKey: Triple<String, String, ChangesScope>? = null
+    private var job: Job? = null
+    private var filling = false
+
+    /** Loading waits until the tab is first shown; git fetch is not free. */
+    var active = false
+        set(value) {
+            field = value
+            if (value) loadIfNeeded()
+        }
+
+    init {
+        Disposer.register(parent) { browser.shutdown() }
+        addToTop(BorderLayoutPanel().apply {
+            border = JBUI.Borders.empty(4, 8)
+            addToLeft(commits)
+            addToCenter(JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), 0)).apply {
+                isOpaque = false
+                add(status)
+                add(retry)
+            })
+        })
+        addToCenter(browser)
+        commits.addActionListener { if (!filling) loadIfNeeded() }
+    }
+
+    /** Called with every loaded state of the pull request. */
+    fun update(detail: PullRequestDetail) {
+        this.detail = detail
+        val selected = (commits.selectedItem as? Choice)?.scope ?: ChangesScope.All
+        val choices = listOf(Choice(ChangesScope.All, MyMessageBundle.message("pr.files.all.commits", detail.commitCount))) +
+            detail.timeline.filterIsInstance<TimelineItem.Commit>().map { Choice(ChangesScope.Commit(it.oid), "${it.abbreviatedOid} ${it.headline}") }
+        filling = true
+        try {
+            commits.removeAllItems()
+            choices.forEach(commits::addItem)
+            commits.selectedItem = choices.firstOrNull { it.scope == selected } ?: choices.first()
+        } finally {
+            filling = false
+        }
+        loadIfNeeded()
+    }
+
+    private fun reload() {
+        loadedKey = null
+        loadIfNeeded()
+    }
+
+    private fun loadIfNeeded() {
+        val detail = detail ?: return
+        if (!active) return
+        val changesScope = (commits.selectedItem as? Choice)?.scope ?: ChangesScope.All
+        val key = Triple(detail.baseRefOid, detail.headRefOid, changesScope)
+        if (key == loadedKey) return
+        loadedKey = key
+        job?.cancel()
+        showStatus(MyMessageBundle.message("pr.files.loading"), error = false)
+        job = scope.launch {
+            val result = load(detail, changesScope)
+            withContext(Dispatchers.EDT) { show(result) }
+        }
+    }
+
+    private suspend fun load(detail: PullRequestDetail, changesScope: ChangesScope): ChangesResult<Change> {
+        val (repository, remote) = project.service<GitHubRepoContext>().gitRemoteFor(repo) ?: return ChangesResult.NoLocalRepository
+        val loader = PullRequestChangesLoader(GitCliRunner(project, repository, remote), remote.name) { from, to ->
+            withContext(Dispatchers.IO) { GitChangeUtils.getDiff(repository, from, to, true)?.toList() ?: error("git diff $from $to failed") }
+        }
+        val pr = detail.pullRequest
+        return loader.load(pr.number, pr.baseRefName, detail.baseRefOid, detail.headRefOid, changesScope)
+    }
+
+    private fun show(result: ChangesResult<Change>) {
+        when (result) {
+            is ChangesResult.Loaded -> {
+                browser.setChangesToDisplay(result.changes)
+                showStatus(MyMessageBundle.message("pr.files.count", result.changes.size), error = false)
+            }
+            ChangesResult.NoLocalRepository -> {
+                browser.setChangesToDisplay(emptyList())
+                showStatus(MyMessageBundle.message("pr.files.no.clone", repo.fullName), error = true)
+            }
+            is ChangesResult.Failed -> {
+                browser.setChangesToDisplay(emptyList())
+                loadedKey = null
+                showStatus(MyMessageBundle.message("pr.files.failed", result.message), error = true)
+                retry.isVisible = true
+                return
+            }
+        }
+        retry.isVisible = false
+    }
+
+    private fun showStatus(text: String, error: Boolean) {
+        status.text = plainForSwing(text)
+        status.foreground = if (error) NamedColorUtil.getErrorForeground() else NamedColorUtil.getInactiveTextColor()
+        retry.isVisible = false
+    }
+}

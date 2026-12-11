@@ -6,6 +6,9 @@
 
 ### Added
 
+- "Files Changed" tab in the pull request view: the pull request's changed files from your clone (its commits
+  are fetched when missing), for all commits or one, opening in the IDE's diff viewer
+
 - Filter drop-downs in the issue and pull request lists have a cross that clears that one filter, shown while
   it is set. They are as wide as the value they show, and a filter at its default shows only its name
 

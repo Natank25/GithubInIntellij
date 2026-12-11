@@ -27,6 +27,7 @@ internal data class PullRequestBodyDto(
     val viewerCanUpdate: Boolean = false,
     val viewerDidAuthor: Boolean = false,
     val headRefOid: String,
+    val baseRefOid: String = "",
     val mergeable: String? = null,
     val mergeStateStatus: String? = null,
     val commitCount: CountDto = CountDto(0),
