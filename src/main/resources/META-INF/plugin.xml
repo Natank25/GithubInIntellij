@@ -41,6 +41,8 @@
 
         <fileEditorProvider implementation="io.github.natank25.issues.detail.IssueFileEditorProvider"/>
         <editorTabTitleProvider implementation="io.github.natank25.issues.detail.IssueTabTitleProvider"/>
+        <fileEditorProvider implementation="io.github.natank25.pullrequests.detail.PullRequestFileEditorProvider"/>
+        <editorTabTitleProvider implementation="io.github.natank25.pullrequests.detail.PullRequestTabTitleProvider"/>
 
         <applicationConfigurable id="io.github.natank25.settings.issues" parentId="io.github.natank25.settings.account"
                                  instance="io.github.natank25.settings.GitHubIssuesConfigurable"

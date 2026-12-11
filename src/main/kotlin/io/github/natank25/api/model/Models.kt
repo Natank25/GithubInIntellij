@@ -85,6 +85,44 @@ sealed interface TimelineItem {
     ) : TimelineItem
 
     data class Reference(val repository: String, val number: Int, val title: String, val url: String, val isPullRequest: Boolean)
+
+    // Pull request events. Issues never have them.
+
+    /** A submitted review. [codeCommentCount] counts its comments on lines of code. */
+    data class Review(
+        val id: String,
+        val url: String,
+        override val actor: Actor?,
+        override val createdAt: Instant,
+        val state: ReviewState,
+        val body: String,
+        val codeCommentCount: Int,
+    ) : TimelineItem
+
+    /** A commit in the pull request; [actor] is its author's GitHub account, if any. */
+    data class Commit(
+        override val actor: Actor?,
+        override val createdAt: Instant,
+        val oid: String,
+        val abbreviatedOid: String,
+        val headline: String,
+        /** The author's git name, for commits whose email matches no GitHub account. */
+        val authorName: String?,
+    ) : TimelineItem
+
+    data class ForcePushed(override val actor: Actor?, override val createdAt: Instant, val before: String?, val after: String?) : TimelineItem
+
+    data class Merged(override val actor: Actor?, override val createdAt: Instant, val commit: String?, val into: String) : TimelineItem
+
+    /** A review was requested from, or no longer requested from, [reviewer] (a login or a team name). */
+    data class ReviewRequested(override val actor: Actor?, override val createdAt: Instant, val reviewer: String?, val added: Boolean) : TimelineItem
+
+    /** The pull request was marked ready for review ([ready]) or converted to a draft. */
+    data class DraftChanged(override val actor: Actor?, override val createdAt: Instant, val ready: Boolean) : TimelineItem
+
+    data class HeadRefDeleted(override val actor: Actor?, override val createdAt: Instant, val branch: String) : TimelineItem
+
+    data class BaseRefChanged(override val actor: Actor?, override val createdAt: Instant, val from: String, val to: String) : TimelineItem
 }
 
 /** One page of a cursor-paged list. Pass [endCursor] as `after` to get the next page. */

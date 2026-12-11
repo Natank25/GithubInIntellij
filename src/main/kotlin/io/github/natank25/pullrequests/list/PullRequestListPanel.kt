@@ -20,6 +20,7 @@ import io.github.natank25.issues.IssuesRepository
 import io.github.natank25.issues.list.IssueDataKeys
 import io.github.natank25.pullrequests.PullRequestsChangedListener
 import io.github.natank25.pullrequests.PullRequestsRepository
+import io.github.natank25.pullrequests.detail.PullRequestEditorOpener
 import io.github.natank25.repo.GitHubRepoContext
 import io.github.natank25.search.PersonFilter
 import io.github.natank25.search.SearchListPanel
@@ -71,7 +72,10 @@ class PullRequestListPanel(project: Project, scope: CoroutineScope) :
     }
 
     /** Opens the pull request on GitHub until it has its own tab in the IDE (milestone P2). */
-    override fun open(item: PullRequest) = BrowserUtil.browse(item.url)
+    override fun open(item: PullRequest) {
+        val repo = viewModel.state.value.repo ?: return BrowserUtil.browse(item.url)
+        PullRequestEditorOpener.open(project, repo, item.number)
+    }
 
     override suspend fun loadMetadata(repo: RepoCoordinates) {
         try {

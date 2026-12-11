@@ -84,7 +84,7 @@ private data class MilestoneEventDto(
 )
 
 @Serializable
-private data class RepoNameDto(val nameWithOwner: String)
+internal data class RepoNameDto(val nameWithOwner: String)
 
 @Serializable
 private data class ReferenceSourceDto(val number: Int, val title: String, val url: String, val repository: RepoNameDto)
@@ -131,7 +131,7 @@ internal fun parseTimelineItem(node: JsonObject): TimelineItem? {
                 event.willCloseTarget,
             )
         }
-        else -> null
+        else -> parsePullRequestEvent(node)
     }
 }
 

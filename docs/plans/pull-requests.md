@@ -1,6 +1,7 @@
 # Plan: pull requests
 
-Pull requests come in five milestones, P1 to P5, in this order. Each one gets its own branch, must pass
+Pull requests come in five milestones, P1 to P5. Order: P1, P2, then P5 (moved up on 2026-12-11: reviewing
+came right after the tab was asked for), then P3 and P4. Each one gets its own branch, must pass
 `./gradlew build` and `./gradlew verifyPlugin` (only the known noise), adds tests, and gets a `CHANGELOG.md` entry.
 Tick a milestone off in `ROADMAP.md` when it lands.
 
@@ -55,6 +56,11 @@ labels, assignees and milestones. Where a piece is generic, P1 to P3 lift it out
   paging and refresh.
 
 ## P2: pull request tab
+
+Done. Also pulled in from P5: submitting a review without line comments (Approve, Request Changes, with the
+comment box's text as the summary). Left out, for later: the issue tab's "Pull requests" section, check
+durations, and the allowed merge methods (P3 needs them). `#N` links in issue and PR text now ask GitHub whether
+N is an issue or a pull request and open the matching tab.
 
 - `PullRequestVirtualFile` / `PullRequestFiles` / provider, one tab per PR (same pattern as issues, with a
   `GHInPlace.PullRequest` editor type ID and its own tab title provider).

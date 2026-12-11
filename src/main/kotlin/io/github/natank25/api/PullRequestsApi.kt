@@ -1,7 +1,10 @@
 package io.github.natank25.api
 
+import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.Page
 import io.github.natank25.api.model.PullRequest
+import io.github.natank25.api.model.PullRequestDetail
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -26,4 +29,82 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
             .map { GitHubJson.decodeFromJsonElement(PullRequestDto.serializer(), it).toModel() }
         return Page(pullRequests, search.issueCount, search.pageInfo.hasNextPage, search.pageInfo.endCursor)
     }
+
+    /** The pull request with its description, merge state, checks, reviewers and every timeline page. */
+    suspend fun pullRequestDetail(repo: RepoCoordinates, number: Int): PullRequestDetail {
+        var first: JsonObject? = null
+        val nodes = IssuesApi.fetchAll { after ->
+            val data = client.query("pullRequests/pullRequestDetail", buildJsonObject {
+                put("owner", repo.owner)
+                put("name", repo.name)
+                put("number", number)
+                put("after", after)
+            }, RepositoryData.serializer(PullRequestDetailRepo.serializer()))
+            val pr = data.repository?.pullRequest
+                ?: throw GitHubApiException(GitHubApiError.NotFound("Pull request #$number not found in ${repo.fullName}"))
+            if (first == null) first = pr
+            GitHubJson.decodeFromJsonElement(PullRequestBodyDto.serializer(), pr).timelineItems
+        }
+        val json = first!!
+        val body = GitHubJson.decodeFromJsonElement(PullRequestBodyDto.serializer(), json)
+        return PullRequestDetail(
+            pullRequest = GitHubJson.decodeFromJsonElement(PullRequestDto.serializer(), json).toModel(),
+            body = body.body,
+            bodyLastEditedAt = body.lastEditedAt,
+            viewerCanUpdate = body.viewerCanUpdate,
+            viewerIsAuthor = body.viewerDidAuthor,
+            headRefOid = body.headRefOid,
+            commitCount = body.commitCount.totalCount,
+            mergeable = body.mergeableModel(),
+            mergeStateStatus = body.mergeStateStatus,
+            reviewers = body.reviewers(),
+            closingIssues = body.closingIssuesReferences.nodes.map { it.toModel() },
+            checks = body.checksModel(),
+            timeline = nodes.mapNotNull(::parseTimelineItem),
+        )
+    }
+
+    /** Whether #[number] is a pull request (true), an issue (false), or does not exist (null). */
+    suspend fun isPullRequest(repo: RepoCoordinates, number: Int): Boolean? =
+        client.query("repository/issueOrPullRequest", buildJsonObject {
+            put("owner", repo.owner)
+            put("name", repo.name)
+            put("number", number)
+        }, RepositoryData.serializer(IssueOrPullRequestRepo.serializer())).repository?.issueOrPullRequest?.typename()
+            ?.let { it == "PullRequest" }
+
+    /** GitHub's comment mutations take a pull request's node ID like an issue's. */
+    suspend fun addComment(pullRequestId: String, body: String): IssueComment =
+        client.query("issues/addComment", buildJsonObject {
+            put("subjectId", pullRequestId)
+            put("body", body)
+        }, AddCommentData.serializer()).addComment.commentEdge.node.toModel()
+
+    suspend fun updateComment(commentId: String, body: String): IssueComment =
+        client.query("issues/updateComment", buildJsonObject {
+            put("id", commentId)
+            put("body", body)
+        }, UpdateCommentData.serializer()).updateIssueComment.issueComment.toModel()
+
+    suspend fun deleteComment(commentId: String) {
+        client.query("issues/deleteComment", buildJsonObject { put("id", commentId) }, DeleteCommentData.serializer())
+    }
+
+    /** Submits a review in one step: [event] is APPROVE, REQUEST_CHANGES or COMMENT. */
+    suspend fun submitReview(pullRequestId: String, event: ReviewEvent, body: String) {
+        client.query("pullRequests/submitReview", buildJsonObject {
+            put("pullRequestId", pullRequestId)
+            put("event", event.name)
+            put("body", body.ifBlank { null })
+        }, SubmitReviewData.serializer())
+    }
 }
+
+/** What a submitted review says, as GitHub's `PullRequestReviewEvent`. */
+enum class ReviewEvent { APPROVE, REQUEST_CHANGES, COMMENT }
+
+@Serializable
+internal data class IssueOrPullRequestRepo(val issueOrPullRequest: JsonObject? = null)
+
+@Serializable
+internal data class SubmitReviewData(val addPullRequestReview: JsonObject? = null)

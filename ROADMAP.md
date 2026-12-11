@@ -20,10 +20,11 @@ The main original goal, and where the bundled GitHub plugin is weakest. Reuses t
 views, the Markdown editor, label and assignee pickers, and branch linking.
 
 - ~~**List:**~~ done (P1): a "GitHub Pull Requests" tool window with filters (mine, review requested, draft) and CI status icons.
-- **PR tab:** description, timeline, reviewers, checks (each with status and a link to its logs), merge state.
+- ~~**PR tab:**~~ done (P2): description, timeline, reviewers, checks (each with status and a link to its logs),
+  merge state, and approving or requesting changes.
 - **Actions:** merge (merge, squash or rebase), mark ready for review or draft, request reviewers, edit labels.
-- **Review:** changed files in the IDE's diff viewer, inline comments, and submitting a review (approve or
-  request changes). The biggest part.
+- **Review (next, P5):** changed files in the IDE's diff viewer, inline comments, and pending reviews. The
+  biggest part.
 - **Create from the current branch:** title and body pre-filled from its commits and linked issue, with
   "Closes #N".
 

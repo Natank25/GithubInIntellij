@@ -1,0 +1,118 @@
+#import "fragments/pullRequestFields.graphql"
+#import "fragments/commentFields.graphql"
+query PullRequestDetail($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      ...PullRequestFields
+      body
+      lastEditedAt
+      viewerCanUpdate
+      viewerDidAuthor
+      headRefOid
+      mergeable
+      mergeStateStatus
+      commitCount: commits { totalCount }
+      reviewRequests(first: 20) {
+        nodes {
+          requestedReviewer {
+            __typename
+            ... on User { login avatarUrl url }
+            ... on Bot { login avatarUrl url }
+            ... on Team { name avatarUrl url }
+          }
+        }
+      }
+      latestOpinionatedReviews(first: 20) {
+        nodes { state author { login avatarUrl url } }
+      }
+      closingIssuesReferences(first: 10) {
+        nodes { number title url state repository { nameWithOwner } }
+      }
+      checks: commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup {
+              contexts(first: 100) {
+                nodes {
+                  __typename
+                  ... on CheckRun {
+                    name
+                    status
+                    conclusion
+                    detailsUrl
+                    checkSuite { app { name } workflowRun { workflow { name } } }
+                  }
+                  ... on StatusContext { context state description targetUrl }
+                }
+              }
+            }
+          }
+        }
+      }
+      timelineItems(
+        first: 100
+        after: $after
+        itemTypes: [
+          ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT, MERGED_EVENT,
+          CLOSED_EVENT, REOPENED_EVENT, REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT, READY_FOR_REVIEW_EVENT,
+          CONVERT_TO_DRAFT_EVENT, HEAD_REF_DELETED_EVENT, BASE_REF_CHANGED_EVENT, LABELED_EVENT, UNLABELED_EVENT,
+          ASSIGNED_EVENT, UNASSIGNED_EVENT, RENAMED_TITLE_EVENT, MILESTONED_EVENT, DEMILESTONED_EVENT,
+          CROSS_REFERENCED_EVENT
+        ]
+      ) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          __typename
+          ... on IssueComment { ...CommentFields }
+          ... on PullRequestReview {
+            id url state body submittedAt createdAt
+            author { login avatarUrl url }
+            comments { totalCount }
+          }
+          ... on PullRequestCommit {
+            commit {
+              oid abbreviatedOid messageHeadline committedDate
+              author { name user { login avatarUrl url } }
+            }
+          }
+          ... on HeadRefForcePushedEvent {
+            createdAt actor { login avatarUrl url }
+            beforeCommit { abbreviatedOid } afterCommit { abbreviatedOid }
+          }
+          ... on MergedEvent { createdAt actor { login avatarUrl url } commit { abbreviatedOid } mergeRefName }
+          ... on ReviewRequestedEvent {
+            createdAt actor { login avatarUrl url }
+            requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { name } }
+          }
+          ... on ReviewRequestRemovedEvent {
+            createdAt actor { login avatarUrl url }
+            requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { name } }
+          }
+          ... on ReadyForReviewEvent { createdAt actor { login avatarUrl url } }
+          ... on ConvertToDraftEvent { createdAt actor { login avatarUrl url } }
+          ... on HeadRefDeletedEvent { createdAt actor { login avatarUrl url } headRefName }
+          ... on BaseRefChangedEvent { createdAt actor { login avatarUrl url } previousRefName currentRefName }
+          ... on LabeledEvent { createdAt actor { login avatarUrl url } label { id name color description } }
+          ... on UnlabeledEvent { createdAt actor { login avatarUrl url } label { id name color description } }
+          ... on AssignedEvent { createdAt actor { login avatarUrl url } assignee { ... on Actor { login avatarUrl url } } }
+          ... on UnassignedEvent { createdAt actor { login avatarUrl url } assignee { ... on Actor { login avatarUrl url } } }
+          ... on ClosedEvent { createdAt stateReason actor { login avatarUrl url } }
+          ... on ReopenedEvent { createdAt actor { login avatarUrl url } }
+          ... on RenamedTitleEvent { createdAt previousTitle currentTitle actor { login avatarUrl url } }
+          ... on MilestonedEvent { createdAt milestoneTitle actor { login avatarUrl url } }
+          ... on DemilestonedEvent { createdAt milestoneTitle actor { login avatarUrl url } }
+          ... on CrossReferencedEvent {
+            createdAt
+            willCloseTarget
+            actor { login avatarUrl url }
+            source {
+              __typename
+              ... on Issue { number title url repository { nameWithOwner } }
+              ... on PullRequest { number title url repository { nameWithOwner } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

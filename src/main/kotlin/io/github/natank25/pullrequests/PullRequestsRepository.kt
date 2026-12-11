@@ -7,8 +7,11 @@ import io.github.natank25.api.GitHubGraphQLClient
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.PullRequestsApi
 import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.api.ReviewEvent
+import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.Page
 import io.github.natank25.api.model.PullRequest
+import io.github.natank25.api.model.PullRequestDetail
 import io.github.natank25.auth.GitHubAuthService
 import java.util.concurrent.ConcurrentHashMap
 
@@ -24,6 +27,28 @@ class PullRequestsRepository(private val project: Project) {
     /** [query] is GitHub search syntax, including the `repo:` and `is:pr` qualifiers. */
     suspend fun searchPullRequests(repo: RepoCoordinates, query: String, after: String? = null): Page<PullRequest> =
         api(repo.server).searchPullRequests(query, after = after)
+
+    suspend fun pullRequestDetail(repo: RepoCoordinates, number: Int): PullRequestDetail =
+        api(repo.server).pullRequestDetail(repo, number)
+
+    /** Whether #[number] is a pull request (true), an issue (false), or does not exist (null). */
+    suspend fun isPullRequest(repo: RepoCoordinates, number: Int): Boolean? = api(repo.server).isPullRequest(repo, number)
+
+    suspend fun addComment(repo: RepoCoordinates, pr: PullRequest, body: String): IssueComment =
+        api(repo.server).addComment(pr.id, body).also { notifyChanged(repo, pr.number) }
+
+    suspend fun updateComment(repo: RepoCoordinates, number: Int, commentId: String, body: String): IssueComment =
+        api(repo.server).updateComment(commentId, body).also { notifyChanged(repo, number) }
+
+    suspend fun deleteComment(repo: RepoCoordinates, number: Int, commentId: String) {
+        api(repo.server).deleteComment(commentId)
+        notifyChanged(repo, number)
+    }
+
+    suspend fun submitReview(repo: RepoCoordinates, pr: PullRequest, event: ReviewEvent, body: String) {
+        api(repo.server).submitReview(pr.id, event, body)
+        notifyChanged(repo, pr.number)
+    }
 
     /** Tells open views to reload, e.g. after "Refresh". */
     fun notifyChanged(repo: RepoCoordinates, number: Int? = null) {

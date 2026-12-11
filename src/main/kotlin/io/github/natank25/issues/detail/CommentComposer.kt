@@ -14,15 +14,29 @@ import io.github.natank25.MyMessageBundle
 import io.github.natank25.ui.MarkdownEditor
 import java.awt.Toolkit
 import java.awt.event.KeyEvent
+import java.awt.FlowLayout
 import javax.swing.JButton
+import javax.swing.JPanel
 import javax.swing.JComponent
 import javax.swing.KeyStroke
 
-/** Comment box (the IDE's Markdown editor) with a Comment button; Ctrl+Enter (Cmd+Enter on macOS) also submits. */
-internal class CommentComposer(project: Project, parent: Disposable, private val onSubmit: (String) -> Unit) : BorderLayoutPanel() {
+/**
+ * Comment box (the IDE's Markdown editor) with a Comment button; Ctrl+Enter (Cmd+Enter on macOS) also submits.
+ * [extraButtons] sit left of it, e.g. a pull request's Approve and Request changes.
+ */
+internal class CommentComposer(
+    project: Project,
+    parent: Disposable,
+    extraButtons: List<Button> = emptyList(),
+    private val onSubmit: (String) -> Unit,
+) : BorderLayoutPanel() {
+    /** [needsText]: disabled while the box is empty. */
+    class Button(val text: String, val needsText: Boolean, val onClick: (String) -> Unit)
+
     private val editor = MarkdownEditor(project, parent).apply {
         placeholder = MyMessageBundle.message("issue.detail.comment.placeholder")
     }
+    private val extras = extraButtons.map { b -> b to JButton(b.text).apply { addActionListener { b.onClick(editor.text) } } }
     private val submit = JButton(MyMessageBundle.message("issue.detail.comment.submit")).apply { isEnabled = false }
     private val error = JBLabel().apply { foreground = NamedColorUtil.getErrorForeground() }
     private var busy = false
@@ -35,7 +49,10 @@ internal class CommentComposer(project: Project, parent: Disposable, private val
         addToBottom(BorderLayoutPanel().apply {
             border = JBUI.Borders.emptyTop(6)
             addToCenter(error)
-            addToRight(submit)
+            addToRight(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(6), 0)).apply {
+                extras.forEach { add(it.second) }
+                add(submit)
+            })
         })
 
         editor.addDocumentListener(object : DocumentListener {
@@ -75,6 +92,8 @@ internal class CommentComposer(project: Project, parent: Disposable, private val
     }
 
     private fun updateButton() {
-        submit.isEnabled = isEnabled && !busy && editor.text.isNotBlank()
+        val ready = isEnabled && !busy
+        submit.isEnabled = ready && editor.text.isNotBlank()
+        extras.forEach { (b, button) -> button.isEnabled = ready && (!b.needsText || editor.text.isNotBlank()) }
     }
 }

@@ -13,6 +13,7 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.model.Actor
 import io.github.natank25.api.model.IssueStateReason
+import io.github.natank25.api.model.ReviewState
 import io.github.natank25.api.model.TimelineItem
 import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.AvatarCache
@@ -141,6 +142,26 @@ internal class TimelineViews(private val pane: () -> MarkdownPane, private val e
                 val link = "<a href=\"${esc(issueLinkFor(source))}\">${esc(source.repository)}#${source.number}</a> ${esc(source.title)}"
                 MyMessageBundle.message(if (item.willClose) "issue.event.will.close" else "issue.event.mentioned", who, link)
             }
+            is TimelineItem.Review -> {
+                val text = MyMessageBundle.message(reviewKey(item.state), who)
+                if (item.codeCommentCount == 0) text
+                else "$text · <a href=\"${esc(item.url)}\">${esc(MyMessageBundle.message("pr.event.review.code.comments", item.codeCommentCount))}</a>"
+            }
+            is TimelineItem.Commit -> {
+                val author = item.actor?.login ?: item.authorName ?: MyMessageBundle.message("issue.author.ghost")
+                MyMessageBundle.message("pr.event.commit", "<b>${esc(author)}</b>", "<code>${esc(item.abbreviatedOid)}</code>", esc(item.headline))
+            }
+            is TimelineItem.ForcePushed -> MyMessageBundle.message("pr.event.force.pushed", who,
+                "<code>${esc(item.before ?: "?")}</code>", "<code>${esc(item.after ?: "?")}</code>")
+            is TimelineItem.Merged -> MyMessageBundle.message("pr.event.merged", who,
+                "<code>${esc(item.commit ?: "?")}</code>", "<code>${esc(item.into)}</code>")
+            is TimelineItem.ReviewRequested -> MyMessageBundle.message(
+                if (item.added) "pr.event.review.requested" else "pr.event.review.request.removed", who,
+                "<b>${esc(item.reviewer ?: MyMessageBundle.message("issue.author.ghost"))}</b>")
+            is TimelineItem.DraftChanged -> MyMessageBundle.message(if (item.ready) "pr.event.ready" else "pr.event.draft", who)
+            is TimelineItem.HeadRefDeleted -> MyMessageBundle.message("pr.event.branch.deleted", who, "<code>${esc(item.branch)}</code>")
+            is TimelineItem.BaseRefChanged -> MyMessageBundle.message("pr.event.base.changed", who,
+                "<code>${esc(item.from)}</code>", "<code>${esc(item.to)}</code>")
         }
         val time = esc(DateFormats.texts.prettyDateTime(item.createdAt))
         return pane().apply {
@@ -149,6 +170,16 @@ internal class TimelineViews(private val pane: () -> MarkdownPane, private val e
             border = JBUI.Borders.emptyLeft(12)
         }
     }
+
+    private fun reviewKey(state: ReviewState) = when (state) {
+        ReviewState.APPROVED -> "pr.event.review.approved"
+        ReviewState.CHANGES_REQUESTED -> "pr.event.review.changes.requested"
+        ReviewState.DISMISSED -> "pr.event.review.dismissed"
+        ReviewState.COMMENTED, ReviewState.PENDING -> "pr.event.review.commented"
+    }
+
+    /** The verb of a review card's header, e.g. "approved these changes". */
+    fun reviewVerb(state: ReviewState): String = MyMessageBundle.message(reviewKey(state), "").trim()
 
     private fun hex(): String = NamedColorUtil.getInactiveTextColor().let { "#%02x%02x%02x".format(it.red, it.green, it.blue) }
 

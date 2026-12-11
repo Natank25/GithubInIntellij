@@ -1,0 +1,91 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "id": "PR_7",
+        "number": 7,
+        "title": "Add dark mode",
+        "state": "OPEN",
+        "isDraft": false,
+        "url": "https://github.com/octo/hello/pull/7",
+        "createdAt": "2026-11-01T10:00:00Z",
+        "updatedAt": "2026-11-03T10:00:00Z",
+        "closedAt": null,
+        "mergedAt": null,
+        "baseRefName": "main",
+        "headRefName": "dark-mode",
+        "isCrossRepository": false,
+        "headRepositoryOwner": { "login": "octo" },
+        "author": { "login": "mona", "avatarUrl": "https://avatars.example.invalid/m", "url": "https://github.com/mona" },
+        "labels": { "nodes": [] },
+        "assignees": { "nodes": [] },
+        "milestone": null,
+        "comments": { "totalCount": 1 },
+        "reviewDecision": "CHANGES_REQUESTED",
+        "commits": { "nodes": [ { "commit": { "statusCheckRollup": { "state": "FAILURE" } } } ] },
+        "body": "Adds a **dark** theme. Closes #3",
+        "lastEditedAt": null,
+        "viewerCanUpdate": true,
+        "viewerDidAuthor": false,
+        "headRefOid": "0123456789abcdef0123456789abcdef01234567",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BLOCKED",
+        "commitCount": { "totalCount": 3 },
+        "reviewRequests": {
+          "nodes": [
+            { "requestedReviewer": { "__typename": "User", "login": "hubot", "avatarUrl": "https://avatars.example.invalid/h", "url": "https://github.com/hubot" } },
+            { "requestedReviewer": { "__typename": "Team", "name": "design", "avatarUrl": null, "url": "https://github.com/orgs/octo/teams/design" } },
+            { "requestedReviewer": null }
+          ]
+        },
+        "latestOpinionatedReviews": {
+          "nodes": [
+            { "state": "CHANGES_REQUESTED", "author": { "login": "octocat", "avatarUrl": "https://avatars.example.invalid/o", "url": "https://github.com/octocat" } },
+            { "state": "APPROVED", "author": { "login": "hubot", "avatarUrl": "https://avatars.example.invalid/h", "url": "https://github.com/hubot" } }
+          ]
+        },
+        "closingIssuesReferences": {
+          "nodes": [ { "number": 3, "title": "No dark mode", "url": "https://github.com/octo/hello/issues/3", "state": "OPEN", "repository": { "nameWithOwner": "octo/hello" } } ]
+        },
+        "checks": {
+          "nodes": [ { "commit": { "statusCheckRollup": { "contexts": { "nodes": [
+            { "__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS", "detailsUrl": "https://github.com/octo/hello/actions/runs/1",
+              "checkSuite": { "app": { "name": "GitHub Actions" }, "workflowRun": { "workflow": { "name": "CI" } } } },
+            { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "TIMED_OUT", "detailsUrl": null,
+              "checkSuite": { "app": { "name": "GitHub Actions" }, "workflowRun": null } },
+            { "__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS", "conclusion": null, "detailsUrl": null, "checkSuite": null },
+            { "__typename": "CheckRun", "name": "deploy", "status": "COMPLETED", "conclusion": "SKIPPED", "detailsUrl": null, "checkSuite": null },
+            { "__typename": "StatusContext", "context": "ci/legacy", "state": "ERROR", "description": "Build errored", "targetUrl": "https://ci.example.invalid/1" }
+          ] } } } } ]
+        },
+        "timelineItems": {
+          "pageInfo": { "hasNextPage": false, "endCursor": "c2" },
+          "nodes": [
+            { "__typename": "PullRequestCommit", "commit": { "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abbreviatedOid": "aaaaaaa", "messageHeadline": "Add theme",
+              "committedDate": "2026-11-01T09:00:00Z", "author": { "name": "Mona Lisa", "user": { "login": "mona", "avatarUrl": "https://avatars.example.invalid/m", "url": "https://github.com/mona" } } } },
+            { "__typename": "PullRequestCommit", "commit": { "oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "abbreviatedOid": "bbbbbbb", "messageHeadline": "Fix colours",
+              "committedDate": "2026-11-01T09:30:00Z", "author": { "name": "Someone Else", "user": null } } },
+            { "__typename": "ReviewRequestedEvent", "createdAt": "2026-11-01T10:01:00Z", "actor": { "login": "mona", "avatarUrl": "https://avatars.example.invalid/m", "url": "https://github.com/mona" },
+              "requestedReviewer": { "__typename": "Team", "name": "design" } },
+            { "__typename": "PullRequestReview", "id": "R_1", "url": "https://github.com/octo/hello/pull/7#pullrequestreview-1", "state": "CHANGES_REQUESTED",
+              "body": "Contrast is too low", "submittedAt": "2026-11-02T10:00:00Z", "createdAt": "2026-11-02T09:00:00Z",
+              "author": { "login": "octocat", "avatarUrl": "https://avatars.example.invalid/o", "url": "https://github.com/octocat" }, "comments": { "totalCount": 2 } },
+            { "__typename": "PullRequestReview", "id": "R_2", "url": "https://github.com/octo/hello/pull/7#pullrequestreview-2", "state": "PENDING",
+              "body": "", "submittedAt": null, "createdAt": "2026-11-02T11:00:00Z",
+              "author": { "login": "viewer", "avatarUrl": "https://avatars.example.invalid/v", "url": "https://github.com/viewer" }, "comments": { "totalCount": 1 } },
+            { "__typename": "IssueComment", "id": "IC_1", "url": "https://github.com/octo/hello/pull/7#issuecomment-1", "body": "Will fix",
+              "createdAt": "2026-11-02T12:00:00Z", "updatedAt": "2026-11-02T12:00:00Z", "lastEditedAt": null, "viewerCanUpdate": false, "viewerCanDelete": false,
+              "author": { "login": "mona", "avatarUrl": "https://avatars.example.invalid/m", "url": "https://github.com/mona" } },
+            { "__typename": "HeadRefForcePushedEvent", "createdAt": "2026-11-02T13:00:00Z", "actor": null, "beforeCommit": { "abbreviatedOid": "bbbbbbb" }, "afterCommit": null },
+            { "__typename": "BaseRefChangedEvent", "createdAt": "2026-11-02T14:00:00Z", "actor": null, "previousRefName": "develop", "currentRefName": "main" },
+            { "__typename": "ConvertToDraftEvent", "createdAt": "2026-11-02T15:00:00Z", "actor": null },
+            { "__typename": "ReadyForReviewEvent", "createdAt": "2026-11-02T16:00:00Z", "actor": null },
+            { "__typename": "MergedEvent", "createdAt": "2026-11-03T10:00:00Z", "actor": null, "commit": { "abbreviatedOid": "ccccccc" }, "mergeRefName": "main" },
+            { "__typename": "HeadRefDeletedEvent", "createdAt": "2026-11-03T10:01:00Z", "actor": null, "headRefName": "dark-mode" },
+            { "__typename": "SomethingNew", "createdAt": "2026-11-03T10:02:00Z" }
+          ]
+        }
+      }
+    }
+  }
+}

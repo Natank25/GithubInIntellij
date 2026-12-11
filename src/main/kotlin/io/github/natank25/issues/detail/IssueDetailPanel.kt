@@ -39,6 +39,7 @@ import io.github.natank25.issues.IssuesChangedListener
 import io.github.natank25.issues.IssuesRepository
 import io.github.natank25.issues.edit.IssueFormModel
 import io.github.natank25.issues.list.IssueDataKeys
+import io.github.natank25.pullrequests.detail.NumberLinks
 import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.AvatarCache
 import io.github.natank25.ui.ChooserPopups
@@ -101,7 +102,7 @@ class IssueDetailPanel(
     private val content = ScrollablePanel(VerticalLayout(JBUI.scale(12))).apply { border = JBUI.Borders.empty(12, 16) }
     private val sidebar = ScrollablePanel(VerticalLayout(JBUI.scale(4))).apply { border = JBUI.Borders.empty(12) }
     private val placeholder = JBPanelWithEmptyText()
-    private val composer = CommentComposer(project, disposable, ::postComment)
+    private val composer = CommentComposer(project, disposable, onSubmit = ::postComment)
     private var rendered: IssueDetail? = null
 
     val preferredFocus: JComponent get() = composer.preferredFocus
@@ -429,13 +430,13 @@ class IssueDetailPanel(
         }
     }
 
-    /** Same-repository issues open in the IDE; pull requests and other repositories open on GitHub. */
+    /** Same-repository issues and pull requests open in their tab; other repositories open on GitHub. */
     private fun referenceLink(reference: TimelineItem.Reference): String =
-        if (!reference.isPullRequest && reference.repository.equals(repo.fullName, ignoreCase = true)) {
+        if (reference.repository.equals(repo.fullName, ignoreCase = true)) {
             MarkdownRenderer.ISSUE_LINK_PREFIX + reference.number
         } else reference.url
 
-    private fun newPane() = MarkdownPane(userUrlPrefix, onIssueLink = { number -> IssueEditorOpener.open(project, repo, number) })
+    private fun newPane() = MarkdownPane(userUrlPrefix, onIssueLink = { number -> NumberLinks.open(project, scope, repo, number) })
 }
 
 private const val CREATE_BRANCH_ACTION = "GHInPlace.Issue.CreateBranch"

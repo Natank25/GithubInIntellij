@@ -18,7 +18,8 @@ close/reopen) and M4 (branches and commits: create a branch from an issue, the c
 bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git log, Settings > Tools > GH InPlace >
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
 Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
-`docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) is done. `ROADMAP.md` lists what comes
+`docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) and P2 (the pull request tab, with
+approve / request changes) are done, and P5 (code review) is next. `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
 
 ## Commands
@@ -90,7 +91,12 @@ Packages:
   `IssuesRepository`), `PullRequestsChangedListener.TOPIC`.
 - `pullrequests/list/`: the "GitHub Pull Requests" tool window: `PullRequestFilter` + `PullRequestQueryBuilder`,
   `PullRequestListViewModel`, `PullRequestListPanel`, `PullRequestFilterBar`, `PullRequestCellRenderer`, actions
-  reading `PullRequestDataKeys.PULL_REQUEST`. Double-click opens the browser until P2 adds the PR tab.
+  reading `PullRequestDataKeys.PULL_REQUEST`. Double-click opens the pull request's tab.
+- `pullrequests/detail/`: one pull request per editor tab, like issues: `PullRequestVirtualFile` (from the
+  `PullRequestFiles` service; open with `PullRequestEditorOpener`), `PullRequestFileEditorProvider`,
+  `PullRequestDetailViewModel`, `PullRequestDetailPanel` (reuses the issue view's `TimelineViews` and
+  `CommentComposer`), `PullRequestStatus` (merge and checks lines), `NumberLinks` (`#N` to the issue or PR tab).
+  Pull request events are `TimelineItem` subtypes, parsed in `api/PullRequestDetailDtos`.
 - `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, fields, items, setting an item's option;
   remembers the board's project and field), API in `api/ProjectsApi` (needs the `read:project` / `project` token
   scopes; GitHub's `INSUFFICIENT_SCOPES` becomes `GitHubApiError.MissingScopes`).

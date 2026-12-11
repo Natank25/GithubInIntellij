@@ -6,6 +6,12 @@
 
 ### Added
 
+- Pull request tab (double-click in the pull request list): description, the full history (comments, reviews,
+  commits, force pushes, review requests, draft changes, merge), merge status, every check of the head commit
+  with a link to its details, reviewers and where each stands, and the issues it closes. Comment, approve or
+  request changes from the box at the bottom
+- `#N` links in issue and pull request text open the pull request's tab when N is a pull request
+
 - "GitHub Pull Requests" tool window: pull requests of the project's repository with search, state (open,
   closed, merged), author, assignee, review (requested from me, reviewed by me, approved, …), draft, label and
   sort filters, "Review requested from me", "Created by me" and "Assigned to me" presets, and for each pull

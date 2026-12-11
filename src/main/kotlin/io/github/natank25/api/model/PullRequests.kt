@@ -50,3 +50,47 @@ data class PullRequest(
     /** The head branch as GitHub shows it: `owner:branch` for forks. */
     val headLabel: String get() = headOwner?.let { "$it:$headRefName" } ?: headRefName
 }
+
+enum class ReviewState { APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING }
+
+/** Whether GitHub can merge the branch; UNKNOWN while it is still computing that. */
+enum class Mergeable { MERGEABLE, CONFLICTING, UNKNOWN }
+
+/** One check run or commit status of the head commit. */
+data class Check(
+    val name: String,
+    /** The workflow, app or status description shown next to the name. */
+    val description: String?,
+    val state: CheckState,
+    val url: String?,
+)
+
+enum class CheckState { SUCCESS, FAILURE, PENDING, NEUTRAL }
+
+/** Where one reviewer stands: asked and not yet answered, or their latest approving / blocking review. */
+data class Reviewer(val name: String, val avatarUrl: String?, val state: ReviewerState)
+
+enum class ReviewerState { REQUESTED, APPROVED, CHANGES_REQUESTED, COMMENTED }
+
+/** An issue the pull request will close when merged. */
+data class ClosingIssue(val number: Int, val title: String, val url: String, val repository: String, val isOpen: Boolean)
+
+/** A pull request with its description, merge state, checks, reviewers and full history, for its tab. */
+data class PullRequestDetail(
+    val pullRequest: PullRequest,
+    val body: String,
+    val bodyLastEditedAt: Instant?,
+    val viewerCanUpdate: Boolean,
+    /** GitHub does not let authors approve or request changes on their own pull request. */
+    val viewerIsAuthor: Boolean,
+    val headRefOid: String,
+    val commitCount: Int,
+    val mergeable: Mergeable,
+    /** GitHub's `MergeStateStatus` (CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS, DRAFT, UNKNOWN), as sent. */
+    val mergeStateStatus: String?,
+    val reviewers: List<Reviewer>,
+    val closingIssues: List<ClosingIssue>,
+    val checks: List<Check>,
+    /** Oldest first. */
+    val timeline: List<TimelineItem>,
+)

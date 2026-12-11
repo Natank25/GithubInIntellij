@@ -53,7 +53,7 @@ class IssueVcsPlatformTest : BasePlatformTestCase() {
         val bundle = ResourceBundle.getBundle("messages.MyMessageBundle")
         for (key in bundle.keySet()) {
             // Plural (`choice`) parameters need numbers; numbers also fill plain `{0}` parameters.
-            val args: Array<Any> = if (",choice," in bundle.getString(key)) arrayOf(1, 1, 1, 1, 1) else arrayOf("A", "B", "C", "D", 1)
+            val args: Array<Any> = if (",choice," in bundle.getString(key)) arrayOf(1, 1, 1, 1, 1, 1) else arrayOf("A", "B", "C", "D", 1, "F")
             val text = MyMessageBundle.message(key, *args)
             assertFalse(key, text.contains("{") && Regex("""\{\d""").containsMatchIn(text))
             if (bundle.getString(key).contains('\'')) assertTrue("apostrophe lost in $key", text.contains('\''))
