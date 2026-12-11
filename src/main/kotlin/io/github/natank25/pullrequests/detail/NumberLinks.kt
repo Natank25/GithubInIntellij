@@ -15,7 +15,13 @@ import kotlinx.coroutines.withContext
 
 /** Opens `#N` of a repository in the right tab: GitHub numbers issues and pull requests in one sequence. */
 object NumberLinks {
-    fun open(project: Project, scope: CoroutineScope, repo: RepoCoordinates, number: Int) {
+    fun open(
+        project: Project,
+        scope: CoroutineScope,
+        repo: RepoCoordinates,
+        number: Int,
+        openOnGitHubIfTypeUnknown: Boolean = true,
+    ) {
         scope.launch {
             val isPullRequest = try {
                 project.service<PullRequestsRepository>().isPullRequest(repo, number)
@@ -26,8 +32,11 @@ object NumberLinks {
                 when (isPullRequest) {
                     true -> PullRequestEditorOpener.open(project, repo, number)
                     false -> IssueEditorOpener.open(project, repo, number)
-                    // Unknown or unreachable: GitHub redirects /issues/N to the pull request if it is one.
-                    null -> BrowserUtil.browse(repo.server.webUrl.trimEnd('/') + "/${repo.fullName}/issues/$number")
+                    null -> if (openOnGitHubIfTypeUnknown) {
+                        BrowserUtil.browse(repo.server.webUrl.trimEnd('/') + "/${repo.fullName}/issues/$number")
+                    } else {
+                        IssueEditorOpener.open(project, repo, number)
+                    }
                 }
             }
         }

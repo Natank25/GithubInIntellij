@@ -20,6 +20,7 @@
   with a link to its details, reviewers and where each stands, and the issues it closes. Comment, approve or
   request changes from the box at the bottom
 - `#N` links in issue and pull request text open the pull request's tab when N is a pull request
+- Ctrl-clicking `#N` in commit messages and the Git log opens the issue or pull request in an editor tab
 
 - "GitHub Pull Requests" tool window: pull requests of the project's repository with search, state (open,
   closed, merged), author, assignee, review (requested from me, reviewed by me, approved, …), draft, label and
@@ -44,7 +45,7 @@
   links it to the issue on GitHub
 - The checked-out branch's issue in the status bar; click to open it
 - Commit messages start with "Closes #N" on an issue's branch, and `#` completes open issues
-- Offer to make `#123` in commit messages and the Git log link to the repository's issues
+- Offer to make `#123` in commit messages and the Git log open issues and pull requests in the IDE
 - Settings > Tools > GH InPlace > Issues: branch name pattern, linking branches on GitHub, "Closes #N"
 
 - Dates and times follow the system locale and the desktop's 12/24-hour clock, with a choice of format and

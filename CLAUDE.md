@@ -86,7 +86,8 @@ Packages:
   issue the checked-out branch belongs to; remembered links, then the name pattern), `CreateBranchForIssueAction`
   (Git4Idea `GitBrancher`, then GitHub's `createLinkedBranch`), `CurrentIssueWidget` (status bar),
   `CommitMessageSupport` ("Closes #N" provider, `#` completion from a prefetched snapshot, since completion must
-  not wait for the network), `IssueLinksStartupActivity` (asks once to add an `IssueNavigationLink` for `#N`).
+  not wait for the network), `IssueLinksStartupActivity` (offers once to route `#N` through the `JBProtocolCommand`
+  to the issue or pull request tab, and migrates the earlier browser link).
 - `pullrequests/`: `PullRequestsRepository` (API in `api/PullRequestsApi`; labels and users come from
   `IssuesRepository`), `PullRequestsChangedListener.TOPIC`.
 - `pullrequests/list/`: the "GitHub Pull Requests" tool window: `PullRequestFilter` + `PullRequestQueryBuilder`,

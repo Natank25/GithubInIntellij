@@ -54,6 +54,7 @@
         <vcs.commitMessageProvider implementation="io.github.natank25.issues.vcs.ClosesIssueCommitMessageProvider"/>
         <completion.contributor language="any" implementationClass="io.github.natank25.issues.vcs.IssueReferenceCompletionContributor"/>
         <typedHandler implementation="io.github.natank25.issues.vcs.IssueReferenceTypedHandler"/>
+        <jbProtocolCommand implementation="io.github.natank25.issues.vcs.OpenGitHubReferenceCommand"/>
         <postStartupActivity implementation="io.github.natank25.issues.vcs.IssueLinksStartupActivity"/>
     </extensions>
 

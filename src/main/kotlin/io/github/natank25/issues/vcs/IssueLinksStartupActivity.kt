@@ -20,9 +20,20 @@ import kotlin.time.Duration.Companion.minutes
 class IssueLinksStartupActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
         val properties = PropertiesComponent.getInstance(project)
-        if (properties.getBoolean(ASKED_KEY)) return
-        val repo = withTimeoutOrNull(2.minutes) { project.service<GitHubRepoContext>().selected.filterNotNull().first() } ?: return
+        val repoContext = project.service<GitHubRepoContext>()
+        val repo = withTimeoutOrNull(2.minutes) { repoContext.selected.filterNotNull().first() } ?: return
         val configuration = IssueNavigationConfiguration.getInstance(project)
+        val migratedLinks = IssueReferences.migrateLegacyNavigationLinks(
+            configuration.links,
+            repoContext.repositories.value,
+            project.locationHash,
+        )
+        if (migratedLinks != null) {
+            configuration.links = migratedLinks
+            properties.setValue(ASKED_KEY, true)
+            return
+        }
+        if (properties.getBoolean(ASKED_KEY)) return
         if (IssueReferences.hasNavigationLink(configuration.links, repo)) return
 
         NotificationGroupManager.getInstance().getNotificationGroup(GitHubAuthService.NOTIFICATION_GROUP)
@@ -30,7 +41,7 @@ class IssueLinksStartupActivity : ProjectActivity {
             .addAction(NotificationAction.createSimpleExpiring(MyMessageBundle.message("issue.links.offer.add")) {
                 properties.setValue(ASKED_KEY, true)
                 if (!IssueReferences.hasNavigationLink(configuration.links, repo)) {
-                    configuration.links = configuration.links + IssueReferences.navigationLink(repo)
+                    configuration.links = configuration.links + IssueReferences.navigationLink(repo, project.locationHash)
                 }
             })
             .addAction(NotificationAction.createSimpleExpiring(MyMessageBundle.message("issue.links.offer.dismiss")) {
