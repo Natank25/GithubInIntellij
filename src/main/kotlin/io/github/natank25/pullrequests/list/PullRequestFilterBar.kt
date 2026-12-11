@@ -30,13 +30,14 @@ class PullRequestFilterBar : BorderLayoutPanel() {
     private val search = SearchTextField(false).apply {
         textEditor.emptyText.text = MyMessageBundle.message("pr.filter.search.placeholder")
     }
-    private val state = FilterCombo<PullRequestStateFilter>(MyMessageBundle.message("filter.state"))
-    private val author = FilterCombo<PersonFilter>(MyMessageBundle.message("filter.author"))
-    private val assignee = FilterCombo<PersonFilter>(MyMessageBundle.message("filter.assignee"))
-    private val review = FilterCombo<ReviewFilter>(MyMessageBundle.message("pr.filter.review"))
-    private val draft = FilterCombo<DraftFilter>(MyMessageBundle.message("pr.filter.draft"))
-    private val label = FilterCombo<String?>(MyMessageBundle.message("filter.label"))
-    private val sort = FilterCombo<SearchSort>(MyMessageBundle.message("filter.sort"))
+    private val defaults = PullRequestFilter()
+    internal val state = FilterCombo(MyMessageBundle.message("filter.state"), defaults.state)
+    internal val author = FilterCombo(MyMessageBundle.message("filter.author"), defaults.author)
+    internal val assignee = FilterCombo(MyMessageBundle.message("filter.assignee"), defaults.assignee)
+    internal val review = FilterCombo(MyMessageBundle.message("pr.filter.review"), defaults.review)
+    internal val draft = FilterCombo(MyMessageBundle.message("pr.filter.draft"), defaults.draft)
+    internal val label = FilterCombo(MyMessageBundle.message("filter.label"), defaults.labels.firstOrNull())
+    internal val sort = FilterCombo(MyMessageBundle.message("filter.sort"), defaults.sort)
 
     private var users: List<Actor> = emptyList()
     private var labels: List<Label> = emptyList()
@@ -46,7 +47,7 @@ class PullRequestFilterBar : BorderLayoutPanel() {
         addToTop(search)
         addToCenter(JPanel(WrapLayout(FlowLayout.LEFT, JBUI.scale(4), JBUI.scale(4))).apply {
             border = JBUI.Borders.emptyTop(2)
-            listOf(state, author, assignee, review, draft, label, sort).forEach(::add)
+            listOf(state, author, assignee, review, draft, label, sort).forEach { add(it.component) }
         })
         rebuildChoices()
 

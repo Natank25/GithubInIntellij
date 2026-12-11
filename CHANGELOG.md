@@ -6,6 +6,9 @@
 
 ### Added
 
+- Filter drop-downs in the issue and pull request lists have a cross that clears that one filter, shown while
+  it is set. They are as wide as the value they show, and a filter at its default shows only its name
+
 - Pull request tab (double-click in the pull request list): description, the full history (comments, reviews,
   commits, force pushes, review requests, draft changes, merge), merge status, every check of the head commit
   with a link to its details, reviewers and where each stands, and the issues it closes. Comment, approve or

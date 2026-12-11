@@ -32,12 +32,13 @@ class IssueFilterBar : BorderLayoutPanel() {
     private val search = SearchTextField(false).apply {
         textEditor.emptyText.text = MyMessageBundle.message("issue.filter.search.placeholder")
     }
-    private val state = FilterCombo<StateFilter>(MyMessageBundle.message("filter.state"))
-    private val author = FilterCombo<PersonFilter>(MyMessageBundle.message("filter.author"))
-    private val assignee = FilterCombo<PersonFilter>(MyMessageBundle.message("filter.assignee"))
-    private val label = FilterCombo<String?>(MyMessageBundle.message("filter.label"))
-    private val milestone = FilterCombo<MilestoneFilter>(MyMessageBundle.message("issue.filter.milestone"))
-    private val sort = FilterCombo<SearchSort>(MyMessageBundle.message("filter.sort"))
+    private val defaults = IssueFilter()
+    internal val state = FilterCombo(MyMessageBundle.message("filter.state"), defaults.state)
+    internal val author = FilterCombo(MyMessageBundle.message("filter.author"), defaults.author)
+    internal val assignee = FilterCombo(MyMessageBundle.message("filter.assignee"), defaults.assignee)
+    internal val label = FilterCombo(MyMessageBundle.message("filter.label"), defaults.labels.firstOrNull())
+    internal val milestone = FilterCombo(MyMessageBundle.message("issue.filter.milestone"), defaults.milestone)
+    internal val sort = FilterCombo(MyMessageBundle.message("filter.sort"), defaults.sort)
 
     private var users: List<Actor> = emptyList()
     private var labels: List<Label> = emptyList()
@@ -48,7 +49,7 @@ class IssueFilterBar : BorderLayoutPanel() {
         addToTop(search)
         addToCenter(JPanel(WrapLayout(FlowLayout.LEFT, JBUI.scale(4), JBUI.scale(4))).apply {
             border = JBUI.Borders.emptyTop(2)
-            listOf(state, author, assignee, label, milestone, sort).forEach(::add)
+            listOf(state, author, assignee, label, milestone, sort).forEach { add(it.component) }
         })
         rebuildChoices()
 
