@@ -34,4 +34,3 @@ sealed interface ItemContent {
     data class DraftItem(override val title: String) : ItemContent
 }
 
-enum class PullRequestState { OPEN, CLOSED, MERGED }

@@ -17,8 +17,9 @@ tool window: list, filters, search), M2 (issue view in an editor tab with commen
 close/reopen) and M4 (branches and commits: create a branch from an issue, the current branch's issue in the status
 bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git log, Settings > Tools > GH InPlace >
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
-Status, cards moved by drag and drop). Pull requests and the rest of Projects are next; `ROADMAP.md` lists what could
-come, in order. Nothing there is planned in detail yet. Keep it current when a feature lands or the order changes.
+Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
+`docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) is done. `ROADMAP.md` lists what comes
+after, in order. Keep both current when a milestone lands or the order changes.
 
 ## Commands
 
@@ -67,9 +68,13 @@ Packages:
 - `repo/`: `GitHubRepoContext`, the project's GitHub repositories (from the IDE's GitHub plugin) and the selected one.
 - `issues/`: `IssuesRepository`, the single entry point for issue reads and writes; publishes
   `IssuesChangedListener.TOPIC` after changes.
-- `issues/list/`: the tool window. `IssueFilter` + `SearchQueryBuilder` (filter to GitHub search syntax),
-  `IssueListViewModel` (StateFlow state, debounced reloads, paging), and the Swing parts: `IssueListPanel`,
-  `IssueFilterBar`, `IssueCellRenderer`, `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
+- `search/`: what the issue and pull request lists share. `SearchListViewModel` (StateFlow state, debounced
+  reloads, paging), `SearchListPanel` (toolbar, repository picker, filter bar, list, footer, empty and error
+  states; subclasses call `start()`), `SearchQualifiers` (`PersonFilter`, `MilestoneFilter`, `SearchSort`, quoting),
+  `FilterCombo` / `FilterChoices` (filter drop-downs).
+- `issues/list/`: the issues tool window. `IssueFilter` + `SearchQueryBuilder` (filter to GitHub search syntax),
+  `IssueListViewModel`, and the Swing parts: `IssueListPanel`, `IssueFilterBar`, `IssueCellRenderer`,
+  `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
 - `issues/detail/`: one issue per editor tab. `IssueVirtualFile` (get it from the `IssueFiles` service so each
   issue has one tab; open with `IssueEditorOpener`), `IssueFileEditorProvider`, `IssueDetailViewModel`,
   `IssueDetailPanel`, `TimelineViews`, `CommentComposer`.
@@ -81,6 +86,11 @@ Packages:
   (Git4Idea `GitBrancher`, then GitHub's `createLinkedBranch`), `CurrentIssueWidget` (status bar),
   `CommitMessageSupport` ("Closes #N" provider, `#` completion from a prefetched snapshot, since completion must
   not wait for the network), `IssueLinksStartupActivity` (asks once to add an `IssueNavigationLink` for `#N`).
+- `pullrequests/`: `PullRequestsRepository` (API in `api/PullRequestsApi`; labels and users come from
+  `IssuesRepository`), `PullRequestsChangedListener.TOPIC`.
+- `pullrequests/list/`: the "GitHub Pull Requests" tool window: `PullRequestFilter` + `PullRequestQueryBuilder`,
+  `PullRequestListViewModel`, `PullRequestListPanel`, `PullRequestFilterBar`, `PullRequestCellRenderer`, actions
+  reading `PullRequestDataKeys.PULL_REQUEST`. Double-click opens the browser until P2 adds the PR tab.
 - `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, fields, items, setting an item's option;
   remembers the board's project and field), API in `api/ProjectsApi` (needs the `read:project` / `project` token
   scopes; GitHub's `INSUFFICIENT_SCOPES` becomes `GitHubApiError.MissingScopes`).

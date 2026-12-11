@@ -212,10 +212,10 @@ class IssuesApi(private val client: GitHubGraphQLClient) {
 }
 
 @Serializable
-private data class SearchDto(val issueCount: Int, val pageInfo: PageInfoDto, val nodes: List<JsonElement> = emptyList())
+internal data class SearchDto(val issueCount: Int, val pageInfo: PageInfoDto, val nodes: List<JsonElement> = emptyList())
 
 @Serializable
-private data class SearchData(val search: SearchDto)
+internal data class SearchData(val search: SearchDto)
 
 @Serializable
 internal data class RepositoryData<R>(val repository: R? = null)

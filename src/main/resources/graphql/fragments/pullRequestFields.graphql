@@ -1,0 +1,23 @@
+fragment PullRequestFields on PullRequest {
+  id
+  number
+  title
+  state
+  isDraft
+  url
+  createdAt
+  updatedAt
+  closedAt
+  mergedAt
+  baseRefName
+  headRefName
+  isCrossRepository
+  headRepositoryOwner { login }
+  author { login avatarUrl url }
+  labels(first: 20) { nodes { id name color description } }
+  assignees(first: 10) { nodes { login avatarUrl url } }
+  milestone { id number title dueOn }
+  comments { totalCount }
+  reviewDecision
+  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+}

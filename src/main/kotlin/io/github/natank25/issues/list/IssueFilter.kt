@@ -1,30 +1,12 @@
 package io.github.natank25.issues.list
 
 import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.search.MilestoneFilter
+import io.github.natank25.search.PersonFilter
+import io.github.natank25.search.SearchQualifiers
+import io.github.natank25.search.SearchSort
 
 enum class StateFilter { OPEN, CLOSED, ALL }
-
-/** Sort orders GitHub search supports, with their `sort:` qualifier. */
-enum class IssueSort(val qualifier: String) {
-    NEWEST("created-desc"),
-    OLDEST("created-asc"),
-    RECENTLY_UPDATED("updated-desc"),
-    MOST_COMMENTED("comments-desc"),
-}
-
-/** A person-based filter (author or assignee). [Nobody] only makes sense for assignees. */
-sealed interface PersonFilter {
-    data object Any : PersonFilter
-    data object Me : PersonFilter
-    data object Nobody : PersonFilter
-    data class User(val login: String) : PersonFilter
-}
-
-sealed interface MilestoneFilter {
-    data object Any : MilestoneFilter
-    data object None : MilestoneFilter
-    data class Titled(val title: String) : MilestoneFilter
-}
 
 data class IssueFilter(
     val state: StateFilter = StateFilter.OPEN,
@@ -33,7 +15,7 @@ data class IssueFilter(
     /** Issues must have every one of these labels. */
     val labels: List<String> = emptyList(),
     val milestone: MilestoneFilter = MilestoneFilter.Any,
-    val sort: IssueSort = IssueSort.NEWEST,
+    val sort: SearchSort = SearchSort.NEWEST,
     /** Free text, passed through to GitHub search as typed, so it may contain extra qualifiers. */
     val text: String = "",
 )
@@ -48,33 +30,13 @@ object SearchQueryBuilder {
             StateFilter.CLOSED -> add("is:closed")
             StateFilter.ALL -> Unit
         }
-        when (val author = filter.author) {
-            PersonFilter.Me -> add("author:@me")
-            is PersonFilter.User -> add("author:${quote(author.login)}")
-            PersonFilter.Any, PersonFilter.Nobody -> Unit
-        }
-        when (val assignee = filter.assignee) {
-            PersonFilter.Me -> add("assignee:@me")
-            PersonFilter.Nobody -> add("no:assignee")
-            is PersonFilter.User -> add("assignee:${quote(assignee.login)}")
-            PersonFilter.Any -> Unit
-        }
-        filter.labels.filter { it.isNotBlank() }.forEach { add("label:${quote(it)}") }
-        when (val milestone = filter.milestone) {
-            MilestoneFilter.None -> add("no:milestone")
-            is MilestoneFilter.Titled -> add("milestone:${quote(milestone.title)}")
-            MilestoneFilter.Any -> Unit
-        }
-        add("sort:${filter.sort.qualifier}")
-        filter.text.trim().takeIf { it.isNotEmpty() }?.let(::add)
+        addAll(SearchQualifiers.author(filter.author))
+        addAll(SearchQualifiers.assignee(filter.assignee))
+        addAll(SearchQualifiers.labels(filter.labels))
+        addAll(SearchQualifiers.milestone(filter.milestone))
+        addAll(SearchQualifiers.sort(filter.sort))
+        addAll(SearchQualifiers.text(filter.text))
     }.joinToString(" ")
 
-    /**
-     * Quotes a qualifier value when it contains spaces or search syntax. GitHub search has no escape for `"`,
-     * so double quotes are dropped.
-     */
-    internal fun quote(value: String): String {
-        val clean = value.replace("\"", "").trim()
-        return if (clean.isEmpty() || clean.any { it.isWhitespace() || it in ":(),\\" }) "\"$clean\"" else clean
-    }
+    internal fun quote(value: String): String = SearchQualifiers.quote(value)
 }

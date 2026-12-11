@@ -6,6 +6,11 @@
 
 ### Added
 
+- "GitHub Pull Requests" tool window: pull requests of the project's repository with search, state (open,
+  closed, merged), author, assignee, review (requested from me, reviewed by me, approved, …), draft, label and
+  sort filters, "Review requested from me", "Created by me" and "Assigned to me" presets, and for each pull
+  request its state (draft, merged, closed), branches, review decision and CI result
+
 - Sign-in with a personal access token (Settings > Tools > GH InPlace, with a Test button) or the GitHub CLI
 - Detection of the project's GitHub repositories
 - GitHub GraphQL client and issue search, labels, assignable users and milestones
@@ -43,6 +48,7 @@
 
 ### Fixed
 
+- Issue titles starting with `<html>` were rendered as HTML in the issue list
 - Markdown previews and issue bodies show headings, bold, italics, list markers, link colours, strikethrough and
   `<details>`; single newlines become line breaks as on GitHub.
 - Messages with an apostrophe and a parameter, such as "Can't reach GitHub: …", lost the apostrophe and showed

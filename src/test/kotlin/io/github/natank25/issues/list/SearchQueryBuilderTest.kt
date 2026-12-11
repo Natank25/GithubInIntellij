@@ -1,5 +1,8 @@
 package io.github.natank25.issues.list
 
+import io.github.natank25.search.PersonFilter
+import io.github.natank25.search.MilestoneFilter
+import io.github.natank25.search.SearchSort
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.RepoCoordinates
 import org.junit.Assert.assertEquals
@@ -21,7 +24,7 @@ class SearchQueryBuilderTest {
             assignee = PersonFilter.Me,
             labels = listOf("bug", "good first issue"),
             milestone = MilestoneFilter.Titled("v1.0"),
-            sort = IssueSort.MOST_COMMENTED,
+            sort = SearchSort.MOST_COMMENTED,
             text = "  crash on start  ",
         )
         assertEquals(
@@ -33,7 +36,7 @@ class SearchQueryBuilderTest {
 
     @Test
     fun `all states, nobody assigned, no milestone`() {
-        val filter = IssueFilter(state = StateFilter.ALL, assignee = PersonFilter.Nobody, milestone = MilestoneFilter.None, sort = IssueSort.OLDEST)
+        val filter = IssueFilter(state = StateFilter.ALL, assignee = PersonFilter.Nobody, milestone = MilestoneFilter.None, sort = SearchSort.OLDEST)
         assertEquals("repo:octo/hello is:issue no:assignee no:milestone sort:created-asc", SearchQueryBuilder.build(repo, filter))
     }
 
@@ -41,7 +44,7 @@ class SearchQueryBuilderTest {
     fun `author me and nobody`() {
         assertEquals(
             "repo:octo/hello is:issue is:open author:@me sort:updated-desc",
-            SearchQueryBuilder.build(repo, IssueFilter(author = PersonFilter.Me, sort = IssueSort.RECENTLY_UPDATED)),
+            SearchQueryBuilder.build(repo, IssueFilter(author = PersonFilter.Me, sort = SearchSort.RECENTLY_UPDATED)),
         )
         // "Nobody" is not a valid author filter and is ignored.
         assertEquals("repo:octo/hello is:issue is:open sort:created-desc", SearchQueryBuilder.build(repo, IssueFilter(author = PersonFilter.Nobody)))

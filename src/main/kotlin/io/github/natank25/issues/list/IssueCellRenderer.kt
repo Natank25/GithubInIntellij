@@ -13,6 +13,7 @@ import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.AvatarCache
 import io.github.natank25.ui.GHInPlaceIcons
 import io.github.natank25.ui.LabelChips
+import io.github.natank25.ui.plainForSwing
 import java.awt.Component
 import java.awt.FlowLayout
 import javax.swing.JList
@@ -71,10 +72,10 @@ class IssueCellRenderer(private val list: JList<*>) : ListCellRenderer<Issue> {
         val secondary = if (isSelected && focused) foreground else NamedColorUtil.getInactiveTextColor()
 
         stateIcon.icon = GHInPlaceIcons.forIssue(value)
-        title.text = value.title
+        title.text = plainForSwing(value.title)
         title.foreground = foreground
         chips.labels = value.labels
-        details.text = detailsText(value)
+        details.text = plainForSwing(detailsText(value))
         details.foreground = secondary
 
         assignees.removeAll()

@@ -36,6 +36,8 @@
 
         <toolWindow id="GitHub Issues" anchor="left" secondary="true" icon="/icons/toolWindowIssues.svg"
                     factoryClass="io.github.natank25.issues.list.IssuesToolWindowFactory"/>
+        <toolWindow id="GitHub Pull Requests" anchor="left" secondary="true" icon="/icons/toolWindowPullRequests.svg"
+                    factoryClass="io.github.natank25.pullrequests.list.PullRequestsToolWindowFactory"/>
 
         <fileEditorProvider implementation="io.github.natank25.issues.detail.IssueFileEditorProvider"/>
         <editorTabTitleProvider implementation="io.github.natank25.issues.detail.IssueTabTitleProvider"/>
@@ -71,6 +73,12 @@
             <reference ref="GHInPlace.Issue.Reopen"/>
             <separator/>
             <reference ref="GHInPlace.Issue.Create"/>
+        </group>
+        <action id="GHInPlace.PullRequest.OpenInBrowser" class="io.github.natank25.pullrequests.list.OpenPullRequestInBrowserAction"/>
+        <action id="GHInPlace.PullRequest.CopyLink" class="io.github.natank25.pullrequests.list.CopyPullRequestLinkAction"/>
+        <group id="GHInPlace.PullRequestList.Popup">
+            <reference ref="GHInPlace.PullRequest.OpenInBrowser"/>
+            <reference ref="GHInPlace.PullRequest.CopyLink"/>
         </group>
     </actions>
 </idea-plugin>

@@ -19,7 +19,7 @@ Milestones P1 to P5 are planned in [docs/plans/pull-requests.md](docs/plans/pull
 The main original goal, and where the bundled GitHub plugin is weakest. Reuses the API layer, the list and tab
 views, the Markdown editor, label and assignee pickers, and branch linking.
 
-- **List:** a "GitHub Pull Requests" tool window with filters (mine, review requested, draft) and CI status icons.
+- ~~**List:**~~ done (P1): a "GitHub Pull Requests" tool window with filters (mine, review requested, draft) and CI status icons.
 - **PR tab:** description, timeline, reviewers, checks (each with status and a link to its logs), merge state.
 - **Actions:** merge (merge, squash or rebase), mark ready for review or draft, request reviewers, edit labels.
 - **Review:** changed files in the IDE's diff viewer, inline comments, and submitting a review (approve or

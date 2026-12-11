@@ -12,7 +12,7 @@ class IssueListPanelTest : BasePlatformTestCase() {
         val scope = CoroutineScope(SupervisorJob())
         try {
             val panel = IssueListPanel(project, scope)
-            val expected = MyMessageBundle.message("issue.list.no.repository")
+            val expected = MyMessageBundle.message("list.no.repository")
             val deadline = System.currentTimeMillis() + 5_000
             while (panel.list.emptyText.text != expected && System.currentTimeMillis() < deadline) {
                 PlatformTestUtil.dispatchAllEventsInIdeEventQueue()

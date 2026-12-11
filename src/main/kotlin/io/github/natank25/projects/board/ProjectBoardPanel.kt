@@ -153,7 +153,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         add(fieldCombo)
         add(search)
         add(onlyRepository)
-        add(ActionLink(MyMessageBundle.message("issue.list.action.refresh")) { viewModel?.load(refresh = true) })
+        add(ActionLink(MyMessageBundle.message("list.action.refresh")) { viewModel?.load(refresh = true) })
         add(ActionLink(MyMessageBundle.message("board.open.on.github")) {
             viewModel?.state?.value?.project?.let { BrowserUtil.browse(it.url) }
         })
@@ -167,7 +167,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         viewModel = null
         repo = newRepo
         if (newRepo == null) {
-            showMessage(MyMessageBundle.message("issue.list.no.repository"))
+            showMessage(MyMessageBundle.message("list.no.repository"))
             return
         }
         val childScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
@@ -233,7 +233,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         } else {
             text.appendLine(error.toUserMessage())
         }
-        text.appendLine(MyMessageBundle.message("issue.list.retry"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { viewModel?.load(refresh = true) }
+        text.appendLine(MyMessageBundle.message("list.retry"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { viewModel?.load(refresh = true) }
         cards.show(center, MESSAGE)
     }
 

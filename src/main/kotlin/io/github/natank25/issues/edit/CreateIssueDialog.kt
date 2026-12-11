@@ -79,7 +79,7 @@ class CreateIssueDialog(
             cell(bodyEditor.component).align(Align.FILL)
         }.resizableRow()
         row(MyMessageBundle.message("issue.detail.sidebar.labels") + ":") { cell(labelsLink) }
-        row(MyMessageBundle.message("issue.filter.assignee") + ":") { cell(assigneesLink) }
+        row(MyMessageBundle.message("filter.assignee") + ":") { cell(assigneesLink) }
         row(MyMessageBundle.message("issue.filter.milestone") + ":") { cell(milestoneLink) }
     }.apply { preferredSize = JBUI.size(820, 600) }
 
@@ -132,7 +132,7 @@ class CreateIssueDialog(
     private fun pickAssignees() {
         val users = form.users.filter { it.id != null }
         val byId = users.associateBy { it.id!! }
-        ChooserPopups.multiSelect(assigneesLink, MyMessageBundle.message("issue.filter.assignee"), users.map { it.id!! },
+        ChooserPopups.multiSelect(assigneesLink, MyMessageBundle.message("filter.assignee"), users.map { it.id!! },
             form.assigneeIds, { byId.getValue(it).login }) {
             form.assigneeIds = it
             refreshPickers()

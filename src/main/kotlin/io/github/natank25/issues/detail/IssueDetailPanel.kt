@@ -156,7 +156,7 @@ class IssueDetailPanel(
             text.appendText(MyMessageBundle.message("issue.detail.loading"))
         } else {
             text.appendText(error.toUserMessage(), SimpleTextAttributes.ERROR_ATTRIBUTES)
-            text.appendLine(MyMessageBundle.message("issue.list.retry"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { viewModel.refresh() }
+            text.appendLine(MyMessageBundle.message("list.retry"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { viewModel.refresh() }
         }
         placeholder.repaint()
     }
@@ -170,7 +170,7 @@ class IssueDetailPanel(
             BorderLayoutPanel().apply {
                 isOpaque = false
                 addToCenter(JBLabel(error.toUserMessage()).apply { foreground = NamedColorUtil.getErrorForeground() })
-                addToRight(ActionLink(MyMessageBundle.message("issue.list.retry")) { viewModel.refresh() })
+                addToRight(ActionLink(MyMessageBundle.message("list.retry")) { viewModel.refresh() })
             }.also { content.add(it, 0) }
         }
         content.revalidate()
@@ -231,9 +231,9 @@ class IssueDetailPanel(
             border = JBUI.Borders.empty()
         }
         val stateText = when {
-            issue.state == IssueState.OPEN -> MyMessageBundle.message("issue.filter.state.open")
+            issue.state == IssueState.OPEN -> MyMessageBundle.message("filter.state.open")
             issue.stateReason == IssueStateReason.NOT_PLANNED -> MyMessageBundle.message("issue.detail.state.not.planned")
-            else -> MyMessageBundle.message("issue.filter.state.closed")
+            else -> MyMessageBundle.message("filter.state.closed")
         }
         val subtitle = JBLabel(
             MyMessageBundle.message("issue.detail.subtitle", stateText, issue.number,
@@ -266,7 +266,7 @@ class IssueDetailPanel(
                         ActionManager.getInstance().tryToExecute(action, null, branchLink, ActionPlaces.UNKNOWN, true)
                     }
                     add(branchLink)
-                    add(ActionLink(MyMessageBundle.message("issue.list.action.refresh")) { viewModel.refresh() })
+                    add(ActionLink(MyMessageBundle.message("list.action.refresh")) { viewModel.refresh() })
                     add(ActionLink(MyMessageBundle.message("action.GHInPlace.Issue.OpenInBrowser.text")) { BrowserUtil.browse(issue.url) })
                 })
             })
@@ -350,7 +350,7 @@ class IssueDetailPanel(
         })
         fun none() = sidebar.add(JBLabel(MyMessageBundle.message("issue.detail.sidebar.none")).apply { foreground = NamedColorUtil.getInactiveTextColor() })
 
-        section(MyMessageBundle.message("issue.filter.assignee")) { editAssignees(it, issue) }
+        section(MyMessageBundle.message("filter.assignee")) { editAssignees(it, issue) }
         if (issue.assignees.isEmpty()) none()
         issue.assignees.forEach { actor ->
             val label = JBLabel(actor.login)
@@ -391,7 +391,7 @@ class IssueDetailPanel(
         val withIds = users.filter { it.id != null }
         val current = issue.assignees.map { it.login }.toSet()
         val byId = withIds.associateBy { it.id!! }
-        ChooserPopups.multiSelect(owner, MyMessageBundle.message("issue.filter.assignee"), withIds.map { it.id!! },
+        ChooserPopups.multiSelect(owner, MyMessageBundle.message("filter.assignee"), withIds.map { it.id!! },
             withIds.filter { it.login in current }.map { it.id!! }.toSet(), { byId.getValue(it).login }) { chosen ->
             val newAssignees = withIds.filter { it.id in chosen }
             applyEdit(IssueChanges(assigneeIds = newAssignees.map { it.id!! })) { it.copy(issue = it.issue.copy(assignees = newAssignees)) }

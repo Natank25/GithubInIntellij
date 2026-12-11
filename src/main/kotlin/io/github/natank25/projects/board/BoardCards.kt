@@ -37,7 +37,7 @@ fun OptionColor.toColor(): Color = when (this) {
 
 fun ProjectItem.icon(): Icon = when (val content = content) {
     is ItemContent.IssueItem -> GHInPlaceIcons.forIssue(content.issue)
-    is ItemContent.PullRequestItem -> AllIcons.Vcs.Merge
+    is ItemContent.PullRequestItem -> GHInPlaceIcons.forPullRequest(content.state, content.isDraft)
     is ItemContent.DraftItem -> AllIcons.General.Note
 }
 

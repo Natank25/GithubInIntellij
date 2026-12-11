@@ -13,6 +13,7 @@ class GraphQLQueriesTest {
             "projects/repositoryProjects", "projects/projectFields", "projects/projectItems", "projects/setItemOption", "projects/clearItemField", "issues/closeIssue", "issues/reopenIssue",
             "repository/repositoryId", "repository/issueTemplates",
             "repository/labels", "repository/assignableUsers", "repository/milestones", "user/viewer",
+            "pullRequests/searchPullRequests",
         )) {
             val text = GraphQLQueries.load(name)
             assertTrue(name, text.startsWith("query ") || text.startsWith("mutation "))
@@ -20,6 +21,8 @@ class GraphQLQueriesTest {
         }
         val search = GraphQLQueries.load("issues/searchIssues")
         assertEquals(1, Regex("fragment IssueFields").findAll(search).count())
+        val prSearch = GraphQLQueries.load("pullRequests/searchPullRequests")
+        assertEquals(1, Regex("fragment PullRequestFields").findAll(prSearch).count())
         val detail = GraphQLQueries.load("issues/issueDetail")
         assertEquals(1, Regex("fragment IssueFields").findAll(detail).count())
         assertEquals(1, Regex("fragment CommentFields").findAll(detail).count())
