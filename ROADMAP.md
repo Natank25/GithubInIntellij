@@ -14,6 +14,8 @@ gets a milestone plan before any code is written, as issues management did (M0 t
 
 ## 1. Pull requests (next)
 
+Milestones P1 to P5 are planned in [docs/plans/pull-requests.md](docs/plans/pull-requests.md).
+
 The main original goal, and where the bundled GitHub plugin is weakest. Reuses the API layer, the list and tab
 views, the Markdown editor, label and assignee pickers, and branch linking.
 
