@@ -60,8 +60,8 @@ class CreateIssueAction : DumbAwareAction() {
             Messages.showErrorDialog(project, ex.error.toUserMessage(), MyMessageBundle.message("issue.create.failed"))
             return
         }
-        val dialog = CreateIssueDialog(project, repo, model)
-        if (dialog.showAndGet()) dialog.created?.let { IssueEditorOpener.open(project, repo, it.number) }
+        // Not modal, so show() returns at once; the dialog opens the issue's tab once GitHub has created it.
+        CreateIssueDialog(project, repo, model) { IssueEditorOpener.open(project, repo, it.number) }.show()
     }
 }
 

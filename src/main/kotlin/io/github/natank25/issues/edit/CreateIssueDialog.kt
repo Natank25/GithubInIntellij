@@ -5,6 +5,7 @@ import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.ui.DialogWrapper.IdeModalityType
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.ui.ColoredListCellRenderer
@@ -28,16 +29,19 @@ import javax.swing.JComponent
 import javax.swing.JList
 import javax.swing.event.DocumentEvent
 
-/** "New Issue" dialog. On OK it creates the issue and stays open with the error if GitHub refuses. */
+/**
+ * "New Issue" window. On OK it creates the issue, then calls [onCreated]; it stays open with the error if GitHub
+ * refuses.
+ *
+ * Not modal: the Markdown preview attaches and updates through non-modal EDT coroutines, which a modal dialog
+ * would hold back until it closes, leaving the preview blank.
+ */
 class CreateIssueDialog(
     private val project: Project,
     private val repo: RepoCoordinates,
     private val form: IssueFormModel,
-) : DialogWrapper(project, true) {
-
-    /** The created issue, once OK succeeded. */
-    var created: Issue? = null
-        private set
+    private val onCreated: (Issue) -> Unit = {},
+) : DialogWrapper(project, true, IdeModalityType.MODELESS) {
 
     private val titleField = JBTextField()
     private val bodyEditor = MarkdownEditor(project, disposable, initialText = form.body, fileName = "issue.md")
@@ -91,10 +95,11 @@ class CreateIssueDialog(
         if (!okAction.isEnabled) return
         val draft = form.toDraft()
         try {
-            created = runWithModalProgressBlocking(project, MyMessageBundle.message("issue.create.progress")) {
+            val issue = runWithModalProgressBlocking(project, MyMessageBundle.message("issue.create.progress")) {
                 project.service<IssuesRepository>().createIssue(repo, draft)
             }
             super.doOKAction()
+            onCreated(issue)
         } catch (e: GitHubApiException) {
             setErrorText(e.error.toUserMessage())
         }

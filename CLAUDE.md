@@ -128,7 +128,9 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   `MarkdownPane.setTrustedHtml` is only for HTML we build ourselves from escaped parts.
 - **Markdown input** uses the bundled Markdown plugin's split editor (Editor / Split / Preview), found through
   `FileEditorProviderManager.getProvider("markdown-preview-editor")` because its classes are internal. The IDE puts
-  its view buttons in the editor tab header, so `MarkdownEditor` adds its own (and remembers the layout). Showing
+  its view buttons in the editor tab header, so `MarkdownEditor` adds its own (and remembers the layout). Its
+  preview renders through `Dispatchers.EDT` coroutines without a modality, which wait while a modal dialog is
+  open: put a `MarkdownEditor` only in non-modal UI (tabs, tool windows, `IdeModalityType.MODELESS` dialogs). Showing
   GitHub content still goes through `MarkdownRenderer` + `MarkdownPane` (light, sanitized, one per comment).
 - **Swing HTML styling:** `HTMLEditorKitBuilder.withStyleSheet` replaces the IDE's default sheet (bold, heading
   sizes, list markers) instead of adding to it, and that sheet is missing in tests anyway. `MarkdownPane` adds
