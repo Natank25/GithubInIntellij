@@ -1,6 +1,14 @@
 package io.github.natank25.ui
 
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.ToggleAction
+import com.intellij.openapi.project.DumbAware
+import com.intellij.util.ui.components.BorderLayoutPanel
 import com.intellij.openapi.actionSystem.CustomShortcutSet
 import com.intellij.openapi.actionSystem.PlatformDataKeys
 import com.intellij.openapi.actionSystem.UiDataProvider
@@ -24,8 +32,10 @@ import javax.swing.JComponent
 import javax.swing.KeyStroke
 
 /**
- * The IDE's own Markdown editor on an in-memory file: text, rendered preview, or both side by side, switched from
- * the editor's toolbar; the starting layout is the user's choice in Settings > Languages & Frameworks > Markdown.
+ * The IDE's own Markdown editor on an in-memory file: text, rendered preview, or both side by side. In an editor
+ * tab the IDE puts the buttons for that in the tab header, which an embedded editor lacks, so this adds its own
+ * Editor / Split / Preview buttons and remembers the choice for every markdown box; until the first choice the
+ * layout is the user's default from Settings > Languages & Frameworks > Markdown.
  * Falls back to a plain Markdown text editor when the Markdown plugin's split editor is not available.
  *
  * Disposed with [parent], or earlier with [Disposer.dispose].
@@ -56,15 +66,32 @@ class MarkdownEditor(
         setShowPlaceholderWhenFocused(true)
     }
 
-    /** The editor with its toolbar. Its view-mode actions find the editor through [PlatformDataKeys.FILE_EDITOR]. */
-    val component: JComponent = UiDataProvider.wrapComponent(fileEditor.component) { sink ->
+    private val splitEditor: TextEditorWithPreview? = (fileEditor as? TextEditorWithPreview)?.apply {
+        savedLayout()?.let(::setLayout)
+    }
+
+    /** The editor with the layout buttons. The IDE's own editor actions find it through [PlatformDataKeys.FILE_EDITOR]. */
+    val component: JComponent = UiDataProvider.wrapComponent(BorderLayoutPanel().apply {
+        splitEditor?.let { addToTop(layoutToolbar(it, fileEditor.component)) }
+        addToCenter(fileEditor.component)
+    }) { sink ->
         sink[PlatformDataKeys.FILE_EDITOR] = fileEditor
     }
 
     val preferredFocusedComponent: JComponent? get() = fileEditor.preferredFocusedComponent
 
     /** True when this is the Markdown plugin's editor with preview, not the plain-text fallback. */
-    internal val hasPreview: Boolean get() = fileEditor is TextEditorWithPreview
+    internal val hasPreview: Boolean get() = splitEditor != null
+
+    /** Text, preview or both; null for the plain-text fallback. Setting it remembers the choice. */
+    internal var layout: TextEditorWithPreview.Layout?
+        get() = splitEditor?.getLayout()
+        set(value) {
+            val editor = splitEditor ?: return
+            if (value == null) return
+            editor.setLayout(value)
+            PropertiesComponent.getInstance().setValue(LAYOUT_KEY, value.id)
+        }
 
     init {
         Disposer.register(parent, this)
@@ -104,7 +131,37 @@ class MarkdownEditor(
         return split?.createEditor(project, file) ?: TextEditorProvider.getInstance().createEditor(project, file)
     }
 
+    private fun layoutToolbar(editor: TextEditorWithPreview, target: JComponent): JComponent {
+        val actions = LAYOUTS.map { choice ->
+            object : ToggleAction(choice.getName(), null, choice.getIcon(editor)), DumbAware {
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+                override fun isSelected(e: AnActionEvent) = layout == choice
+                override fun setSelected(e: AnActionEvent, state: Boolean) {
+                    if (state) layout = choice
+                }
+            }
+        }
+        val toolbar = ActionManager.getInstance().createActionToolbar(TOOLBAR_PLACE, DefaultActionGroup(actions), true).apply {
+            targetComponent = target
+            isReservePlaceAutoPopupIcon = false
+        }
+        return BorderLayoutPanel().apply { addToRight(toolbar.component) }
+    }
+
     private companion object {
+        const val TOOLBAR_PLACE = "GHInPlace.MarkdownEditor"
+        const val LAYOUT_KEY = "GHInPlace.markdownEditor.layout"
+
+        /** Button order, as in the IDE's own editor tabs. */
+        val LAYOUTS = listOf(
+            TextEditorWithPreview.Layout.SHOW_EDITOR,
+            TextEditorWithPreview.Layout.SHOW_EDITOR_AND_PREVIEW,
+            TextEditorWithPreview.Layout.SHOW_PREVIEW,
+        )
+
+        fun savedLayout(): TextEditorWithPreview.Layout? =
+            PropertiesComponent.getInstance().getValue(LAYOUT_KEY)?.let { id -> LAYOUTS.find { it.id == id } }
+
         /** The Markdown plugin's editor-with-preview provider; looked up by ID because its class is internal. */
         const val SPLIT_EDITOR_ID = "markdown-preview-editor"
 

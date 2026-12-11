@@ -1,6 +1,8 @@
 package io.github.natank25.ui
 
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.fileEditor.TextEditorWithPreview
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
@@ -42,5 +44,23 @@ class MarkdownEditorTest : BasePlatformTestCase() {
         Disposer.dispose(editor)
         assertTrue(Disposer.isDisposed(editor))
         Disposer.dispose(parent)
+    }
+
+    fun testTheChosenLayoutIsRememberedForTheNextEditor() {
+        val first = MarkdownEditor(project, testRootDisposable)
+        first.layout = TextEditorWithPreview.Layout.SHOW_PREVIEW
+        assertEquals(TextEditorWithPreview.Layout.SHOW_PREVIEW, first.layout)
+        assertEquals(TextEditorWithPreview.Layout.SHOW_PREVIEW, MarkdownEditor(project, testRootDisposable).layout)
+
+        first.layout = TextEditorWithPreview.Layout.SHOW_EDITOR_AND_PREVIEW
+        assertEquals(TextEditorWithPreview.Layout.SHOW_EDITOR_AND_PREVIEW, MarkdownEditor(project, testRootDisposable).layout)
+    }
+
+    override fun tearDown() {
+        try {
+            PropertiesComponent.getInstance().unsetValue("GHInPlace.markdownEditor.layout")
+        } finally {
+            super.tearDown()
+        }
     }
 }

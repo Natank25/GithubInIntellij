@@ -37,7 +37,8 @@
 ### Changed
 
 - The new-issue body, the comment box and comment editing use the IDE's Markdown editor: highlighting, its
-  toolbar, and Editor / Split / Preview views (the default follows Settings > Languages & Frameworks > Markdown).
+  toolbar, and Editor / Split / Preview buttons above each box. The last choice applies to every box; until then
+  the layout follows Settings > Languages & Frameworks > Markdown.
 
 ### Fixed
 
