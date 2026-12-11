@@ -19,9 +19,11 @@ labels, assignees and milestones. Where a piece is generic, P1 to P3 lift it out
 
 ## Decisions
 
-- **Tool window:** one "GitHub Pull Requests" tool window next to "GitHub Issues", sharing their code. The bundled
-  GitHub plugin has its own "Pull Requests" window, so ours keeps the "GitHub" prefix. (Alternative: merge both
-  into one "GH InPlace" window with Issues and Pull Requests tabs; open question below.)
+- **Tool window:** our own "GitHub Pull Requests" tool window next to "GitHub Issues", sharing their code. The
+  bundled GitHub plugin's "Pull Requests" window can't be extended: its only extension points are for AI review,
+  AI summaries, PR title generation, project sharing and gists, and its list and review code is internal. Adding a
+  tab to its window would be fragile (it swaps its own contents on sign-in and repository changes). Users who want
+  one PR window can remove the bundled one from the sidebar.
 - **No `collaborationTools`.** The platform's code-review UI library (`com.intellij.collaboration.*`, used by the
   bundled GitHub and GitLab plugins) is `@ApiStatus.Experimental` in every package. The review UI is built from
   public platform APIs instead: `DiffManager` / `DiffRequestChain` for the diff, `DiffExtension` to decorate diff
@@ -125,12 +127,10 @@ The biggest milestone; it may be split in two (P5a: viewing changes and existing
 - **Search limits:** the search API allows 30 requests a minute. Debounce as for issues.
 - **Large PRs:** page `files`, `reviewThreads` and the timeline; don't load diffs until a file is opened.
 
-## Open questions
+## Decided
 
-1. One "GitHub Pull Requests" tool window next to "GitHub Issues" (recommended: least disruption), or merge both
-   into one "GH InPlace" window with tabs?
-2. Should P4 (create) come before P3 (actions)? Creating PRs from the IDE may matter more day to day than merging
-   from it.
+- Our own tool window (above), not changes to the bundled plugin's.
+- Actions (P3) before creating PRs (P4).
 
 ## Verification
 
