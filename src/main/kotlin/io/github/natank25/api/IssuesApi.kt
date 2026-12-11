@@ -144,6 +144,17 @@ class IssuesApi(private val client: GitHubGraphQLClient) {
             ?: throw GitHubApiException(GitHubApiError.NotFound("Issue #$number not found in ${repo.fullName}"))
 
     /**
+     * The name of the issue's type (Bug, Feature, ...), null when it has none. A query of its own because
+     * GitHub Enterprise servers without issue types reject the field.
+     */
+    suspend fun issueType(repo: RepoCoordinates, number: Int): String? =
+        client.query("issues/issueType", buildJsonObject {
+            put("owner", repo.owner)
+            put("name", repo.name)
+            put("number", number)
+        }, RepositoryData.serializer(IssueTypeRepo.serializer())).repository?.issue?.issueType?.name
+
+    /**
      * Creates branch [name] on GitHub at commit [oid] and links it to the issue (its "Development" section).
      * Fails when the commit is not on GitHub yet.
      */
@@ -229,3 +240,12 @@ internal data class AssignableUsersRepo(val assignableUsers: ConnectionDto<Actor
 @Serializable
 internal data class MilestonesRepo(val milestones: ConnectionDto<MilestoneDto>)
 
+
+@Serializable
+internal data class IssueTypeRepo(val issue: IssueTypeIssue? = null)
+
+@Serializable
+internal data class IssueTypeIssue(val issueType: IssueTypeDto? = null)
+
+@Serializable
+internal data class IssueTypeDto(val name: String)

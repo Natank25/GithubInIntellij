@@ -43,6 +43,8 @@ class IssueVcsPlatformTest : BasePlatformTestCase() {
         try {
             assertNotNull(configurable.createComponent())
             assertFalse(configurable.isModified)
+            assertEquals(MyMessageBundle.message("settings.issues.branch.pattern.preview", "bug/17-crash-when-opening-settings"),
+                GitHubIssuesConfigurable.previewText("{label}/{number}-{title}"))
         } finally {
             configurable.disposeUIResources()
         }
@@ -59,6 +61,6 @@ class IssueVcsPlatformTest : BasePlatformTestCase() {
             if (bundle.getString(key).contains('\'')) assertTrue("apostrophe lost in $key", text.contains('\''))
         }
         assertTrue(MyMessageBundle.message("error.not.found").contains("can't"))
-        assertTrue(MyMessageBundle.message("settings.issues.branch.pattern.no.number", "{number}").endsWith("{number}"))
+        assertTrue(MyMessageBundle.message("settings.issues.branch.pattern.no.number", "{number}").contains("{number}"))
     }
 }

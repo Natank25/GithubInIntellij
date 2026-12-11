@@ -6,6 +6,10 @@
 
 ### Added
 
+- Branch name pattern (Settings > Tools > GH InPlace > Issues): new placeholders `{type}` (the issue type), `{label}`, `{milestone}`,
+  `{author}`, `{assignee}`, `{owner}`, `{repo}` and `{date}`, and none is required any more, `{number}` included.
+  A placeholder without a value is left out with its separator, and the page shows an example as you type
+
 - Review comments in the diff viewer: a pull request's conversations appear under their lines when a file is
   opened from Files Changed, with Reply, Resolve / Unresolve, and edit or delete for your own comments
 

@@ -82,4 +82,13 @@ class IssueEditApiTest {
             api.issueTemplates(repo),
         )
     }
+
+    @Test
+    fun `issue type`() = runBlocking {
+        val (api, http) = api("IssueType" to """{"data":{"repository":{"issue":{"issueType":{"name":"Bug"}}}}}""")
+        assertEquals("Bug", api.issueType(repo, 42))
+        assertEquals(JsonPrimitive(42), http.requests[0].variables["number"])
+        val (untyped, _) = api("IssueType" to """{"data":{"repository":{"issue":{"issueType":null}}}}""")
+        assertEquals(null, untyped.issueType(repo, 42))
+    }
 }

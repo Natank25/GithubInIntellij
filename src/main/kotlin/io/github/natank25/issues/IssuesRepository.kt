@@ -83,6 +83,9 @@ class IssuesRepository(private val project: Project) {
         api(repo.server).searchIssues("repo:${repo.fullName} is:issue is:open sort:updated-desc", first = 100).items
     }
 
+    /** The issue's type name, null when it has none. */
+    suspend fun issueType(repo: RepoCoordinates, number: Int): String? = api(repo.server).issueType(repo, number)
+
     suspend fun createLinkedBranch(repo: RepoCoordinates, issue: Issue, branch: String, oid: String) {
         api(repo.server).createLinkedBranch(issue.id, repositoryId(repo), oid, branch)
         notifyChanged(repo, issue.number)

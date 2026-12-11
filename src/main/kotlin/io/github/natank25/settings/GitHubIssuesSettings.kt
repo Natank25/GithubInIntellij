@@ -18,5 +18,5 @@ class GitHubIssuesSettings : SimplePersistentStateComponent<GitHubIssuesSettings
     }
 
     val branchNamePattern: String
-        get() = state.branchNamePattern?.takeIf { BranchNaming.patternProblem(it) == null } ?: BranchNaming.DEFAULT_PATTERN
+        get() = state.branchNamePattern?.takeIf(BranchNaming::isUsable) ?: BranchNaming.DEFAULT_PATTERN
 }
