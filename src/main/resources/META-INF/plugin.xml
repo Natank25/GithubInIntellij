@@ -20,6 +20,11 @@
     <!-- The IDE's own GitHub plugin: repository detection only (its account classes are internal API). -->
     <depends>org.jetbrains.plugins.github</depends>
     <depends>org.intellij.plugins.markdown</depends>
+    <!-- The platform's code-review UI library (pull request review in diffs). -->
+    <dependencies>
+        <module name="intellij.platform.collaborationTools"/>
+        <module name="intellij.platform.collaborationTools.shared"/>
+    </dependencies>
 
     <resource-bundle>messages.MyMessageBundle</resource-bundle>
 

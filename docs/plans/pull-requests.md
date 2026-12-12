@@ -119,8 +119,16 @@ The biggest milestone; it may be split in two (P5a: viewing changes and existing
 
 Progress: the "Files Changed" tab is done (fetch when commits are missing, merge base to head, all commits or one,
 the IDE's changes tree and diff viewer), and so are existing threads in the diff (side-by-side and unified,
-reply, edit, delete, resolve / unresolve; resolved threads collapsed). Outdated threads are not shown in the IDE
-yet. Next: writing line comments into a pending review. Viewed checkmarks are not started.
+reply, edit, delete, resolve / unresolve). P5b's first part is done on `collaborationTools` (2026-12-12): the
+diff uses `showCodeReview` with our `ReviewDiffModel` and the library's comment and thread components (resolved
+threads hidden until the gutter toggle shows them, like the bundled plugin); the gutter "+" (and a drag for a
+range) opens a comment that starts a pending review, joins it, or is a single comment; pending comments are
+tagged; "Submit Review…" in Files Changed submits (Approve, Request Changes, Comment, with a summary) or discards
+it, and the PR tab's Approve / Request Changes submit the pending review too. The library's
+`CodeReviewSubmitPopupHandler` is `@ApiStatus.Internal`, so the submit popup is our own `JBPopup` with the
+library's comment field. Commentable lines are the diff's hunks (changes plus 3 context lines), computed locally;
+comments are only offered in the all-commits view. Not done yet: outdated threads, viewed checkmarks, suggested
+changes, and checking the whole flow in `runIde`.
 
 - **Files:** a "Files" section in the PR tab (an `AsyncChangesBrowserBase` tree of the PR's changes from local git,
   after fetching), with "viewed" checkmarks (`markFileAsViewed` / `unmarkFileAsViewed`). Double-click opens the

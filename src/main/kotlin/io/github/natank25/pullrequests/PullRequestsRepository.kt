@@ -9,8 +9,10 @@ import io.github.natank25.api.PullRequestsApi
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.ReviewEvent
 import io.github.natank25.api.model.IssueComment
+import io.github.natank25.api.model.NewReviewComment
 import io.github.natank25.api.model.Page
 import io.github.natank25.api.model.PullRequest
+import io.github.natank25.api.model.PendingReview
 import io.github.natank25.api.model.PullRequestDetail
 import io.github.natank25.api.model.ReviewThread
 import io.github.natank25.auth.GitHubAuthService
@@ -46,9 +48,20 @@ class PullRequestsRepository(private val project: Project) {
         notifyChanged(repo, number)
     }
 
+    /** Submits the viewer's pending review if there is one (with its comments), else a review without comments. */
     suspend fun submitReview(repo: RepoCoordinates, pr: PullRequest, event: ReviewEvent, body: String) {
-        api(repo.server).submitReview(pr.id, event, body)
+        val api = api(repo.server)
+        val pending = api.pendingReview(repo, pr.number)
+        if (pending != null) api.submitPendingReview(pending.id, event, body) else api.submitReview(pr.id, event, body)
         notifyChanged(repo, pr.number)
+    }
+
+    suspend fun pendingReview(repo: RepoCoordinates, number: Int): PendingReview? = api(repo.server).pendingReview(repo, number)
+
+    /** Discards the viewer's pending review [reviewId] with its comments. */
+    suspend fun discardReview(repo: RepoCoordinates, number: Int, reviewId: String) {
+        api(repo.server).deleteReview(reviewId)
+        notifyChanged(repo, number)
     }
 
     suspend fun reviewThreads(repo: RepoCoordinates, number: Int): List<ReviewThread> = api(repo.server).reviewThreads(repo, number)
@@ -63,6 +76,19 @@ class PullRequestsRepository(private val project: Project) {
         api(repo.server).updateReviewComment(commentId, body)
 
     suspend fun deleteReviewComment(repo: RepoCoordinates, commentId: String) = api(repo.server).deleteReviewComment(commentId)
+
+    /** Starts the viewer's pending review on the head commit [commitOid] with [comment]; returns the review's ID. */
+    suspend fun startReview(repo: RepoCoordinates, pullRequestId: String, commitOid: String, comment: NewReviewComment): String =
+        api(repo.server).startReview(pullRequestId, commitOid, comment)
+
+    suspend fun addReviewThread(repo: RepoCoordinates, reviewId: String, comment: NewReviewComment) =
+        api(repo.server).addReviewThread(reviewId, comment)
+
+    /** Posts [comment] at once, outside any review; the pull request's timeline shows it, so this notifies. */
+    suspend fun addSingleComment(repo: RepoCoordinates, number: Int, pullRequestId: String, commitOid: String, comment: NewReviewComment) {
+        api(repo.server).addSingleComment(pullRequestId, commitOid, comment)
+        notifyChanged(repo, number)
+    }
 
     /** Tells open views to reload, e.g. after "Refresh". */
     fun notifyChanged(repo: RepoCoordinates, number: Int? = null) {

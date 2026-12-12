@@ -1,12 +1,16 @@
 package io.github.natank25.api
 
 import io.github.natank25.api.model.IssueComment
+import io.github.natank25.api.model.NewReviewComment
 import io.github.natank25.api.model.Page
+import io.github.natank25.api.model.PendingReview
 import io.github.natank25.api.model.PullRequest
 import io.github.natank25.api.model.PullRequestDetail
 import io.github.natank25.api.model.ReviewThread
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -127,14 +131,83 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
         client.query("issues/deleteComment", buildJsonObject { put("id", commentId) }, DeleteCommentData.serializer())
     }
 
-    /** Submits a review in one step: [event] is APPROVE, REQUEST_CHANGES or COMMENT. */
+    /**
+     * Submits a review in one step: [event] is APPROVE, REQUEST_CHANGES or COMMENT. Fails while the viewer has a
+     * pending review; submit that one with [submitPendingReview] instead.
+     */
     suspend fun submitReview(pullRequestId: String, event: ReviewEvent, body: String) {
-        client.query("pullRequests/submitReview", buildJsonObject {
-            put("pullRequestId", pullRequestId)
+        addReview(pullRequestId, event = event, body = body.ifBlank { null })
+    }
+
+    /** The viewer's pending review of the pull request, or null. Only its author can see a pending review. */
+    suspend fun pendingReview(repo: RepoCoordinates, number: Int): PendingReview? =
+        client.query("pullRequests/pendingReview", buildJsonObject {
+            put("owner", repo.owner)
+            put("name", repo.name)
+            put("number", number)
+        }, RepositoryData.serializer(PendingReviewRepo.serializer())).repository?.pullRequest?.reviews?.nodes
+            ?.firstOrNull { it.viewerDidAuthor }?.let { PendingReview(it.id, it.comments.totalCount) }
+
+    /** Starts a pending review with [comment] as its first thread; returns the review's ID. */
+    suspend fun startReview(pullRequestId: String, commitOid: String, comment: NewReviewComment): String =
+        addReview(pullRequestId, commitOid = commitOid, threads = listOf(comment))
+
+    /** Posts [comment] at once, as a review with only that comment. */
+    suspend fun addSingleComment(pullRequestId: String, commitOid: String, comment: NewReviewComment) {
+        addReview(pullRequestId, commitOid = commitOid, event = ReviewEvent.COMMENT, threads = listOf(comment))
+    }
+
+    /** Adds [comment] as a new thread of the pending review [reviewId]. */
+    suspend fun addReviewThread(reviewId: String, comment: NewReviewComment) {
+        client.query("pullRequests/addReviewThread", buildJsonObject {
+            put("reviewId", reviewId)
+            put("path", comment.path)
+            put("line", comment.line)
+            put("side", comment.side.name)
+            put("startLine", comment.startLine)
+            put("startSide", comment.startSide?.name)
+            put("body", comment.body)
+        }, JsonObject.serializer())
+    }
+
+    suspend fun submitPendingReview(reviewId: String, event: ReviewEvent, body: String) {
+        client.query("pullRequests/submitPendingReview", buildJsonObject {
+            put("reviewId", reviewId)
             put("event", event.name)
             put("body", body.ifBlank { null })
-        }, SubmitReviewData.serializer())
+        }, JsonObject.serializer())
     }
+
+    /** Discards the pending review [reviewId] with its comments. */
+    suspend fun deleteReview(reviewId: String) {
+        client.query("pullRequests/deleteReview", buildJsonObject { put("reviewId", reviewId) }, JsonObject.serializer())
+    }
+
+    private suspend fun addReview(
+        pullRequestId: String,
+        commitOid: String? = null,
+        event: ReviewEvent? = null,
+        body: String? = null,
+        threads: List<NewReviewComment> = emptyList(),
+    ): String = client.query("pullRequests/addReview", buildJsonObject {
+        put("pullRequestId", pullRequestId)
+        put("commitOID", commitOid)
+        put("event", event?.name)
+        put("body", body)
+        put("threads", buildJsonArray {
+            threads.forEach { comment ->
+                add(buildJsonObject {
+                    put("path", comment.path)
+                    put("line", comment.line)
+                    put("side", comment.side.name)
+                    put("startLine", comment.startLine)
+                    put("startSide", comment.startSide?.name)
+                    put("body", comment.body)
+                })
+            }
+        })
+    }, AddReviewData.serializer()).addPullRequestReview?.pullRequestReview?.id
+        ?: throw GitHubApiException(GitHubApiError.GraphQL(listOf("GitHub did not return the new review")))
 }
 
 /** What a submitted review says, as GitHub's `PullRequestReviewEvent`. */
@@ -143,5 +216,3 @@ enum class ReviewEvent { APPROVE, REQUEST_CHANGES, COMMENT }
 @Serializable
 internal data class IssueOrPullRequestRepo(val issueOrPullRequest: JsonObject? = null)
 
-@Serializable
-internal data class SubmitReviewData(val addPullRequestReview: JsonObject? = null)

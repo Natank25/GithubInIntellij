@@ -21,5 +21,8 @@ dependencies {
         bundledPlugin("org.jetbrains.plugins.github")
         bundledPlugin("Git4Idea")
         bundledPlugin("org.intellij.plugins.markdown")
+        // The platform's code-review UI library, for writing reviews in diffs (experimental API, see CLAUDE.md).
+        bundledModule("intellij.platform.collaborationTools")
+        bundledModule("intellij.platform.collaborationTools.shared")
     }
 }

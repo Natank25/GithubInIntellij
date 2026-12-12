@@ -9,10 +9,10 @@
               "id": "T_1", "path": "src/App.kt", "line": 12, "startLine": 10, "diffSide": "RIGHT",
               "isResolved": false, "isOutdated": false, "viewerCanResolve": true, "viewerCanUnresolve": false, "viewerCanReply": true,
               "comments": { "nodes": [
-                { "id": "C_1", "url": "https://github.com/octo/hello/pull/7#discussion_r1", "body": "Use a constant", "createdAt": "2026-11-02T10:00:00Z",
+                { "id": "C_1", "state": "SUBMITTED", "url": "https://github.com/octo/hello/pull/7#discussion_r1", "body": "Use a constant", "createdAt": "2026-11-02T10:00:00Z",
                   "lastEditedAt": null, "viewerCanUpdate": false, "viewerCanDelete": false,
                   "author": { "login": "octocat", "avatarUrl": "https://avatars.example.invalid/o", "url": "https://github.com/octocat" } },
-                { "id": "C_2", "url": "https://github.com/octo/hello/pull/7#discussion_r2", "body": "Done", "createdAt": "2026-11-02T11:00:00Z",
+                { "id": "C_2", "state": "PENDING", "url": "https://github.com/octo/hello/pull/7#discussion_r2", "body": "Done", "createdAt": "2026-11-02T11:00:00Z",
                   "lastEditedAt": "2026-11-02T11:05:00Z", "viewerCanUpdate": true, "viewerCanDelete": true,
                   "author": { "login": "mona", "avatarUrl": "https://avatars.example.invalid/m", "url": "https://github.com/mona" } }
               ] }

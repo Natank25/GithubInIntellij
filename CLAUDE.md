@@ -19,7 +19,8 @@ bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git lo
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
 Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
 `docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) and P2 (the pull request tab, with
-approve / request changes) are done, and P5 (code review) is next. `ROADMAP.md` lists what comes
+approve / request changes) are done, and P5 (code review) is in progress: Files Changed, conversations in the
+diff and writing a review are done. `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
 
 ## Commands
@@ -104,9 +105,12 @@ Packages:
   when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
   fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the
   platform's `SimpleAsyncChangesBrowser`; the diffs it opens carry a `ReviewDiffInfo`), `ReviewThreads` (threads
-  per PR, shared by open diffs; reloads after changes), `ThreadPlacement` (thread to side and line),
-  `ReviewDiffExtension` (a `diff.DiffExtension` that embeds a `ReviewThreadView` under each thread's line with
-  `EditorEmbeddedComponentManager`, for side-by-side and unified viewers).
+  per PR, shared by open diffs, the viewer's pending review and the comments being written; reloads after
+  changes), `ThreadPlacement` (thread to side and line), `ReviewDiffExtension` (a `diff.DiffExtension` calling
+  `collaborationTools`' `showCodeReview` for side-by-side and unified viewers), `ReviewDiffModel` (one editor's
+  threads, new comments, gutter "+" and toggle; `CommentableLines` is which lines GitHub accepts comments on),
+  `ReviewInlayComponents` (thread and new-comment components from `collaborationTools`), `SubmitReviewPopup`
+  (submit or discard the review; our own `JBPopup`, since the library's popup handler is internal).
 - `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, fields, items, setting an item's option;
   remembers the board's project and field), API in `api/ProjectsApi` (needs the `read:project` / `project` token
   scopes; GitHub's `INSUFFICIENT_SCOPES` becomes `GitHubApiError.MissingScopes`).
@@ -159,6 +163,8 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   preview renders through `Dispatchers.EDT` coroutines without a modality, which wait while a modal dialog is
   open: put a `MarkdownEditor` only in non-modal UI (tabs, tool windows, `IdeModalityType.MODELESS` dialogs). Showing
   GitHub content still goes through `MarkdownRenderer` + `MarkdownPane` (light, sanitized, one per comment).
+  Exception: comments written in a diff (new comments, replies, edits, the review summary) use
+  `collaborationTools`' comment field, like the bundled GitHub plugin, without a preview.
 - **Swing HTML styling:** `HTMLEditorKitBuilder.withStyleSheet` replaces the IDE's default sheet (bold, heading
   sizes, list markers) instead of adding to it, and that sheet is missing in tests anyway. `MarkdownPane` adds
   every rule it needs to the kit's own sheet; Swing doesn't know `<del>`, `<details>` or `<summary>`.
@@ -178,7 +184,7 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   code-review UI library `com.intellij.collaboration.*` although it is `@ApiStatus.Experimental`, because the
   plugin is never published (decision and reasons in `docs/plans/pull-requests.md`). Only there: keep it inside
   `pullrequests/review/`, keep its types out of `api/` and the data layer, and never use its
-  `@ApiStatus.Internal` members (such as `viewerReadyFlow`). The rest of the plugin still avoids experimental APIs.
+  `@ApiStatus.Internal` members (such as `viewerReadyFlow`, or the whole `CodeReviewSubmitPopupHandler`). The rest of the plugin still avoids experimental APIs.
   In 2026.3 the library is split between the `intellij.platform.collaborationTools` and
   `intellij.platform.collaborationTools.shared` modules.
 - **API lookup:** when you are unsure of a platform API, check the sources of the IntelliJ jars in the Gradle cache,

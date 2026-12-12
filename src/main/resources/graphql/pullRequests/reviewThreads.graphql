@@ -15,7 +15,7 @@ query PullRequestReviewThreads($owner: String!, $name: String!, $number: Int!, $
           viewerCanUnresolve
           viewerCanReply
           comments(first: 100) {
-            nodes { id url body createdAt lastEditedAt viewerCanUpdate viewerCanDelete author { login avatarUrl url } }
+            nodes { id url body state createdAt lastEditedAt viewerCanUpdate viewerCanDelete author { login avatarUrl url } }
           }
         }
       }

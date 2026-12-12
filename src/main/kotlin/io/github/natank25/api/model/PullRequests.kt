@@ -116,4 +116,22 @@ data class ReviewThread(
     val viewerCanReply: Boolean,
     /** Oldest first. */
     val comments: List<IssueComment>,
+    /** Comments of the viewer's pending review, which only the viewer sees until it is submitted. */
+    val pendingCommentIds: Set<String> = emptySet(),
+) {
+    /** A thread started in the viewer's pending review. */
+    val isPending: Boolean get() = comments.firstOrNull()?.id in pendingCommentIds
+}
+
+/** The viewer's review that is not submitted yet; comments added in the diff go into it. */
+data class PendingReview(val id: String, val commentCount: Int)
+
+/** A new comment on lines of a file: [line] (1-based, the last of the range) on [side], from [startLine] when several. */
+data class NewReviewComment(
+    val path: String,
+    val line: Int,
+    val side: DiffSide,
+    val startLine: Int?,
+    val startSide: DiffSide?,
+    val body: String,
 )

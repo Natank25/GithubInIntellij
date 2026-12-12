@@ -5,6 +5,7 @@ import io.github.natank25.api.model.Check
 import io.github.natank25.api.model.CheckState
 import io.github.natank25.api.model.ClosingIssue
 import io.github.natank25.api.model.DiffSide
+import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.Mergeable
 import io.github.natank25.api.model.ReviewThread
 import io.github.natank25.api.model.Reviewer
@@ -266,10 +267,45 @@ internal data class ReviewThreadDto(
     val viewerCanResolve: Boolean = false,
     val viewerCanUnresolve: Boolean = false,
     val viewerCanReply: Boolean = false,
-    val comments: ConnectionDto<CommentDto> = ConnectionDto(),
+    val comments: ConnectionDto<ReviewCommentDto> = ConnectionDto(),
 ) {
     fun toModel() = ReviewThread(
         id, path, line, startLine, if (diffSide == "LEFT") DiffSide.LEFT else DiffSide.RIGHT,
         isResolved, isOutdated, viewerCanResolve, viewerCanUnresolve, viewerCanReply, comments.nodes.map { it.toModel() },
+        comments.nodes.filter { it.state == "PENDING" }.map { it.id }.toSet(),
     )
 }
+
+/** A review comment: an issue comment's fields plus its state (PENDING until its review is submitted). */
+@Serializable
+internal data class ReviewCommentDto(
+    val id: String,
+    val url: String,
+    val body: String,
+    val state: String? = null,
+    @Serializable(InstantSerializer::class) val createdAt: Instant,
+    @Serializable(InstantSerializer::class) val lastEditedAt: Instant? = null,
+    val viewerCanUpdate: Boolean = false,
+    val viewerCanDelete: Boolean = false,
+    val author: ActorDto? = null,
+) {
+    fun toModel() = IssueComment(id, url, author?.toModel(), body, createdAt, lastEditedAt, viewerCanUpdate, viewerCanDelete)
+}
+
+@Serializable
+internal data class PendingReviewRepo(val pullRequest: PendingReviewPr? = null)
+
+@Serializable
+internal data class PendingReviewPr(val reviews: ConnectionDto<PendingReviewDto> = ConnectionDto())
+
+@Serializable
+internal data class PendingReviewDto(val id: String, val viewerDidAuthor: Boolean = false, val comments: CountDto = CountDto(0))
+
+@Serializable
+internal data class AddReviewData(val addPullRequestReview: ReviewPayloadDto? = null)
+
+@Serializable
+internal data class ReviewPayloadDto(val pullRequestReview: ReviewIdDto? = null)
+
+@Serializable
+internal data class ReviewIdDto(val id: String)

@@ -30,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.FlowLayout
+import javax.swing.JButton
 import javax.swing.JList
 import javax.swing.JPanel
 
@@ -67,6 +68,11 @@ class PullRequestFilesPanel(
     }
     private val status = JBLabel()
     private val retry = ActionLink(MyMessageBundle.message("list.retry")) { reload() }.apply { isVisible = false }
+    private val submitReview = JButton(MyMessageBundle.message("pr.review.submit")).apply {
+        isVisible = false
+        addActionListener { showSubmitPopup() }
+    }
+    private var reviewJob: Job? = null
 
     private var detail: PullRequestDetail? = null
     /** The head, base and scope last loaded, so a refresh that changed nothing does not fetch again. */
@@ -91,6 +97,7 @@ class PullRequestFilesPanel(
                 add(status)
                 add(retry)
             })
+            addToRight(submitReview)
         })
         addToCenter(browser)
         commits.addActionListener { if (!filling) loadIfNeeded() }
@@ -105,12 +112,13 @@ class PullRequestFilesPanel(
         if (shownScope != ChangesScope.All) return null
         val file = (change.afterRevision ?: change.beforeRevision)?.file ?: return null
         val path = FileUtil.getRelativePath(root, file.path, '/') ?: return null
-        val number = detail?.pullRequest?.number ?: return null
-        return ReviewDiffInfo(repo, number, path)
+        val detail = detail ?: return null
+        return ReviewDiffInfo(repo, detail.pullRequest.number, path, detail.pullRequest.id, detail.headRefOid)
     }
 
     /** Called with every loaded state of the pull request. */
     fun update(detail: PullRequestDetail) {
+        if (this.detail?.pullRequest?.number != detail.pullRequest.number) followReview(detail.pullRequest.number)
         this.detail = detail
         val selected = (commits.selectedItem as? Choice)?.scope ?: ChangesScope.All
         val choices = listOf(Choice(ChangesScope.All, MyMessageBundle.message("pr.files.all.commits", detail.commitCount))) +
@@ -124,6 +132,26 @@ class PullRequestFilesPanel(
             filling = false
         }
         loadIfNeeded()
+    }
+
+    /** "Submit Review", with the number of pending comments once there are some. */
+    private fun followReview(number: Int) {
+        reviewJob?.cancel()
+        reviewJob = scope.launch(Dispatchers.EDT) {
+            project.service<ReviewThreads>().state(repo, number).collect { state ->
+                submitReview.isVisible = state.loaded
+                val count = state.pendingReview?.commentCount ?: 0
+                submitReview.text = if (count > 0) MyMessageBundle.message("pr.review.submit.pending", count) else MyMessageBundle.message("pr.review.submit")
+            }
+        }
+    }
+
+    private fun showSubmitPopup() {
+        val detail = detail ?: return
+        val pr = detail.pullRequest
+        val info = ReviewDiffInfo(repo, pr.number, "", pr.id, detail.headRefOid)
+        val pending = project.service<ReviewThreads>().state(repo, pr.number).value.pendingReview
+        SubmitReviewPopup.show(project, info, pr, detail.viewerIsAuthor, pending, submitReview)
     }
 
     private fun reload() {

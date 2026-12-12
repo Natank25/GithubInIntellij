@@ -23,8 +23,9 @@ views, the Markdown editor, label and assignee pickers, and branch linking.
 - ~~**PR tab:**~~ done (P2): description, timeline, reviewers, checks (each with status and a link to its logs),
   merge state, and approving or requesting changes.
 - **Actions:** merge (merge, squash or rebase), mark ready for review or draft, request reviewers, edit labels.
-- **Review (next, P5):** changed files in the IDE's diff viewer, inline comments, and pending reviews. The
-  biggest part.
+- **Review (in progress, P5):** done: changed files in the IDE's diff viewer, conversations in the diff, and
+  writing a review (line comments in a pending review, single comments, submit or discard) on the platform's
+  `collaborationTools`. Left: outdated threads, "viewed" checkmarks, suggested changes.
 - **Create from the current branch:** title and body pre-filled from its commits and linked issue, with
   "Closes #N".
 

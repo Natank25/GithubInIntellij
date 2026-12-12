@@ -6,6 +6,13 @@
 
 ### Added
 
+- Writing a review in the diff viewer, with the bundled GitHub plugin's review UI: the "+" in the gutter (drag
+  over several lines for a range) opens a comment that starts a review, joins your pending review, or is posted
+  at once on its own. Pending comments are tagged, and "Submit Review…" in Files Changed sends the review as
+  Approve, Request Changes or Comment with a summary, or discards it. Approve / Request Changes in the pull
+  request tab also submit your pending review. Resolved conversations now start hidden; the comment icon in the
+  gutter shows them
+
 - "Create Branch for Issue" asks what the branch starts from: the current commit, a local or remote branch (the
   default branch is preselected), or a commit, typed or picked from the recent commits of all branches
 

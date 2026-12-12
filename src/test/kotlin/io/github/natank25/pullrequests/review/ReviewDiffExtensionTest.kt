@@ -36,7 +36,7 @@ class ReviewDiffExtensionTest : BasePlatformTestCase() {
         ))
         val factory = DiffContentFactory.getInstance()
         val request = SimpleDiffRequest("App.kt", factory.create(project, "a\nb\nc\n"), factory.create(project, "a\nB\nc\nd\n"), null, null)
-        request.putUserData(ReviewDiffInfo.KEY, ReviewDiffInfo(repo, 7, "src/App.kt"))
+        request.putUserData(ReviewDiffInfo.KEY, ReviewDiffInfo(repo, 7, "src/App.kt", "PR_7", "head"))
         val context = object : DiffContext() {
             private val data = UserDataHolderBase()
             override fun getProject() = this@ReviewDiffExtensionTest.project
@@ -57,12 +57,12 @@ class ReviewDiffExtensionTest : BasePlatformTestCase() {
                     .map { editor.document.getLineNumber(it.offset) }
             }
             val deadline = System.currentTimeMillis() + 10_000
-            while ((threadsOn(Side.RIGHT).isEmpty() || threadsOn(Side.LEFT).isEmpty()) && System.currentTimeMillis() < deadline) {
+            while (threadsOn(Side.RIGHT).isEmpty() && System.currentTimeMillis() < deadline) {
                 PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
                 Thread.sleep(10)
             }
             assertEquals("under head line 2 (0-based 1)", listOf(1), threadsOn(Side.RIGHT))
-            assertEquals("under base line 1, even when resolved", listOf(0), threadsOn(Side.LEFT))
+            assertEquals("a resolved thread starts hidden, like the bundled plugin's", emptyList<Int>(), threadsOn(Side.LEFT))
 
             project.service<ReviewThreads>().put(repo, 7, emptyList())
             val removed = System.currentTimeMillis() + 10_000

@@ -1,0 +1,9 @@
+query PendingReview($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviews(states: [PENDING], first: 5) {
+        nodes { id viewerDidAuthor comments { totalCount } }
+      }
+    }
+  }
+}
