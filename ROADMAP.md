@@ -44,4 +44,7 @@ views, the Markdown editor, label and assignee pickers, and branch linking.
 - **Notifications:** the GitHub inbox in a tool window, with unread counts.
 - **Actions runs:** workflow runs for the current branch, with re-run.
 - **Saved filters** for the issue list.
+- **Issue view on the IDE's built-in Markdown rendering:** issue bodies and comments rendered like the IDE renders
+  Markdown, as the review comments now use the platform's components, instead of our own renderer. GitHub's HTML
+  stays sanitized.
 - **Live refresh:** lists and the board check GitHub every few minutes instead of only on Refresh.
