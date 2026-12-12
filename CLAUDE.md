@@ -48,7 +48,8 @@ Before you say a change is done, run `./gradlew build`. It must pass, and new be
 - IntelliJ Platform Gradle Plugin 2.x; target platform `intellijIdea("2026.3.1")` in `build.gradle.kts`
 - Dependency versions live in `gradle/libs.versions.toml`; plugin versions live in `settings.gradle.kts`
 - Tests: JUnit 4 with the IntelliJ test framework (`BasePlatformTestCase`, a headless IDE)
-- CI: `.github/workflows/build.yml` (build, test, verifyPlugin on PRs and pushes to `main`)
+- CI: `.github/workflows/build.yml` (build, test, verifyPlugin) exists but doesn't run, since there is no remote;
+  run `./gradlew build` and `./gradlew verifyPlugin` locally instead
 
 ## Layout
 
@@ -199,6 +200,7 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 
 ## Git and workflow
 
-- The default branch is `main` (CI triggers on it). Work on feature branches and open PRs.
-- Record user-visible changes under `## [Unreleased]` in `CHANGELOG.md`; the build workflow's draft release reads it.
+- The repository has no remote, on purpose: work stays local. The default branch is `main`. Work on feature
+  branches and commit there; the owner merges them into `main`. Don't push, open pull requests or wait for CI.
+- Record user-visible changes under `## [Unreleased]` in `CHANGELOG.md`.
 - Don't commit `build/`, `.gradle/`, `.intellijPlatform/` or `.idea/` (all gitignored).
