@@ -97,7 +97,21 @@ N is an issue or a pull request and open the matching tab.
 - **Check out locally:** fetch `refs/pull/N/head`; if the head branch is in the same repository, track it,
   otherwise create `pr/N` (name configurable) from the fetched commit; remember the link so the status bar
   widget shows the PR for that branch (extend `IssueBranches` / `CurrentIssueWidget` to "current issue or PR").
-- **Review mode in the editor** (added 2026-12-12): when the checked-out branch is a PR's head, an on/off switch
+- **Open in Worktree** (added 2026-12-12): in the pull request list's context menu and the PR tab, like the
+  bundled plugin's "Open in Worktree" (`Github.PullRequest.OpenInWorktree`): fetch the PR's head branch, create a
+  Git worktree with a local branch for it, and open that worktree as a new project window, where review mode
+  (below) can start. Same behavior, own code: the bundled action and the Git4Idea helpers it calls
+  (`GitRemoteBranchesUtil.fetchAndCheckoutInNewWorktree`, `GitWorkingTreesService`, `createHostedGitRepositoryRemote`)
+  are all `@ApiStatus.Internal`. Steps, through `GitRunner` like `PullRequestChangesLoader`: fetch the head
+  (`refs/pull/N/head` for forks, the branch itself in the same repository); `git worktree add -b <branch> <dir>
+  <head>`, the branch tracking the remote one when the head is in the same repository and named like checkout's
+  (`pr/N` for forks) otherwise, reusing a local branch that already tracks it; the directory under the IDE's
+  system folder in `reviewWorktrees/` (`PathManager.getSystemDir()`), as the bundled plugin does; then open it
+  with the platform's public project-opening API. If a worktree for that branch exists, just open it. Hidden
+  when the repository's Git is too old for worktrees (checked from `git --version`, not Git4Idea's internal
+  check). Later, as in the bundled plugin's submit popup: "Delete this worktree after submitting" when the
+  project is such a worktree.
+: when the checked-out branch is a PR's head, an on/off switch
   (status bar widget and an action) shows the review in normal editor tabs, like the bundled plugin's review mode:
   threads, the gutter "+" and the comment toggle on the files the PR changed. Our own, on `collaborationTools`:
   `editor.showCodeReview(model, renderer)` with the P5 pieces (`ReviewDiffModel`, `ReviewInlayComponents`,
@@ -109,7 +123,8 @@ N is an issue or a pull request and open the matching tab.
   account and keeps the review in its own UI.
 - Actions registered in `plugin.xml` (`GHInPlace.PullRequest.*`), reading `PullRequestDataKeys.PULL_REQUEST`.
 - Tests: the variables each mutation sends; merge-method availability; review mode's line mapping with local
-  edits (head content vs. document); checkout branch naming and the
+  edits (head content vs. document); worktree commands, directory and branch reuse (fake `GitRunner`); checkout
+  branch naming and the
   same-repo / fork decision (fixtures for both).
 
 ## P4: create a pull request
