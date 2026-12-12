@@ -97,8 +97,19 @@ N is an issue or a pull request and open the matching tab.
 - **Check out locally:** fetch `refs/pull/N/head`; if the head branch is in the same repository, track it,
   otherwise create `pr/N` (name configurable) from the fetched commit; remember the link so the status bar
   widget shows the PR for that branch (extend `IssueBranches` / `CurrentIssueWidget` to "current issue or PR").
+- **Review mode in the editor** (added 2026-12-12): when the checked-out branch is a PR's head, an on/off switch
+  (status bar widget and an action) shows the review in normal editor tabs, like the bundled plugin's review mode:
+  threads, the gutter "+" and the comment toggle on the files the PR changed. Our own, on `collaborationTools`:
+  `editor.showCodeReview(model, renderer)` with the P5 pieces (`ReviewDiffModel`, `ReviewInlayComponents`,
+  `ReviewThreads`), lines on the head (RIGHT) side, kept in place while the file is edited with
+  `ReviewInEditorUtil.trackDocumentDiffSync` against the PR's head content, and the library's review toolbar
+  (`ReviewInEditorUtil.showReviewToolbar`) if its members pass the verifier. Commentable lines come from the PR's
+  diff, not from local edits; no "+" on lines changed locally. Not the bundled plugin's own review mode: its
+  service is internal, and its toggle action (`Github.Pull.Request.Review.In.Editor.Toggle`) needs its GitHub
+  account and keeps the review in its own UI.
 - Actions registered in `plugin.xml` (`GHInPlace.PullRequest.*`), reading `PullRequestDataKeys.PULL_REQUEST`.
-- Tests: the variables each mutation sends; merge-method availability; checkout branch naming and the
+- Tests: the variables each mutation sends; merge-method availability; review mode's line mapping with local
+  edits (head content vs. document); checkout branch naming and the
   same-repo / fork decision (fixtures for both).
 
 ## P4: create a pull request
