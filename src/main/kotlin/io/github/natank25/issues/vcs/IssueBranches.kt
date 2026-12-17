@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.update
 data class CurrentIssue(val repo: RepoCoordinates, val number: Int, val branch: String, val isPullRequest: Boolean = false)
 
 class IssueBranchesState : BaseState() {
-    /** "repoKey|branch" to issue number, for branches created from issues. */
+    /** "repoKey|branch" to issue number, for branches created from or linked to issues; [IssueBranches.NO_ISSUE] when unlinked. */
     var links by map<String, Int>()
 }
 
@@ -56,6 +56,15 @@ class IssueBranches(private val project: Project, scope: CoroutineScope) :
         repoChanges.update { it + 1 }
     }
 
+    /**
+     * Unlinks [branch] from its issue. Remembered as "no issue", so the branch name doesn't link it again. A link
+     * made on GitHub when the branch was created stays there.
+     */
+    fun forget(repo: RepoCoordinates, branch: String) {
+        state.links[key(repo, branch)] = NO_ISSUE
+        repoChanges.update { it + 1 }
+    }
+
     fun issueFor(repo: RepoCoordinates, branch: String): Int? =
         resolve(state.links[key(repo, branch)], service<GitHubIssuesSettings>().branchNamePattern, branch)
 
@@ -68,8 +77,14 @@ class IssueBranches(private val project: Project, scope: CoroutineScope) :
     companion object {
         internal fun key(repo: RepoCoordinates, branch: String) = "${repo.toKey()}|$branch"
 
-        /** A remembered link wins over the branch name. */
-        internal fun resolve(remembered: Int?, pattern: String, branch: String): Int? =
-            remembered ?: BranchNaming.issueNumber(pattern, branch)
+        /** Remembered for a branch unlinked from its issue. */
+        internal const val NO_ISSUE = 0
+
+        /** A remembered link (or unlink) wins over the branch name. */
+        internal fun resolve(remembered: Int?, pattern: String, branch: String): Int? = when (remembered) {
+            NO_ISSUE -> null
+            null -> BranchNaming.issueNumber(pattern, branch)
+            else -> remembered
+        }
     }
 }

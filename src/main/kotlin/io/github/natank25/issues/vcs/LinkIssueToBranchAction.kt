@@ -15,7 +15,8 @@ import io.github.natank25.repo.GitHubRepoContext
 
 /**
  * "Link to Branch 'name'": makes the issue the checked-out branch's issue (status bar, Current Issue window,
- * "Closes #N"). In the issue list's menu and the issue tab's menu; hidden without a branch or on a pull request's.
+ * "Closes #N"); "Unlink from Branch 'name'" when it already is. In the issue list's menu and the issue tab's menu;
+ * hidden without a branch or on a pull request's.
  */
 class LinkIssueToBranchAction : DumbAwareAction() {
     init {
@@ -29,14 +30,16 @@ class LinkIssueToBranchAction : DumbAwareAction() {
         e.presentation.isVisible = target != null
         if (target == null) return
         val linked = e.project?.service<IssueBranches>()?.issueFor(target.repo, target.branch) == target.number
-        e.presentation.isEnabled = !linked
-        val key = if (linked) "issue.link.branch.linked" else "issue.link.branch"
+        e.presentation.icon = if (linked) AllIcons.Actions.Cancel else AllIcons.Ide.Link
+        val key = if (linked) "issue.unlink.branch" else "issue.link.branch"
         e.presentation.setText(MyMessageBundle.message(key, target.branch), false)
     }
 
     override fun actionPerformed(e: AnActionEvent) {
         val target = target(e) ?: return
-        e.project?.service<IssueBranches>()?.remember(target.repo, target.branch, target.number)
+        val branches = e.project?.service<IssueBranches>() ?: return
+        if (branches.issueFor(target.repo, target.branch) == target.number) branches.forget(target.repo, target.branch)
+        else branches.remember(target.repo, target.branch, target.number)
     }
 
     private data class Target(val repo: RepoCoordinates, val number: Int, val branch: String)

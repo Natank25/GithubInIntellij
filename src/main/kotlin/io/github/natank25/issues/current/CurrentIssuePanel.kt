@@ -200,6 +200,16 @@ class CurrentIssuePanel(private val project: Project, private val scope: Corouti
                 linkIssue(repo, branch, e.inputEvent?.component as? JComponent)
             }
         })
+        add(object : DumbAwareAction(MyMessageBundle.message("current.issue.unlink"), null, AllIcons.Actions.Cancel) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = shown != null && currentBranch() != null
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                val (repo, branch) = currentBranch() ?: return
+                branches.forget(repo, branch)
+            }
+        })
     }
 
     private fun currentBranch(): Pair<RepoCoordinates, String>? {

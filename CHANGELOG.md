@@ -12,7 +12,8 @@
   Open in Tab, Open in Browser, Close Issue, Link Another Issue. On a branch without an issue, "Link an issue…"
   searches the repository's issues by title or number (any state; the open ones updated last before typing).
 - "Link to Branch '…'" in the issue list's right-click menu and the issue tab's menu: makes the issue the
-  checked-out branch's issue (status bar, Current Issue window, "Closes #N").
+  checked-out branch's issue (status bar, Current Issue window, "Closes #N"); "Unlink from Branch '…'" there and
+  in the Current Issue window's toolbar undoes it, also for a branch whose name gives the issue.
 - Issue view: the description's task checkboxes can be ticked, in the tab and the Current Issue window, by anyone
   who may edit the issue.
 - Issue list: saved filters. "Saved Filters" in the toolbar applies one (a check marks the applied filter), saves

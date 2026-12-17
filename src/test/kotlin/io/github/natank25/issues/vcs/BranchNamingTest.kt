@@ -109,5 +109,6 @@ class BranchNamingTest {
         assertEquals(5, IssueBranches.resolve(5, "{number}-{title}", "17-x"))
         assertEquals(17, IssueBranches.resolve(null, "{number}-{title}", "17-x"))
         assertNull(IssueBranches.resolve(null, "{number}-{title}", "main"))
+        assertNull("unlinked: the name no longer counts", IssueBranches.resolve(IssueBranches.NO_ISSUE, "{number}-{title}", "17-x"))
     }
 }
