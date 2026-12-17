@@ -152,7 +152,8 @@ Written (2026-12-17) on the `g4` branch, waiting for a manual check in `runIde`.
 ## G5: adding and removing items
 
 Written (2026-12-17) on the `g5` branch, waiting for a manual check in `runIde`. Differences from the plan below:
-- "Add to Project…" is in the issue and pull request lists' menus. The tabs have no menu, so there it is reached
+- "Add to GitHub Project…" (first "Add to Project…", renamed since a bare "project" reads as the IDE's) is in the
+  issue and pull request lists' menus. The tabs have no menu, so there it is reached
   through Find Action (the tabs provide the issue or pull request). The value it sets is for the project's
   default columns field (Status, else the first single-select field), not the board view's.
 - "Convert to Issue" creates the issue in the tab's repository rather than asking for one.

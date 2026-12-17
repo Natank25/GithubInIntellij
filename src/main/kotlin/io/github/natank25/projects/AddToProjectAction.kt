@@ -1,5 +1,6 @@
 package io.github.natank25.projects
 
+import io.github.natank25.ui.GHInPlaceIcons
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
@@ -33,10 +34,15 @@ import kotlinx.coroutines.launch
 import javax.swing.JComponent
 
 /**
- * "Add to Project…" on an issue or pull request (the lists' menus and their tabs): pick one of the repository's
- * projects, the board's last one first, then a value for its columns field (Status), or none.
+ * "Add to GitHub Project…" on an issue or pull request (the lists' menus and their tabs; "GitHub" since a bare
+ * "project" reads as the IDE's): pick one of the repository's GitHub Projects, the board's last one first, then a
+ * value for its columns field ("Status of #12 in Roadmap"), or none.
  */
 class AddToProjectAction : DumbAwareAction() {
+    init {
+        templatePresentation.icon = GHInPlaceIcons.ProjectBoard
+    }
+
     override fun getActionUpdateThread() = ActionUpdateThread.BGT
 
     override fun update(e: AnActionEvent) {
@@ -61,7 +67,8 @@ class AddToProjectAction : DumbAwareAction() {
                 notify(project, MyMessageBundle.message("board.no.projects", repo.fullName), NotificationType.INFORMATION)
                 return@launch
             }
-            ChooserPopups.singleSelect(owner, MyMessageBundle.message("board.add.to.project.title", label), projects, { plainForSwing(it.title) }, at = at) {
+            ChooserPopups.singleSelect(owner, MyMessageBundle.message("board.add.to.project.title", label), projects,
+                { plainForSwing(it.title) }, { GHInPlaceIcons.ProjectBoard }, at = at) {
                 chooseValue(project, repo, it, contentId, label, owner, at)
             }
         }
@@ -86,7 +93,7 @@ class AddToProjectAction : DumbAwareAction() {
             val choices = field.options.map { Choice(it) } + Choice(null)
             ChooserPopups.singleSelect(
                 owner,
-                MyMessageBundle.message("board.add.to.project.value", field.name),
+                MyMessageBundle.message("board.add.to.project.value", plainForSwing(field.name), label, plainForSwing(target.title)),
                 choices,
                 { choice -> choice.option?.name?.let(::plainForSwing) ?: MyMessageBundle.message("board.column.none", field.name) },
                 { choice -> choice.option?.let { ColorIcon(10, it.color.toColor()) } },
