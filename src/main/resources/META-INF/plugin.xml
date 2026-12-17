@@ -41,6 +41,8 @@
 
         <toolWindow id="GitHub Issues" anchor="left" secondary="true" icon="/icons/toolWindowIssues.svg"
                     factoryClass="io.github.natank25.issues.list.IssuesToolWindowFactory"/>
+        <toolWindow id="Current Issue" anchor="right" icon="/icons/toolWindowCurrentIssue.svg"
+                    factoryClass="io.github.natank25.issues.current.CurrentIssueToolWindowFactory"/>
         <toolWindow id="GitHub Actions" anchor="bottom" icon="/icons/toolWindowActions.svg"
                     factoryClass="io.github.natank25.actions.ActionsToolWindowFactory"/>
         <toolWindow id="GitHub Notifications" anchor="right" icon="/icons/toolWindowNotifications.svg"
@@ -81,13 +83,21 @@
         <action id="GHInPlace.Issue.Reopen" class="io.github.natank25.issues.edit.ReopenIssueAction"/>
         <action id="GHInPlace.Project.AddItem" class="io.github.natank25.projects.AddToProjectAction"/>
         <action id="GHInPlace.Project.OpenBoard" class="io.github.natank25.projects.board.OpenProjectBoardAction"/>
+        <action id="GHInPlace.Issue.ShowCurrent" class="io.github.natank25.issues.current.ShowCurrentIssueAction">
+            <keyboard-shortcut keymap="$default" first-keystroke="alt shift U"/>
+            <add-to-group group-id="Git.Menu"/>
+        </action>
         <action id="GHInPlace.Issue.CreateBranch" class="io.github.natank25.issues.vcs.CreateBranchForIssueAction"/>
+        <action id="GHInPlace.Issue.LinkToBranch" class="io.github.natank25.issues.vcs.LinkIssueToBranchAction">
+            <add-to-group group-id="EditorTabPopupMenu" anchor="last"/>
+        </action>
         <group id="GHInPlace.IssueList.Popup">
             <reference ref="GHInPlace.Issue.Open"/>
             <reference ref="GHInPlace.Issue.OpenInBrowser"/>
             <reference ref="GHInPlace.Issue.CopyLink"/>
             <separator/>
             <reference ref="GHInPlace.Issue.CreateBranch"/>
+            <reference ref="GHInPlace.Issue.LinkToBranch"/>
             <reference ref="GHInPlace.Project.AddItem"/>
             <separator/>
             <reference ref="GHInPlace.Issue.Close"/>

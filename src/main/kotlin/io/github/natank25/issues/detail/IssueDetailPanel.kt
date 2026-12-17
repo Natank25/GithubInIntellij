@@ -1,5 +1,9 @@
 package io.github.natank25.issues.detail
 
+import io.github.natank25.auth.GitHubAuthService
+import com.intellij.notification.NotificationType
+import com.intellij.notification.NotificationGroupManager
+import io.github.natank25.api.RepoCoordinates
 import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
@@ -9,7 +13,6 @@ import com.intellij.ui.components.JBTextField
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.service
-import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.MessageDialogBuilder
 import com.intellij.ui.SimpleTextAttributes
@@ -64,29 +67,32 @@ import javax.swing.JTextArea
 import javax.swing.ScrollPaneConstants
 
 /**
- * One issue in an editor tab: header, description, timeline with editable comments, a read-only sidebar
- * (assignees, labels, milestone) and the comment box.
+ * One issue: header, description (its task checkboxes can be ticked), timeline with editable comments, the
+ * assignees, labels and milestone, and the comment box. In an editor tab they sit in a sidebar; [compact] (a narrow
+ * tool window) puts them under the header. [onIssue] gets the issue each time it loads.
  */
 class IssueDetailPanel(
     private val project: Project,
     private val scope: CoroutineScope,
-    private val file: IssueVirtualFile,
-    /** Owns the embedded Markdown editors; the issue's [com.intellij.openapi.fileEditor.FileEditor]. */
+    private val repo: RepoCoordinates,
+    private val number: Int,
+    /** Owns the embedded Markdown editors, such as the issue's [com.intellij.openapi.fileEditor.FileEditor]. */
     private val disposable: Disposable,
+    private val compact: Boolean = false,
+    private val onIssue: (Issue) -> Unit = {},
 ) : BorderLayoutPanel(), UiDataProvider {
-    private val repo = file.repo
     private val repository = project.service<IssuesRepository>()
     private val userUrlPrefix = repo.server.webUrl.trimEnd('/') + "/"
 
     internal val viewModel = IssueDetailViewModel(scope, object : IssueDetailSource {
-        override suspend fun load() = repository.issueDetail(repo, file.number)
+        override suspend fun load() = repository.issueDetail(repo, number)
         override suspend fun addComment(issue: Issue, body: String) {
             repository.addComment(repo, issue, body)
         }
         override suspend fun updateComment(commentId: String, body: String) {
-            repository.updateComment(repo, file.number, commentId, body)
+            repository.updateComment(repo, number, commentId, body)
         }
-        override suspend fun deleteComment(commentId: String) = repository.deleteComment(repo, file.number, commentId)
+        override suspend fun deleteComment(commentId: String) = repository.deleteComment(repo, number, commentId)
         override suspend fun updateIssue(issue: Issue, changes: IssueChanges) {
             repository.updateIssue(repo, issue, changes)
         }
@@ -114,7 +120,8 @@ class IssueDetailPanel(
 
     init {
         addToCenter(placeholder)
-        addToRight(JBScrollPane(sidebar, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply {
+        if (compact) sidebar.border = JBUI.Borders.empty()
+        else addToRight(JBScrollPane(sidebar, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply {
             border = JBUI.Borders.customLineLeft(JBColor.border())
             preferredSize = JBUI.size(220, 0)
         })
@@ -123,7 +130,7 @@ class IssueDetailPanel(
 
         scope.launch(Dispatchers.EDT) { viewModel.state.collect(::render) }
         project.messageBus.connect(scope).subscribe(IssuesChangedListener.TOPIC, IssuesChangedListener { changedRepo, number ->
-            if (changedRepo == repo && (number == null || number == file.number)) viewModel.refresh()
+            if (changedRepo == repo && (number == null || number == this.number)) viewModel.refresh()
         })
     }
 
@@ -135,8 +142,7 @@ class IssueDetailPanel(
         }
         if (detail != rendered) {
             rendered = detail
-            file.issue = detail.issue
-            FileEditorManagerEx.getInstanceEx(project).updateFilePresentation(file)
+            onIssue(detail.issue)
             renderContent(detail)
             renderSidebar(detail.issue, detail.viewerCanUpdate)
             composer.isEnabled = true
@@ -183,9 +189,11 @@ class IssueDetailPanel(
         content.removeAll()
         errorBanner = null
         content.add(header(issue, detail.viewerCanUpdate))
+        if (compact) content.add(sidebar)
         content.add(views.commentCard(issue.author, issue.createdAt, detail.bodyLastEditedAt, detail.body,
             MyMessageBundle.message("issue.detail.verb.opened"),
-            TimelineViews.CommentActions(onSave = if (detail.viewerCanUpdate) ::saveBody else null, onDelete = null, url = issue.url)))
+            TimelineViews.CommentActions(onSave = if (detail.viewerCanUpdate) ::saveBody else null, onDelete = null, url = issue.url),
+            onTask = if (detail.viewerCanUpdate) { index -> toggleTask(detail.body, index) } else null))
         for (item in detail.timeline) {
             val view = when (item) {
                 is TimelineItem.Comment -> commentView(item)
@@ -325,8 +333,20 @@ class IssueDetailPanel(
         }
     }
 
+    /** Ticks or unticks the description's [index]-th task checkbox and saves the description. */
+    private fun toggleTask(body: String, index: Int) {
+        val changed = TaskLists.toggle(body, index) ?: return
+        saveBody(changed) { error ->
+            if (error != null) notifyText(MyMessageBundle.message("issue.change.failed", number), error)
+        }
+    }
+
+    private fun notifyText(title: String, text: String) {
+        NotificationGroupManager.getInstance().getNotificationGroup(GitHubAuthService.NOTIFICATION_GROUP)
+            .createNotification(title, text, NotificationType.ERROR).notify(project)
+    }
+
     private fun changeState(change: suspend () -> GitHubApiError?) {
-        val number = file.number
         scope.launch {
             change()?.let { error ->
                 withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", number), error) }
@@ -374,7 +394,7 @@ class IssueDetailPanel(
                 val data = load()
                 withContext(Dispatchers.EDT) { show(data) }
             } catch (e: GitHubApiException) {
-                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", file.number), e.error) }
+                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", number), e.error) }
             }
         }
     }
@@ -413,7 +433,7 @@ class IssueDetailPanel(
     private fun applyEdit(changes: IssueChanges, optimistic: (IssueDetail) -> IssueDetail) {
         scope.launch {
             viewModel.edit(changes, optimistic)?.let { error ->
-                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", file.number), error) }
+                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", number), error) }
             }
         }
     }

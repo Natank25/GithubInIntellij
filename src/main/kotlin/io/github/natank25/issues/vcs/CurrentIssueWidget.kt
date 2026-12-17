@@ -10,7 +10,7 @@ import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.GitHubApiException
 import io.github.natank25.issues.IssuesChangedListener
 import io.github.natank25.issues.IssuesRepository
-import io.github.natank25.issues.detail.IssueEditorOpener
+import io.github.natank25.issues.current.CurrentIssueToolWindowFactory
 import io.github.natank25.pullrequests.PullRequestsChangedListener
 import io.github.natank25.pullrequests.PullRequestsRepository
 import io.github.natank25.pullrequests.detail.PullRequestEditorOpener
@@ -35,7 +35,7 @@ class CurrentIssueWidgetFactory : StatusBarWidgetFactory {
 
 /**
  * "#17 Crash when opening settings" in the status bar while the branch of issue 17 is checked out, "PR #12 ..." on a
- * branch checked out for pull request 12. A click opens its tab.
+ * branch checked out for pull request 12. A click shows the Current Issue tool window, or the pull request's tab.
  */
 class CurrentIssueWidget(private val project: Project, scope: CoroutineScope) : StatusBarWidget, StatusBarWidget.TextPresentation {
     @Volatile private var text = ""
@@ -83,7 +83,7 @@ class CurrentIssueWidget(private val project: Project, scope: CoroutineScope) : 
     override fun getAlignment() = Component.CENTER_ALIGNMENT
     override fun getClickConsumer() = Consumer<MouseEvent> {
         current?.let {
-            if (it.isPullRequest) PullRequestEditorOpener.open(project, it.repo, it.number) else IssueEditorOpener.open(project, it.repo, it.number)
+            if (it.isPullRequest) PullRequestEditorOpener.open(project, it.repo, it.number) else CurrentIssueToolWindowFactory.show(project)
         }
     }
 

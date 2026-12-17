@@ -33,6 +33,10 @@ class MarkdownPane(
             if (event.eventType != HyperlinkEvent.EventType.ACTIVATED) return@addHyperlinkListener
             val target = event.description ?: return@addHyperlinkListener
             if (onLink(target)) return@addHyperlinkListener
+            if (target.startsWith(MarkdownRenderer.TASK_LINK_PREFIX)) {
+                target.removePrefix(MarkdownRenderer.TASK_LINK_PREFIX).toIntOrNull()?.let { onTaskToggle?.invoke(it) }
+                return@addHyperlinkListener
+            }
             if (target.startsWith(MarkdownRenderer.ISSUE_LINK_PREFIX)) {
                 target.removePrefix(MarkdownRenderer.ISSUE_LINK_PREFIX).toIntOrNull()?.let(onIssueLink)
             } else if (target.startsWith("http://") || target.startsWith("https://") || target.startsWith("mailto:")) {
@@ -41,7 +45,10 @@ class MarkdownPane(
         }
     }
 
-    fun setMarkdown(markdown: String) = setTrustedHtml(MarkdownRenderer.toHtml(markdown, userUrlPrefix))
+    /** Set before [setMarkdown]: task checkboxes become links, and this gets the clicked one's index. */
+    var onTaskToggle: ((Int) -> Unit)? = null
+
+    fun setMarkdown(markdown: String) = setTrustedHtml(MarkdownRenderer.toHtml(markdown, userUrlPrefix, tasks = onTaskToggle != null))
 
     /** Shows HTML built by this plugin. Anything taken from GitHub must already be escaped or sanitized. */
     fun setTrustedHtml(html: String) {

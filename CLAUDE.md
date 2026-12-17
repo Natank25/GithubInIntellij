@@ -87,7 +87,10 @@ Packages:
   `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
 - `issues/detail/`: one issue per editor tab. `IssueVirtualFile` (get it from the `IssueFiles` service so each
   issue has one tab; open with `IssueEditorOpener`), `IssueFileEditorProvider`, `IssueDetailViewModel`,
-  `IssueDetailPanel`, `TimelineViews`, `CommentComposer`.
+  `IssueDetailPanel` (by repository and number, with a compact layout; ticks task checkboxes through `TaskLists`), `TimelineViews`, `CommentComposer`.
+- `issues/current/`: the "Current Issue" tool window: `CurrentIssuePanel` (follows `IssueBranches.currentIssue`, shows
+  `IssueDetailPanel` in its compact layout, links an issue to the branch), `CurrentIssueToolWindowFactory` (sliding
+  the first time), `issues/notes/IssueNotes` (the user's own notes per issue, app-level, local only) and `ShowCurrentIssueAction` (`GHInPlace.Issue.ShowCurrent`). The status bar widget opens it.
 - `issues/edit/`: `IssueFormModel` (new-issue form state: templates, validation, draft), `CreateIssueDialog`,
   and the registered actions `GHInPlace.Issue.Create`, `.Close`, `.CloseNotPlanned`, `.Reopen` (they read
   `IssueDataKeys.ISSUE` / `IssueDataKeys.REPO`, which the list and the issue view provide).
@@ -169,7 +172,8 @@ Packages:
   changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's
   server), `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
   the tool window button; skipped in tests).
-- `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (the IDE's Markdown editor with
+- `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups),
+  `SearchPopup` (a search field over results fetched as the user types), `MarkdownEditor` (the IDE's Markdown editor with
   preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
   `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.

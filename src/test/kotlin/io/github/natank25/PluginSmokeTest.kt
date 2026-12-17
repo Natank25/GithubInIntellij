@@ -46,6 +46,14 @@ class PluginSmokeTest : BasePlatformTestCase() {
         }
     }
 
+    fun testLinkToBranchIsInTheIssueMenus() {
+        val manager = com.intellij.openapi.actionSystem.ActionManager.getInstance()
+        for (group in listOf("GHInPlace.IssueList.Popup", "EditorTabPopupMenu")) {
+            val children = (manager.getAction(group) as com.intellij.openapi.actionSystem.DefaultActionGroup).getChildActionsOrStubs()
+            assertTrue(group, children.any { manager.getId(it) == "GHInPlace.Issue.LinkToBranch" })
+        }
+    }
+
     fun testNewPullRequestIsInTheGitMenuAndBranchPopup() {
         val manager = com.intellij.openapi.actionSystem.ActionManager.getInstance()
         for (group in listOf("Git.Menu", "Git.Experimental.Branch.Popup.Actions")) {

@@ -14,6 +14,9 @@ object MarkdownRenderer {
     /** Links to issues of the same repository use this scheme; the pane opens them in the IDE. */
     const val ISSUE_LINK_PREFIX = "ghinplace-issue:"
 
+    /** Task checkboxes made clickable link here with their index in the document. */
+    const val TASK_LINK_PREFIX = "ghinplace-task:"
+
     private val flavour = GFMFlavourDescriptor()
     private val STRIKETHROUGH = Regex("""<span class="user-del">(.*?)</span>""", RegexOption.DOT_MATCHES_ALL)
 
@@ -23,13 +26,16 @@ object MarkdownRenderer {
      */
     private val EMPTY_SETEXT_HEADING = Regex("""<h([12])></h\1>""")
 
-    /** [userUrlPrefix] is the server's web URL with a trailing slash, for `@user` links. */
-    fun toHtml(markdown: String, userUrlPrefix: String): String {
+    /**
+     * [userUrlPrefix] is the server's web URL with a trailing slash, for `@user` links. With [tasks], task
+     * checkboxes are links to [TASK_LINK_PREFIX] and their index, in the order of their `[ ]` markers.
+     */
+    fun toHtml(markdown: String, userUrlPrefix: String, tasks: Boolean = false): String {
         val tree = MarkdownParser(flavour, false, CancellationToken.NonCancellable).buildMarkdownTreeFromString(markdown as CharSequence)
         val html = HtmlGenerator(markdown, tree, flavour, false).generateHtml()
             // The generator marks ~~strikethrough~~ with a class, which the sanitizer would drop; Swing knows <s>, not <del>.
             .replace(STRIKETHROUGH, "<s>$1</s>")
-        return HtmlSanitizer.sanitize(html, userUrlPrefix)
+        return HtmlSanitizer.sanitize(html, userUrlPrefix, tasks)
             .replace(EMPTY_SETEXT_HEADING) { if (it.groupValues[1] == "2") "<hr>" else "" }
     }
 }
@@ -67,8 +73,9 @@ internal object HtmlSanitizer {
     private val ISSUE_REF = Regex("""(?<![\w&/#])#(\d+)\b""")
     private val USER_REF = Regex("""(?<![\w/.@])@([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})(?![\w-])""")
 
-    fun sanitize(html: String, userUrlPrefix: String): String {
+    fun sanitize(html: String, userUrlPrefix: String, tasks: Boolean = false): String {
         val out = StringBuilder()
+        var taskIndex = 0
         val noLinkifyDepth = HashMap<String, Int>()
         var position = 0
         var skipUntilClose: String? = null
@@ -99,7 +106,14 @@ internal object HtmlSanitizer {
                 tag == "details" -> out.append(if (closing) "</div>" else "<div>")
                 tag == "summary" -> out.append(if (closing) "</b></p>" else "<p><b>▸ ")
                 tag in DROPPED_WITH_CONTENT -> if (!closing && !rest.trimEnd().endsWith("/")) skipUntilClose = tag
-                tag == "input" -> if (!closing) out.append(checkboxText(rest))
+                tag == "input" -> if (!closing) {
+                    val box = checkboxText(rest)
+                    if (tasks && box.isNotEmpty() && noLinkifyDepth.values.none { it > 0 }) {
+                        out.append("<a href=\"${MarkdownRenderer.TASK_LINK_PREFIX}${taskIndex++}\">").append(box.trimEnd()).append("</a> ")
+                    } else {
+                        out.append(box)
+                    }
+                }
                 tag !in ALLOWED_TAGS -> Unit // drop the tag, keep its text
                 closing -> {
                     out.append("</").append(tag).append('>')

@@ -33,6 +33,10 @@ class IssueVcsPlatformTest : BasePlatformTestCase() {
             assertTrue(branches.state.modificationCount > before)
             assertEquals(5, branches.issueFor(repo, "17-something"))
             assertEquals(17, branches.issueFor(repo, "17-other"))
+            branches.forget(repo, "17-something")
+            assertNull(branches.issueFor(repo, "17-something"))
+            branches.remember(repo, "17-something", 8)
+            assertEquals(8, branches.issueFor(repo, "17-something"))
         } finally {
             scope.cancel()
         }
