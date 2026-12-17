@@ -157,6 +157,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         onColumnsChanged = { viewModel?.setTableColumns(it) },
         onSort = { viewModel?.toggleSort(it) },
         onValue = { item, field, value -> viewModel?.setValue(item.id, field.id, value) },
+        onReorder = { item, afterId -> viewModel?.reorder(item.id, afterId) },
         rowPopup = popupGroup(),
         popupPlace = POPUP_PLACE,
     )
@@ -415,7 +416,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             columnsPanel.revalidate()
             columnsPanel.repaint()
         }
-        columns.zip(columnViews).forEach { (column, view) -> view.update(column.items) }
+        columns.zip(columnViews).forEach { (column, view) -> view.update(column.items, state.canReorder) }
         if (columns.none { column -> column.items.any { it.id == selectedItemId } }) selectedItemId = null
     }
 
@@ -562,7 +563,12 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             list.fixedCellHeight = -1
         }
 
-        fun update(items: List<ProjectItem>) {
+        fun items(): List<ProjectItem> = model.items
+
+        /** [reorderable]: drops go between cards (a line shows where), else onto the column. */
+        fun update(items: List<ProjectItem>, reorderable: Boolean) {
+            val mode = if (reorderable) DropMode.INSERT else DropMode.ON
+            if (list.dropMode != mode) list.dropMode = mode
             if (model.items != items) {
                 model.replaceAll(items)
                 items.indexOfFirst { it.id == selectedItemId }.takeIf { it >= 0 }?.let { list.selectedIndex = it }
@@ -642,7 +648,16 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         override fun importData(support: TransferSupport): Boolean {
             if (!canImport(support)) return false
             val itemId = support.transferable.getTransferData(ITEM_FLAVOR) as? String ?: return false
-            viewModel?.move(itemId, column.option?.id)
+            val model = viewModel ?: return false
+            if (!model.state.value.canReorder) {
+                model.move(itemId, column.option?.id)
+                return true
+            }
+            // Between two cards, or under the last one when dropped below the cards.
+            val shown = column.items()
+            val index = (support.dropLocation as? JList.DropLocation)?.index?.takeIf { support.component === column.list && it >= 0 } ?: shown.size
+            val drop = ProjectOrder.drop(shown, itemId, index) ?: return true
+            model.moveTo(itemId, column.option?.id, drop.afterId)
             return true
         }
     }
@@ -789,6 +804,7 @@ internal class RepositoryBoardSource(
     private val repository: ProjectsRepository,
     private val issues: IssuesRepository,
 ) : BoardSource {
+    override suspend fun setPosition(projectId: String, itemId: String, afterId: String?) = repository.setPosition(repo.server, projectId, itemId, afterId)
     override suspend fun addItem(projectId: String, contentId: String) = repository.addItem(repo.server, projectId, contentId)
     override suspend fun addDraft(projectId: String, title: String, body: String?) = repository.addDraft(repo.server, projectId, title, body)
     override suspend fun archiveItem(projectId: String, itemId: String) = repository.archiveItem(repo.server, projectId, itemId)

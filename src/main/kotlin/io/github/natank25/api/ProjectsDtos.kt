@@ -150,6 +150,9 @@ internal data class DraftContentDto(val title: String)
 internal data class ProjectItemPayload(val projectV2Item: JsonObject? = null)
 
 @Serializable
+internal data class SetPositionData(val updateProjectV2ItemPosition: JsonObject? = null)
+
+@Serializable
 internal data class AddItemData(val addProjectV2ItemById: ItemPayload? = null)
 
 @Serializable

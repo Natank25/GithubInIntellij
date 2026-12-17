@@ -172,6 +172,17 @@ class ProjectsApiTest {
     }
 
     @Test
+    fun `moving an item sends the item above it, or none for the top`() = runBlocking {
+        val http = FakeHttpExecutor { ok("""{"data":{"updateProjectV2ItemPosition":{"clientMutationId":null}}}""") }
+        val api = ProjectsApi(testClient(http))
+        api.setPosition("PVT_1", "PVTI_2", "PVTI_1")
+        api.setPosition("PVT_1", "PVTI_2", null)
+        assertEquals(Json.parseToJsonElement("""{"projectId":"PVT_1","itemId":"PVTI_2","afterId":"PVTI_1"}"""), http.requests[0].variables)
+        assertEquals(Json.parseToJsonElement("""{"projectId":"PVT_1","itemId":"PVTI_2"}"""), http.requests[1].variables)
+        assertTrue(http.requests[0].query.startsWith("mutation SetItemPosition"))
+    }
+
+    @Test
     fun `missing scope is reported with the scope needed`() = runBlocking {
         val api = ProjectsApi(testClient(FakeHttpExecutor { ok(fixture("insufficientScopes.json")) }))
         try {

@@ -38,6 +38,8 @@ interface BoardSource {
     suspend fun items(projectId: String, query: String?): List<ProjectItem>
     suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?)
     suspend fun updateView(projectId: String, viewId: String, update: ViewUpdate)
+    /** Puts the item after [afterId] in the project's order, at the top when null. */
+    suspend fun setPosition(projectId: String, itemId: String, afterId: String?)
     suspend fun addItem(projectId: String, contentId: String): ProjectItem
     suspend fun addDraft(projectId: String, title: String, body: String?): ProjectItem
     suspend fun archiveItem(projectId: String, itemId: String)
@@ -111,6 +113,9 @@ data class BoardState(
         get() = settings?.groupByFieldId?.let { id -> fields.firstOrNull { it.id == id && ProjectTable.isShowable(it) && !ProjectTable.isTitle(it) } }
 
     /** The items shown, in the view's sort (the project's order without one). */
+    /** Cards and rows show the project's own order, so dragging one up or down can change it: the view has no sort. */
+    val canReorder: Boolean get() = settings != null && settings?.sort == null
+
     val visibleItems: List<ProjectItem> get() = ProjectTable.sorted(items.filter(::matches), fields, settings?.sort)
 
     /** The table's columns, title first. */
@@ -295,6 +300,48 @@ class ProjectBoardViewModel(
     fun move(itemId: String, optionId: String?) {
         val field = _state.value.field ?: return
         setValue(itemId, field.id, optionId?.let { FieldValue.SingleSelect(it) })
+    }
+
+    /** Puts the item after [afterId] in the project's order (the top when null), at once; back if GitHub refuses. */
+    fun reorder(itemId: String, afterId: String?) = place(itemId, afterId, null)
+
+    /** Moves the item to [optionId]'s column (null: no value), after [afterId] in the project's order. */
+    fun moveTo(itemId: String, optionId: String?, afterId: String?) {
+        val field = _state.value.field ?: return
+        place(itemId, afterId, field.id to optionId?.let { FieldValue.SingleSelect(it) })
+    }
+
+    private fun place(itemId: String, afterId: String?, value: Pair<String, FieldValue?>?) {
+        val state = _state.value
+        val project = state.project ?: return
+        if (!state.canReorder) return
+        val item = state.items.firstOrNull { it.id == itemId } ?: return
+        val reordered = ProjectOrder.moved(state.items, itemId, afterId)
+        val orderChanges = reordered.map { it.id } != state.items.map { it.id }
+        val previousValue = value?.let { item.values[it.first] }
+        val valueChanges = value != null && previousValue != value.second
+        if (!orderChanges && !valueChanges) return
+        val previousAbove = ProjectOrder.above(state.items, itemId)
+        if (orderChanges) {
+            itemsByFilter.replaceAll { _, items -> ProjectOrder.moved(items, itemId, afterId) }
+            _state.update { s -> s.copy(items = ProjectOrder.moved(s.items, itemId, afterId)) }
+        }
+        if (valueChanges) setItemValue(itemId, value.first, value.second)
+        scope.launch {
+            try {
+                if (orderChanges) source.setPosition(project.id, itemId, afterId)
+                if (valueChanges) source.setValue(project.id, itemId, value.first, value.second)
+            } catch (e: GitHubApiException) {
+                if (_state.value.project?.id == project.id) {
+                    if (orderChanges) {
+                        itemsByFilter.replaceAll { _, items -> ProjectOrder.moved(items, itemId, previousAbove) }
+                        _state.update { s -> s.copy(items = ProjectOrder.moved(s.items, itemId, previousAbove)) }
+                    }
+                    if (valueChanges) setItemValue(itemId, value.first, previousValue)
+                }
+                _moveFailures.emit(e.error)
+            }
+        }
     }
 
     /** Sets the item's value in [fieldId] (null clears it) at once, and puts the old one back if GitHub refuses. */

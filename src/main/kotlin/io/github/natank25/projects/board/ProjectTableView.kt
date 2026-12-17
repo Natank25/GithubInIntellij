@@ -28,6 +28,10 @@ import io.github.natank25.projects.board.BoardState.Companion.numberOf
 import io.github.natank25.projects.board.BoardState.Companion.repositoryOf
 import io.github.natank25.ui.DateFormats
 import java.awt.Point
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import javax.swing.DropMode
+import javax.swing.TransferHandler
 import java.awt.event.ActionEvent
 import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
@@ -60,6 +64,8 @@ internal class ProjectTableView(
     private val onColumnsChanged: (List<String>?) -> Unit,
     private val onSort: (String) -> Unit,
     private val onValue: (ProjectItem, ProjectField, FieldValue?) -> Unit,
+    /** A row dragged to a new place: the item and the one it now follows (null: the top). */
+    private val onReorder: (ProjectItem, String?) -> Unit,
     rowPopup: ActionGroup,
     popupPlace: String,
 ) {
@@ -68,6 +74,8 @@ internal class ProjectTableView(
         autoResizeMode = JTable.AUTO_RESIZE_OFF
         tableHeader.reorderingAllowed = true
         emptyText.text = MyMessageBundle.message("board.column.empty")
+        dragEnabled = true
+        dropMode = DropMode.INSERT_ROWS
     }
     val component: JComponent = JBScrollPane(table).apply { border = JBUI.Borders.empty() }
 
@@ -81,7 +89,11 @@ internal class ProjectTableView(
     /** Folded groups, by group key ("" for the items without a value), until the tab closes. */
     private val collapsed = mutableSetOf<String>()
 
+    /** Rows show the project's own order, ungrouped, so dragging one changes it. */
+    private val reorderable: Boolean get() = state?.let { it.canReorder && it.groupByField == null } == true
+
     init {
+        table.transferHandler = RowTransferHandler()
         table.selectionModel.addListSelectionListener { e ->
             if (!e.valueIsAdjusting && !updating) onSelect(selectedItem())
         }
@@ -172,6 +184,31 @@ internal class ProjectTableView(
         } finally {
             updating = false
         }
+    }
+
+    private inner class RowTransferHandler : TransferHandler() {
+        override fun getSourceActions(c: JComponent) = if (reorderable) MOVE else NONE
+
+        override fun createTransferable(c: JComponent): Transferable? = selectedItem()?.let { RowTransferable(it.id) }
+
+        override fun canImport(support: TransferSupport) =
+            reorderable && support.component === table && support.isDataFlavorSupported(ROW_FLAVOR)
+
+        override fun importData(support: TransferSupport): Boolean {
+            if (!canImport(support)) return false
+            val itemId = support.transferable.getTransferData(ROW_FLAVOR) as? String ?: return false
+            val shown = table.listTableModel.items.filterIsInstance<TableRow.Item>().map { it.item }
+            val index = (support.dropLocation as? JTable.DropLocation)?.row?.takeIf { it >= 0 } ?: shown.size
+            val drop = ProjectOrder.drop(shown, itemId, index) ?: return true
+            shown.firstOrNull { it.id == itemId }?.let { onReorder(it, drop.afterId) }
+            return true
+        }
+    }
+
+    private class RowTransferable(private val itemId: String) : Transferable {
+        override fun getTransferDataFlavors() = arrayOf(ROW_FLAVOR)
+        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == ROW_FLAVOR
+        override fun getTransferData(flavor: DataFlavor): Any = itemId
     }
 
     private fun rows(state: BoardState): List<TableRow> {
@@ -322,6 +359,7 @@ internal class ProjectTableView(
     private companion object {
         const val OPEN = "GHInPlace.ProjectTable.Open"
         const val EDIT = "GHInPlace.ProjectTable.Edit"
+        val ROW_FLAVOR = DataFlavor(DataFlavor.javaJVMLocalObjectMimeType + ";class=java.lang.String", "Project table row")
         const val CLEAR = "GHInPlace.ProjectTable.Clear"
         const val WIDTHS_KEY = "io.github.natank25.board.widths"
         const val TITLE_WIDTH = 380

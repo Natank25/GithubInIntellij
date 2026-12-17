@@ -54,6 +54,15 @@ class ProjectsApi(private val client: GitHubGraphQLClient) {
                 ?: throw GitHubApiException(GitHubApiError.NotFound("Project not found"))
         }.mapNotNull { it.toModel() }
 
+    /** Puts the item after [afterId] in the project's order, or at the top when null. */
+    suspend fun setPosition(projectId: String, itemId: String, afterId: String?) {
+        client.query("projects/setItemPosition", buildJsonObject {
+            put("projectId", projectId)
+            put("itemId", itemId)
+            if (afterId != null) put("afterId", afterId)
+        }, SetPositionData.serializer())
+    }
+
     /** Adds an issue or pull request (its node id [contentId]) to the project; GitHub returns the existing item if it is already there. */
     suspend fun addItem(projectId: String, contentId: String): ProjectItem =
         client.query("projects/addProjectItem", buildJsonObject {

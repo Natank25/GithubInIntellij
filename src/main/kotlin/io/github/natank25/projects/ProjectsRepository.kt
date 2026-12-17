@@ -44,6 +44,7 @@ class ProjectsRepository(private val project: Project) {
 
     suspend fun items(server: GitHubServer, projectId: String, query: String?): List<ProjectItem> = api(server).items(projectId, query)
 
+    suspend fun setPosition(server: GitHubServer, projectId: String, itemId: String, afterId: String?) = api(server).setPosition(projectId, itemId, afterId)
     suspend fun addItem(server: GitHubServer, projectId: String, contentId: String): ProjectItem = api(server).addItem(projectId, contentId)
     suspend fun addDraft(server: GitHubServer, projectId: String, title: String, body: String?): ProjectItem = api(server).addDraft(projectId, title, body)
     suspend fun archiveItem(server: GitHubServer, projectId: String, itemId: String) = api(server).archiveItem(projectId, itemId)

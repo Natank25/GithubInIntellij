@@ -16,12 +16,11 @@ Issues management was built in milestones M0 to M4 and is complete: M0 (plumbing
 tool window: list, filters, search), M2 (issue view in an editor tab with comments), M3 (create, edit,
 close/reopen) and M4 (branches and commits: create a branch from an issue, the current branch's issue in the status
 bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git log, Settings > Tools > GH InPlace >
-Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
-Status, cards moved by drag and drop). Pull requests, in milestones P1 to P5 planned in
+Issues). Pull requests, in milestones P1 to P5 planned in
 `docs/plans/pull-requests.md`, are done: the "GitHub Pull Requests" tool window (P1), the pull request tab (P2),
-actions, check out, worktrees and review mode (P3), creating a pull request (P4) and code review (P5). The rest
-of GitHub Projects (table, GitHub's views, field editing, adding items, reordering) is planned in milestones G1 to G6 in
-`docs/plans/projects.md`.
+actions, check out, worktrees and review mode (P3), creating a pull request (P4) and code review (P5). GitHub
+Projects, in milestones G1 to G6 planned in `docs/plans/projects.md`, are done: every field's values (G1), the
+table (G2), GitHub's saved views (G3), editing values (G4), adding and removing items (G5) and reordering (G6).
 `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
 
@@ -152,7 +151,8 @@ Packages:
   shared by the table and `ItemDetailsPanel`, the board's panel for the selected card). Adding items:
   `ItemSearch` (search queries, candidate order; no Swing), `AddItemPopups` (the tab's "Add Item": draft dialog,
   issue and pull request search), and `projects/AddToProjectAction` (`GHInPlace.Project.AddItem`, publishes
-  `ProjectItemsChangedListener.TOPIC`).
+  `ProjectItemsChangedListener.TOPIC`). Reordering: `ProjectOrder` (a drop's `afterId`, the project's order after
+  a move; no Swing), used by the board's columns and the table's rows when the view has no sort.
 - `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (the IDE's Markdown editor with
   preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),

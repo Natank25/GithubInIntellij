@@ -19,6 +19,8 @@
   Markdown body) or an issue or pull request of the repository (search by title or number), in that column.
   "Add to Project…" in the issue and pull request lists adds one to a project, with a Status. Cards and rows get
   "Archive", "Remove from Project" (asks first) and, for drafts, "Convert to Issue".
+- GitHub Projects: reorder items by dragging cards up or down (or to a place in another column) and, in an
+  ungrouped table, rows, while the view has no sort. The order is the project's own, as on GitHub.
 - Project board: drag the gap after a column to make it wider or narrower (double-click it for the default
   width); each column's width is remembered per project and columns field.
 - "New Pull Request…" (pull request list toolbar, Git branch popup, Git menu) opens a tab for the checked-out

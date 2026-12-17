@@ -103,6 +103,13 @@ class ProjectBoardViewModelTest {
         var failItems: GitHubApiError? = null
         var itemGate: CompletableDeferred<Unit>? = null
 
+        val positions = mutableListOf<Pair<String, String?>>()
+        override suspend fun setPosition(projectId: String, itemId: String, afterId: String?) {
+            moveGate?.await()
+            failMoves?.let { throw GitHubApiException(it) }
+            positions += itemId to afterId
+        }
+
         override suspend fun addItem(projectId: String, contentId: String): ProjectItem {
             failItems?.let { throw GitHubApiException(it) }
             added += contentId
@@ -426,6 +433,52 @@ class ProjectBoardViewModelTest {
         model.waitFor { s -> s.items.first { it.id == "C" }.content is ItemContent.IssueItem }
         model.convertDraft("A")
         assertEquals("only drafts are converted", 1, model.state.value.items.count { (it.content as? ItemContent.IssueItem)?.issue?.number == 10 })
+    }
+
+    @Test
+    fun `reordering is shown at once and sent with the item now above`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        val gate = CompletableDeferred<Unit>()
+        source.moveGate = gate
+        model.reorder("D", "A")
+        assertEquals(listOf("A", "D", "B", "C", "E"), model.state.value.items.map { it.id })
+        gate.complete(Unit)
+        withTimeout(5_000) { while (source.positions.isEmpty()) delay(10) }
+        assertEquals(listOf("D" to "A"), source.positions)
+        assertTrue("no value changes", source.moves.isEmpty())
+    }
+
+    @Test
+    fun `a drop in another column sets the position and the value`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        model.moveTo("A", "done", null)
+        assertEquals("A", model.state.value.items.first().id)
+        assertEquals("done", model.state.value.items.first().optionId("F_status"))
+        withTimeout(5_000) { while (source.moves.isEmpty()) delay(10) }
+        assertEquals(emptyList<Pair<String, String?>>(), source.positions)
+        assertEquals(listOf(Triple("A", "F_status", FieldValue.SingleSelect("done"))), source.moves)
+    }
+
+    @Test
+    fun `a refused reorder goes back and is reported`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        source.failMoves = GitHubApiError.MissingScopes(listOf("project"))
+        val failure = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { model.moveFailures.first() } }
+        model.moveTo("E", "todo", null)
+        assertEquals(GitHubApiError.MissingScopes(listOf("project")), failure.await())
+        val state = model.waitFor { s -> s.items.map { it.id } == listOf("A", "B", "C", "D", "E") }
+        assertEquals("deleted-option", state.items.last().optionId("F_status"))
+    }
+
+    @Test
+    fun `a sorted view isn't reordered`() {
+        val (model, source) = loaded()
+        model.setSort(ViewSort("F_notes", descending = false))
+        model.waitFor { it.settings?.sort != null }
+        assertFalse(model.state.value.canReorder)
+        model.reorder("D", "A")
+        assertEquals(listOf("A", "B", "C", "D", "E"), model.state.value.items.map { it.id })
+        assertTrue(source.positions.isEmpty())
     }
 
     @Test

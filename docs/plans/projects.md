@@ -171,6 +171,11 @@ Written (2026-12-17) on the `g5` branch, waiting for a manual check in `runIde`.
 
 ## G6: reordering
 
+Written (2026-12-17) on the `g6` branch, waiting for a manual check in `runIde`. As planned: while the view has no
+sort, a line between cards (or rows, in an ungrouped table) shows where a dragged item lands; a drop into another
+column sets the value and the position. Dropping above a column's first card puts the item at the top of the
+project. With a sort, cards drop onto a column as before.
+
 - Drag a card up or down within its column, and rows in the table when it is sorted by the project's order:
   `updateProjectV2ItemPosition` with `afterId` (the card now above it; none for the top). Cards keep the
   project's order within each column, so moving relative to the card above is enough.

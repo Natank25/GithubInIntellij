@@ -7,8 +7,10 @@ gets a milestone plan before any code is written, as issues management did (M0 t
 
 - **Issues:** list with filters and search, issue tab with timeline and comments, create / edit / close / reopen,
   branches and commits (branch from an issue, current issue in the status bar, "Closes #N", `#N` links).
-- **GitHub Projects (v2), first part:** a board with one column per option of a single-select field (such as
-  Status); cards move by drag and drop or "Move To".
+- **GitHub Projects (v2)** (G1 to G6, [plan](docs/plans/projects.md)): the project tab with GitHub's saved views
+  as tabs (board or table, filter, columns, grouping and sorting, Save and Discard); every field's values, edited
+  in the table and in a details panel next to the board; adding drafts, issues and pull requests ("Add to
+  Project…" in the lists too), archiving, removing and converting items; reordering by drag and drop.
 - **Markdown input:** the IDE's Markdown editor with Editor / Split / Preview for issue bodies and comments.
 - **Dates and times** in the system locale, with the desktop's 12/24-hour clock.
 - **Pull requests** (P1 to P5, [plan](docs/plans/pull-requests.md)): a "GitHub Pull Requests" tool window; the pull
@@ -17,19 +19,7 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   conversations, outdated threads, suggested changes and writing reviews; creating a pull request from the
   current branch.
 
-## 1. The rest of GitHub Projects (next)
-
-Milestones G1 to G6 are planned in [docs/plans/projects.md](docs/plans/projects.md).
-
-- Every field value of every item loaded once (G1), which the rest builds on.
-- A table view: one column per project field, sortable (G2).
-- GitHub's saved views as tabs: board or table, filter, columns, grouping and sorting, with Save and Discard (G3).
-- Editing other field types: text, number, date, iteration, in the table and in a details panel next to the
-  board (G4).
-- Adding an issue or pull request to a project; creating, archiving and removing items; converting drafts (G5).
-- Reordering cards within a column (G6).
-
-## 2. Smaller additions
+## 1. Smaller additions (next)
 
 - **Notifications:** the GitHub inbox in a tool window, with unread counts.
 - **Actions runs:** workflow runs for the current branch, with re-run.
