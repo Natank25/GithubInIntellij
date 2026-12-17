@@ -175,6 +175,9 @@
 
 ### Fixed
 
+- Profile pictures that stayed grey circles, mostly in the issue view: only the first place showing a person was told
+  when their picture arrived, and a placeholder already shown was never replaced. A failed picture is tried again
+  after a minute.
 - A right-click in the issue, pull request, notification and Actions lists selects the row under the mouse, so
   its menu ("Link to Branch", Close, Open...) acts on that row and not on the one selected before.
 
