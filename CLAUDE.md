@@ -17,11 +17,10 @@ tool window: list, filters, search), M2 (issue view in an editor tab with commen
 close/reopen) and M4 (branches and commits: create a branch from an issue, the current branch's issue in the status
 bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git log, Settings > Tools > GH InPlace >
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
-Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
-`docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) and P2 (the pull request tab, with
-approve / request changes) are done; P3 (actions, check out, worktrees and review mode), P4 (creating a pull
-request) and P5 (code review) are written and wait for a manual check in `runIde` (for P5: Files Changed with viewed checkmarks, conversations in the diff, outdated conversations, suggested changes,
-writing a review). `ROADMAP.md` lists what comes
+Status, cards moved by drag and drop). Pull requests, in milestones P1 to P5 planned in
+`docs/plans/pull-requests.md`, are done: the "GitHub Pull Requests" tool window (P1), the pull request tab (P2),
+actions, check out, worktrees and review mode (P3), creating a pull request (P4) and code review (P5).
+`ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
 
 ## Commands

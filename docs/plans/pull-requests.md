@@ -3,7 +3,7 @@
 Pull requests come in five milestones, P1 to P5. Order: P1, P2, then P5 (moved up on 2026-12-11: reviewing
 came right after the tab was asked for), then P3 and P4. Each one gets its own branch, must pass
 `./gradlew build` and `./gradlew verifyPlugin` (only the known noise), adds tests, and gets a `CHANGELOG.md` entry.
-Tick a milestone off in `ROADMAP.md` when it lands.
+Tick a milestone off in `ROADMAP.md` when it lands. All five were done and checked by hand on 2026-12-17.
 
 ## Context
 
@@ -91,19 +91,19 @@ N is an issue or a pull request and open the matching tab.
 In three parts on the `p3` branch: P3a, the actions (mutations, merge box, sidebar edits); P3b, check out and Open
 in Worktree; P3c, review mode.
 
-P3a written (2026-12-17), waiting for a manual check in `runIde`: `pullrequests/edit/` and buttons in the tab's
+P3a done (2026-12-17, checked in `runIde`): `pullrequests/edit/` and buttons in the tab's
 status box. Labels, assignees and milestone go through `updatePullRequest` (one call, like `updateIssue`), not the
 `Labelable` / `Assignable` mutations. Reviewers replace the pending requests (`requestReviews` with `union: false`);
 teams come from the owner organization and are left out when the token can't read them. Buttons follow the
 viewer's `viewerPermission` on the base repository and `viewerCanUpdate`.
 
-P3b written (2026-12-17), waiting for a manual check in `runIde`: `pullrequests/checkout/`. An existing local
+P3b done (2026-12-17, checked in `runIde`): `pullrequests/checkout/`. An existing local
 branch is fast-forwarded only (`merge --ff-only` when checked out, `fetch . <head>:<branch>` otherwise) and kept as
 it is, with a warning, when it has commits of its own. Branch-to-PR links are app-level (`PullRequestBranchLinks`)
 so a worktree's window knows its PR; the status bar widget shows "PR #N". The fork branch pattern is on the
 Issues settings page. Not done yet: "Delete this worktree after submitting".
 
-P3c written (2026-12-17), waiting for a manual check in `runIde`: `ReviewMode` in `pullrequests/review/`. The
+P3c done (2026-12-17, checked in `runIde`): `ReviewMode` in `pullrequests/review/`. The
 library has `showCodeReview` only for diff viewers, so review mode assembles its parts on a plain `EditorEx`:
 `CodeReviewEditorGutterControlsRenderer.render` and `renderInlays`, with `ReviewDiffModel` (which got a
 `mappingChanges` flow to re-map lines after edits). Line mapping is our own `LocalEdits`, fed by
@@ -154,7 +154,7 @@ the switching.
 
 ## P4: create a pull request
 
-Written (2026-12-17) on the `p4` branch, waiting for a manual check in `runIde`: `pullrequests/create/`. Templates
+Done (2026-12-17, checked in `runIde`): `pullrequests/create/`. Templates
 come from GitHub's `pullRequestTemplates` (all the places GitHub reads); with several, a picker. The head is the
 checked-out branch's upstream: a branch that isn't pushed can't be proposed, the "Push…" link opens `Vcs.Push`.
 The branch is not linked to the new pull request (`PullRequestBranchLinks`), so the status bar keeps showing its
@@ -186,7 +186,7 @@ it, and the PR tab's Approve / Request Changes submit the pending review too. Th
 `CodeReviewSubmitPopupHandler` is `@ApiStatus.Internal`, so the submit popup is our own `JBPopup` with the
 library's comment field. Commentable lines are the diff's hunks (changes plus 3 context lines), computed locally;
 comments are only offered in the all-commits view. Checked by hand in `runIde` on 2026-12-12. The rest
-of P5b is written (2026-12-17), not yet checked in `runIde`: "viewed" checkmarks (the tree's renderer wrapped to
+of P5b is done (2026-12-17, checked in `runIde`): "viewed" checkmarks (the tree's renderer wrapped to
 add "Viewed" and the open conversations; "Mark as Viewed" / "Mark as Not Viewed" in the tree's context menu,
 shown at once and put back if GitHub refuses), outdated conversations (a panel under the files, with the end of
 each thread's diff hunk and the same thread component as in the diff), and suggested changes (each
