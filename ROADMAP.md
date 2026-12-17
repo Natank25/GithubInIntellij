@@ -32,11 +32,11 @@ gets a milestone plan before any code is written, as issues management did (M0 t
 - **Live refresh** of the issue and pull request lists and the board, every few minutes while on screen.
 - **CI failures in the code** ([plan](docs/plans/ci-annotations.md)): check annotations on their lines in the
   editor, following local edits, with re-run, log and the check at Alt+Enter.
+- **Pull requests in blame** ([plan](docs/plans/blame-pull-requests.md)): a "Pull Request" column in Git blame,
+  opening each line's pull request in its tab.
 
 ## 1. Into the editor (next)
 
-- **Pull requests in blame:** in "Annotate with Git Blame", each line links to the pull request that introduced it,
-  opening in its tab.
 - **"My work" across repositories:** one view of the issues assigned to me, the pull requests waiting for my review
   and my own open pull requests, in every repository, not only the selected one.
 

@@ -213,3 +213,6 @@ data class NewPullRequest(
     val body: String,
     val draft: Boolean,
 )
+
+/** The pull request that brought a commit in, as blame shows it. [title] is null when only the commit's subject named it. */
+data class CommitPullRequest(val number: Int, val title: String?, val state: PullRequestState?)

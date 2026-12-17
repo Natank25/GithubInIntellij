@@ -6,6 +6,10 @@
 
 ### Added
 
+- Pull requests in blame: "Annotate with Git Blame" gets a "Pull Request" column with the pull request that brought
+  each line in (`#N`, title and state in the tooltip); a click, or "Open Pull Request #N" in the blame's menu,
+  opens it in its tab. Merge and squash commits show theirs at once; GitHub is asked for the rest.
+
 - CI failures in the code: the errors, warnings and notices GitHub checks attach to lines (compiler errors, failed
   tests, lint) are shown in the editor on those lines, for the checked-out commit, or its upstream's while it is
   not pushed. Lines moved by local edits follow; annotations on lines changed since go away. Alt+Enter: re-run the

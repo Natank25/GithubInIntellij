@@ -71,6 +71,8 @@
         <postStartupActivity implementation="io.github.natank25.pullrequests.review.ReviewModeStartupActivity"/>
         <postStartupActivity implementation="io.github.natank25.notifications.NotificationsStartupActivity"/>
         <postStartupActivity implementation="io.github.natank25.checks.CiAnnotationsStartupActivity"/>
+        <vcsAnnotationGutterColumnProvider implementation="io.github.natank25.pullrequests.blame.PullRequestBlameColumnProvider"/>
+        <vcsAnnotationGutterActionProvider implementation="io.github.natank25.pullrequests.blame.OpenBlamePullRequestActionProvider"/>
         <!-- Language.ANY: every file. -->
         <externalAnnotator language="" implementationClass="io.github.natank25.checks.CiAnnotator"/>
     </extensions>

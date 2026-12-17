@@ -149,6 +149,11 @@ Packages:
   comment's suggested change to the local file, `SuggestedChanges.locate` finding the lines), `ReviewEditorToolbar`
   (review mode's "Review" drop-down in the editor's top-right widget, through `iw.actionProvider`, since the
   library's group is internal).
+- `pullrequests/blame/`: pull requests in Git blame (plan: `docs/plans/blame-pull-requests.md`).
+  `CommitPullRequestsLoader` (commits to pull requests in batches of 25 through `api/CommitPullRequestsApi`,
+  cached; `CommitSubjects` for merge and squash subjects; no Swing), `BlamePullRequests` (project: the file's
+  repository, fills columns, redraws the gutter), `PullRequestBlameColumn` (the `vcsAnnotationGutterColumnProvider`
+  column and the `vcsAnnotationGutterActionProvider` menu action).
 - `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, every field, items with every field's
   value, setting or clearing a value; remembers the board's project and field). Models in `api/model/Projects`:
   `ProjectField` (text, number, date, single and multi select, iteration, and GitHub's own fields as `BuiltIn`),
