@@ -105,6 +105,19 @@ object Worktrees {
     fun directory(systemDir: Path, repo: RepoCoordinates, number: Int): Path =
         systemDir.resolve("reviewWorktrees").resolve(BranchNaming.sanitize("${repo.owner}-${repo.name}-pr-$number"))
 
+    /** Whether [projectDir] is the review worktree this plugin made for pull request [number] (see [directory]). */
+    fun isReviewWorktree(projectDir: Path, systemDir: Path, repo: RepoCoordinates, number: Int): Boolean =
+        projectDir.toAbsolutePath().normalize() == directory(systemDir, repo, number).toAbsolutePath().normalize()
+
+    /**
+     * The main working tree, from `git rev-parse --git-common-dir` run in a worktree: the main repository's `.git`
+     * folder, relative to the worktree when not absolute. Null when it isn't a `.git` folder (a bare repository).
+     */
+    fun mainWorkTree(worktree: Path, commonDirOutput: String): Path? {
+        val commonDir = worktree.resolve(commonDirOutput.trim()).normalize()
+        return commonDir.parent?.takeIf { commonDir.fileName?.toString() == ".git" }
+    }
+
     /** The `git worktree` arguments that create a worktree at [dir] on [plan]'s branch. */
     fun addArgs(plan: CheckoutPlan, dir: String): List<String> = when {
         plan.existing -> listOf("add", dir, plan.branch)

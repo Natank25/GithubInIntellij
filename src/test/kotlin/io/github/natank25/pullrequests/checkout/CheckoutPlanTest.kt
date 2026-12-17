@@ -145,4 +145,18 @@ class CheckoutStepsTest {
         assertTrue(CheckoutSteps(FakeGit { _, _ -> ok("git version 2.43.0") }).worktreesSupported())
         assertFalse(CheckoutSteps(FakeGit { _, _ -> ok("git version 2.7.4") }).worktreesSupported())
     }
+
+    @Test
+    fun `only the plugin's own review worktree folder counts, and the main tree is found from git's common dir`() {
+        val repo = RepoCoordinates(GitHubServer("example.invalid", "https://example.invalid", "https://example.invalid/api/graphql"), "o", "r")
+        val system = Path.of("/ide/system")
+        assertTrue(Worktrees.isReviewWorktree(Path.of("/ide/system/reviewWorktrees/../reviewWorktrees/o-r-pr-7"), system, repo, 7))
+        assertFalse(Worktrees.isReviewWorktree(Path.of("/ide/system/reviewWorktrees/o-r-pr-8"), system, repo, 7))
+        assertFalse(Worktrees.isReviewWorktree(Path.of("/home/me/project"), system, repo, 7))
+
+        val worktree = Path.of("/ide/system/reviewWorktrees/o-r-pr-7")
+        assertEquals(Path.of("/home/me/project"), Worktrees.mainWorkTree(worktree, "/home/me/project/.git\n"))
+        assertEquals(Path.of("/ide/system/main"), Worktrees.mainWorkTree(worktree, "../../main/.git"))
+        assertNull("bare repository", Worktrees.mainWorkTree(worktree, "/srv/repo.git"))
+    }
 }

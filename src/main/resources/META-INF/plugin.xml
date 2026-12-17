@@ -29,6 +29,7 @@
     <resource-bundle>messages.MyMessageBundle</resource-bundle>
 
     <extensions defaultExtensionNs="com.intellij">
+        <iw.actionProvider implementation="io.github.natank25.pullrequests.review.ReviewEditorToolbarProvider"/>
         <!-- Errors reported by users show up on the plugin's Marketplace page.
              See https://plugins.jetbrains.com/docs/marketplace/error-handler.html#developers-side -->
         <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>

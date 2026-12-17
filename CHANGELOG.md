@@ -6,6 +6,14 @@
 
 ### Added
 
+- Code review: "Apply Suggestion" on a review comment with a suggested change replaces the commented lines in the
+  local file (one undo), on the pull request's checked-out branch; it finds the lines even if local edits moved
+  them, and refuses if they changed.
+- Code review: "Delete this worktree after submitting" in the Submit Review popup of a review worktree's window:
+  closes the window and removes the worktree, unless it has uncommitted changes.
+- Review mode: a "Review" drop-down at the top right of the pull request's changed files: open the pull request,
+  reload comments, show unresolved or all conversations, turn review mode off.
+
 - "Current Issue" tool window: the issue of the checked-out branch (title, state, labels, assignees, milestone,
   description, comments and the comment box), following branch switches. It opens undocked over the editor from
   the status bar widget, "Show Current Issue" (Alt+Shift+U, also in the Git menu) or its button; toolbar: Refresh,

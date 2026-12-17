@@ -27,9 +27,9 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   the code, with tickable task lists, linking an issue to the branch, and "Show Current Issue" (Alt+Shift+U).
 - **The IDE's Markdown rendering** for issue and pull request text and review comments: the platform's HTML pane
   and code blocks colored by the IDE, still sanitized.
+- **Pull request follow-ups**: applying a suggested change, "Delete this worktree after submitting", and review
+  mode's "Review" drop-down in the editor.
 
 ## 1. Smaller additions (next)
 
-- **Pull request follow-ups:** applying a suggested change from a review comment; "Delete this worktree after
-  submitting" in a review worktree; the library's floating review toolbar in review mode.
 - **Live refresh:** lists and the board check GitHub every few minutes instead of only on Refresh.
