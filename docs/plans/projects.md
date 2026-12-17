@@ -1,7 +1,7 @@
 # Plan: the rest of GitHub Projects
 
-GitHub Projects (v2) comes in five milestones, G1 to G5, after the board that exists today. Order: G1 (data), then
-G2 (table), G3 (editing fields), G4 (adding and removing items), G5 (reordering). Each one gets its own branch,
+GitHub Projects (v2) comes in six milestones, G1 to G6, after the board that exists today. Order: G1 (data), then
+G2 (table), G3 (GitHub's views), G4 (editing fields), G5 (adding and removing items), G6 (reordering). Each one gets its own branch,
 must pass `./gradlew build` and `./gradlew verifyPlugin` (only the known noise), adds tests, and gets a
 `CHANGELOG.md` entry. Tick items off in `ROADMAP.md` when they land.
 
@@ -24,17 +24,24 @@ What the roadmap asks for: a table view, editing the other field types, adding i
 - **Load every field value once.** Today the board asks for one field's value per item. The table needs all of
   them, editing needs them, and switching the board's field shouldn't reload. G1 replaces `fieldValueByName` with
   `fieldValues(first: 50)` and keeps all of them on the item; the board derives its columns from that.
-- **One tab, two layouts** (decided 2026-12-17). The project tab gets a Board / Table switch (remembered per
-  project) over the same loaded data, filter and selection, instead of a second kind of tab.
+- **One tab, two layouts** (decided 2026-12-17). The board and the table share one project tab, its loaded data,
+  filter and selection, instead of a second kind of tab. G2 adds a Board / Table switch; G3 replaces it with
+  GitHub's views, each of which is a board or a table.
 - **Our own field model.** `ProjectField` is a sealed type: `Text`, `Number`, `Date`, `SingleSelect` (options),
   `Iteration` (iterations with start dates and durations), and `BuiltIn` for GitHub's own columns (title, assignees,
   labels, milestone, repository, linked pull requests, reviewers, parent issue, sub-issue progress), read from the
-  item's content and shown read-only in G2 and G3.
-- **GitHub's saved views are not reproduced.** The API reads views (layout, filter, visible fields, grouping,
-  sorting) but can't apply a view's filter for us. G2 offers our own column choice and sorting.
-- **The table starts from GitHub's table view** (decided 2026-12-17). When the project has a table view, the
-  table's first columns are that view's visible fields, in its order (`views { layout fields }`); our own column
-  choice, once changed, is remembered per project and wins.
+  item's content and shown read-only in G2 to G4.
+- **GitHub's saved views, with Save and Discard** (decided 2026-12-17, replacing "views are not reproduced"). The
+  schema, checked by introspection, has everything needed: `ProjectV2.views` gives each view's name, layout
+  (`BOARD_LAYOUT`, `TABLE_LAYOUT`, `ROADMAP_LAYOUT`), `filter`, visible `fields`, `groupByFields`,
+  `verticalGroupByFields` (the board's columns) and `sortByFields`; `items(query:)` filters items on GitHub with the
+  website's filter syntax; `updateProjectV2View` saves a view's `name`, `layout`, `filter` and
+  `configuration.visibleFieldIds`. Grouping and sorting can't be saved through the API: changed in the IDE, they
+  stay local (remembered per view). Creating, renaming and deleting views (`createProjectV2View`,
+  `deleteProjectV2View`) come later.
+- **The table starts from GitHub's table view** (decided 2026-12-17). In G2, before views exist in the IDE, the
+  table's first columns are the visible fields of the project's first table view, in its order; a changed choice is
+  remembered per project. From G3 on, each view's own visible fields are its columns.
 - **Same patterns as the rest of the plugin.** Plain view models with `StateFlow`s and fake sources in tests;
   optimistic changes rolled back on failure, as the board's moves already are; GitHub text through
   `plainForSwing`; no experimental UI APIs (no `collaborationTools` here).
@@ -46,7 +53,7 @@ What the roadmap asks for: a table view, editing the other field types, adding i
   fields.
 - `projectItems.graphql` reads `fieldValues(first: 50)` with the value types (text, number, date, single select,
   iteration) and their `field { ... on ProjectV2FieldCommon { id } }`, in the project's order (`orderBy: POSITION`,
-  checked against the schema; G5 depends on it).
+  checked against the schema; G6 depends on it).
 - Models: `ProjectField`, `FieldValue` (sealed), `ProjectItem.values: Map<fieldId, FieldValue>`; the board's
   `optionId` becomes a lookup in `values`.
 - API mutations: `updateProjectV2ItemFieldValue` for text, number, date, single select and iteration, and
@@ -57,7 +64,7 @@ What the roadmap asks for: a table view, editing the other field types, adding i
 
 ## G2: table view
 
-- Board / Table switch in the project tab's toolbar.
+- Board / Table switch in the project tab's toolbar (replaced by the view tabs in G3).
 - `JBTable` with a `ListTableModel` and one `ColumnInfo` per field; title first, with the type icon (issue, pull
   request, draft) and number. The first columns come from the project's first table view on GitHub (its visible
   fields, in order); without one, every field. Columns can be shown and hidden from a header menu and resized; a
@@ -68,7 +75,35 @@ What the roadmap asks for: a table view, editing the other field types, adding i
 - Tests: the table model's rows and columns from a fixture project, sorting per field type, filtering, the
   remembered columns.
 
-## G3: editing fields
+## G3: GitHub's views
+
+- API: `views(first: 50)` with `id`, `number`, `name`, `layout`, `filter`, `fields` (visible, in order),
+  `groupByFields`, `verticalGroupByFields`, `sortByFields { direction field }`, each field as its id;
+  `items(query:)` takes the filter; `updateProjectV2View` for Save. Models: `ProjectView` and `ViewSettings`
+  (layout, filter, visible field ids, column field, group-by field, sort), so the saved and the current settings
+  are compared as values.
+- The project tab shows the views as tabs along the top, in GitHub's order; the last one used is remembered per
+  project. A board view shows the board with its `verticalGroupByFields` as columns (the first single-select field
+  when it has none); a table view shows the table with its visible fields, sorting and grouping (rows under a
+  header per value of the group-by field, collapsible). A roadmap view opens as a table, with a note that roadmaps
+  aren't shown in the IDE. A project without views gets one local table view.
+- The filter: a text field holding the view's filter in GitHub's syntax (`status:Todo assignee:@me -label:bug`),
+  sent as `items(query:)` (debounced) so the items match the website exactly; a GitHub error about the filter is
+  shown under the field. "Only this repository" becomes a `repo:owner/name` added to the query (to check against
+  GitHub before relying on it). The old local text search goes; the filter does its job.
+- Changing the filter, the visible columns or their order, the layout (Board / Table), the board's column field,
+  the grouping or the sorting marks the view as modified: a dot on its tab and "Save" and "Discard" in the toolbar.
+  "Discard" goes back to the saved settings. "Save" writes the name, layout, filter and visible fields with
+  `updateProjectV2View`; the column field, grouping and sorting can't be saved through the API, so they are kept
+  locally for that view and Save's tooltip says so. Leaving a modified view keeps its changes until the tab is
+  closed, as on the website.
+- Items are loaded per filter: switching to a view with another filter loads again (the fields stay cached); views
+  with the same filter share the loaded items.
+- Tests: parsing views (each layout, missing grouping, unknown layouts); `ViewSettings` comparison and what Save
+  sends; the view model switching views, marking them modified, Discard, Save (optimistic, put back on failure) and
+  the column field falling back when the view has none; the filter sent as `query`.
+
+## G4: editing fields
 
 - In the table: inline editors per type: a text field, a number field (validated), a date field (ISO date,
   validated; a calendar popup if a public platform date picker exists, otherwise text only), a combo box of
@@ -77,12 +112,12 @@ What the roadmap asks for: a table view, editing the other field types, adding i
   same editors; cards show up to two chosen fields under the title (for example the iteration and a date).
 - Changes are optimistic: the cell shows the new value at once and goes back, with a notification, if GitHub
   refuses.
-- Later, not in G3: editing the built-in fields of issues (title, labels, assignees, milestone) from the table,
+- Later, not in G4: editing the built-in fields of issues (title, labels, assignees, milestone) from the table,
   through `IssuesRepository`.
 - Tests: value parsing and formatting per type (numbers, dates), the optimistic update and its rollback, the
   mutation sent for each editor.
 
-## G4: adding and removing items
+## G5: adding and removing items
 
 - "Add to Project…" on issues and pull requests (list context menus and their tabs): pick one of the repository's
   projects (the board's remembered one first) and, optionally, a value for the board's field
@@ -95,7 +130,7 @@ What the roadmap asks for: a table view, editing the other field types, adding i
 - Tests: the mutations' variables; the column's value applied to a new item; the view model's state after adding,
   archiving and removing (optimistic, rolled back on failure).
 
-## G5: reordering
+## G6: reordering
 
 - Drag a card up or down within its column, and rows in the table when it is sorted by the project's order:
   `updateProjectV2ItemPosition` with `afterId` (the card now above it; none for the top). Cards keep the
@@ -118,5 +153,6 @@ What the roadmap asks for: a table view, editing the other field types, adding i
 - After each milestone: `./gradlew clean build`, `./gradlew verifyPlugin` (only the known noise).
 - Tests use fixtures and `example.invalid`, never live GitHub.
 - Manual check in `./gradlew runIde` on a project you own with text, number, date, single-select and iteration
-  fields: switch between board and table, sort and filter, edit each field type, add a draft and an existing
+  fields and several views: switch views and compare them with the website (filter, columns, grouping, sorting),
+  change a view and save or discard it, switch between board and table, sort and filter, edit each field type, add a draft and an existing
   issue, archive and remove items, reorder cards in a column.

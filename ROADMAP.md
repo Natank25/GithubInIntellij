@@ -19,14 +19,15 @@ gets a milestone plan before any code is written, as issues management did (M0 t
 
 ## 1. The rest of GitHub Projects (next)
 
-Milestones G1 to G5 are planned in [docs/plans/projects.md](docs/plans/projects.md).
+Milestones G1 to G6 are planned in [docs/plans/projects.md](docs/plans/projects.md).
 
 - Every field value of every item loaded once (G1), which the rest builds on.
 - A table view: one column per project field, sortable (G2).
+- GitHub's saved views as tabs: board or table, filter, columns, grouping and sorting, with Save and Discard (G3).
 - Editing other field types: text, number, date, iteration, in the table and in a details panel next to the
-  board (G3).
-- Adding an issue or pull request to a project; creating, archiving and removing items; converting drafts (G4).
-- Reordering cards within a column (G5).
+  board (G4).
+- Adding an issue or pull request to a project; creating, archiving and removing items; converting drafts (G5).
+- Reordering cards within a column (G6).
 
 ## 2. Smaller additions
 
