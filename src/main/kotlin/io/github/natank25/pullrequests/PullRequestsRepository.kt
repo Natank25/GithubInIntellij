@@ -8,7 +8,10 @@ import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.PullRequestsApi
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.ReviewEvent
+import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.IssueComment
+import io.github.natank25.api.model.MergeRequest
+import io.github.natank25.api.model.Team
 import io.github.natank25.api.model.NewReviewComment
 import io.github.natank25.api.model.Page
 import io.github.natank25.api.model.PullRequest
@@ -55,6 +58,48 @@ class PullRequestsRepository(private val project: Project) {
         if (pending != null) api.submitPendingReview(pending.id, event, body) else api.submitReview(pr.id, event, body)
         notifyChanged(repo, pr.number)
     }
+
+    suspend fun merge(repo: RepoCoordinates, pr: PullRequest, request: MergeRequest) {
+        api(repo.server).merge(pr.id, request)
+        notifyChanged(repo, pr.number)
+    }
+
+    /** Converts to a draft ([draft] true) or marks ready for review. */
+    suspend fun setDraft(repo: RepoCoordinates, pr: PullRequest, draft: Boolean) {
+        api(repo.server).setDraft(pr.id, draft)
+        notifyChanged(repo, pr.number)
+    }
+
+    /** Reopens ([open] true) or closes without merging. */
+    suspend fun setOpen(repo: RepoCoordinates, pr: PullRequest, open: Boolean) {
+        api(repo.server).setOpen(pr.id, open)
+        notifyChanged(repo, pr.number)
+    }
+
+    /** Replaces the pending review requests. */
+    suspend fun requestReviews(repo: RepoCoordinates, pr: PullRequest, userIds: List<String>, teamIds: List<String>) {
+        api(repo.server).requestReviews(pr.id, userIds, teamIds)
+        notifyChanged(repo, pr.number)
+    }
+
+    suspend fun update(repo: RepoCoordinates, pr: PullRequest, changes: IssueChanges) {
+        api(repo.server).update(pr.id, changes)
+        notifyChanged(repo, pr.number)
+    }
+
+    suspend fun updateBranch(repo: RepoCoordinates, pr: PullRequest, expectedHeadOid: String, rebase: Boolean) {
+        api(repo.server).updateBranch(pr.id, expectedHeadOid, rebase)
+        notifyChanged(repo, pr.number)
+    }
+
+    /** Deletes the head branch on GitHub, given its ref ID from the pull request's detail. */
+    suspend fun deleteBranch(repo: RepoCoordinates, number: Int, refId: String) {
+        api(repo.server).deleteRef(refId)
+        notifyChanged(repo, number)
+    }
+
+    /** Teams that can be asked for reviews; empty for a user's repository. */
+    suspend fun teams(repo: RepoCoordinates): List<Team> = api(repo.server).teams(repo.owner)
 
     suspend fun viewedFiles(repo: RepoCoordinates, number: Int): Set<String> = api(repo.server).viewedFiles(repo, number)
 

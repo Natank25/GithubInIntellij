@@ -1,0 +1,5 @@
+mutation UpdatePullRequestBranch($pullRequestId: ID!, $expectedHeadOid: GitObjectID, $updateMethod: PullRequestBranchUpdateMethod) {
+  updatePullRequestBranch(input: { pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid, updateMethod: $updateMethod }) {
+    pullRequest { id headRefOid }
+  }
+}

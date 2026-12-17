@@ -5,8 +5,12 @@ import io.github.natank25.api.model.Check
 import io.github.natank25.api.model.CheckState
 import io.github.natank25.api.model.ClosingIssue
 import io.github.natank25.api.model.DiffSide
+import io.github.natank25.api.model.HeadRepository
 import io.github.natank25.api.model.IssueComment
+import io.github.natank25.api.model.MergeMethod
 import io.github.natank25.api.model.Mergeable
+import io.github.natank25.api.model.RepositoryMergeSettings
+import io.github.natank25.api.model.Team
 import io.github.natank25.api.model.ReviewThread
 import io.github.natank25.api.model.Reviewer
 import io.github.natank25.api.model.ReviewerState
@@ -33,6 +37,9 @@ internal data class PullRequestBodyDto(
     val baseRefOid: String = "",
     val mergeable: String? = null,
     val mergeStateStatus: String? = null,
+    val headRef: IdDto? = null,
+    val headRepository: HeadRepositoryDto? = null,
+    val baseRepository: BaseRepositoryDto? = null,
     val commitCount: CountDto = CountDto(0),
     val reviewRequests: ConnectionDto<ReviewRequestDto> = ConnectionDto(),
     val latestOpinionatedReviews: ConnectionDto<OpinionDto> = ConnectionDto(),
@@ -53,7 +60,7 @@ internal data class PullRequestBodyDto(
                 "COMMENTED" -> ReviewerState.COMMENTED
                 else -> return@mapNotNull null
             }
-            Reviewer(author.login, author.avatarUrl, state)
+            Reviewer(author.login, author.avatarUrl, state, id = author.id)
         }
         // A re-requested reviewer appears in both; the pending request is what matters now.
         return requested + reviewed.filter { r -> requested.none { it.name == r.name } }
@@ -68,7 +75,48 @@ internal data class ReviewRequestDto(val requestedReviewer: JsonObject? = null)
 
 private fun JsonObject.toReviewer(state: ReviewerState): Reviewer? {
     val name = (this["login"] ?: this["name"]) as? JsonPrimitive ?: return null
-    return Reviewer(name.content, (this["avatarUrl"] as? JsonPrimitive)?.contentOrNull, state)
+    return Reviewer(name.content, (this["avatarUrl"] as? JsonPrimitive)?.contentOrNull, state,
+        id = (this["id"] as? JsonPrimitive)?.contentOrNull, isTeam = typename() == "Team")
+}
+
+@Serializable
+internal data class IdDto(val id: String)
+
+@Serializable
+internal data class HeadRepositoryDto(val nameWithOwner: String, val url: String, val sshUrl: String) {
+    fun toModel() = HeadRepository(nameWithOwner, url, sshUrl)
+}
+
+@Serializable
+internal data class BaseRepositoryDto(
+    val viewerPermission: String? = null,
+    val mergeCommitAllowed: Boolean = false,
+    val squashMergeAllowed: Boolean = false,
+    val rebaseMergeAllowed: Boolean = false,
+    val viewerDefaultMergeMethod: String? = null,
+    val deleteBranchOnMerge: Boolean = false,
+) {
+    fun toModel() = RepositoryMergeSettings(
+        allowedMergeMethods = buildSet {
+            if (mergeCommitAllowed) add(MergeMethod.MERGE)
+            if (squashMergeAllowed) add(MergeMethod.SQUASH)
+            if (rebaseMergeAllowed) add(MergeMethod.REBASE)
+        },
+        defaultMergeMethod = MergeMethod.entries.firstOrNull { it.name == viewerDefaultMergeMethod },
+        deleteBranchOnMerge = deleteBranchOnMerge,
+        viewerPermission = viewerPermission,
+    )
+}
+
+@Serializable
+internal data class TeamsOrganization(val teams: ConnectionDto<TeamDto>)
+
+@Serializable
+internal data class TeamsData(val organization: TeamsOrganization? = null)
+
+@Serializable
+internal data class TeamDto(val id: String, val name: String, val slug: String) {
+    fun toModel() = Team(id, name, slug)
 }
 
 @Serializable

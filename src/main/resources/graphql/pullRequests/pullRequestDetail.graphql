@@ -12,19 +12,29 @@ query PullRequestDetail($owner: String!, $name: String!, $number: Int!, $after: 
       baseRefOid
       mergeable
       mergeStateStatus
+      headRef { id }
+      headRepository { nameWithOwner url sshUrl }
+      baseRepository {
+        viewerPermission
+        mergeCommitAllowed
+        squashMergeAllowed
+        rebaseMergeAllowed
+        viewerDefaultMergeMethod
+        deleteBranchOnMerge
+      }
       commitCount: commits { totalCount }
       reviewRequests(first: 20) {
         nodes {
           requestedReviewer {
             __typename
-            ... on User { login avatarUrl url }
-            ... on Bot { login avatarUrl url }
-            ... on Team { name avatarUrl url }
+            ... on User { id login avatarUrl url }
+            ... on Bot { id login avatarUrl url }
+            ... on Team { id name avatarUrl url }
           }
         }
       }
       latestOpinionatedReviews(first: 20) {
-        nodes { state author { login avatarUrl url } }
+        nodes { state author { login avatarUrl url ... on User { id } } }
       }
       closingIssuesReferences(first: 10) {
         nodes { number title url state repository { nameWithOwner } }

@@ -30,11 +30,21 @@
         "headRefOid": "0123456789abcdef0123456789abcdef01234567",
         "mergeable": "MERGEABLE",
         "mergeStateStatus": "BLOCKED",
+        "headRef": { "id": "REF_dark_mode" },
+        "headRepository": { "nameWithOwner": "octo/hello", "url": "https://github.com/octo/hello", "sshUrl": "git@github.com:octo/hello.git" },
+        "baseRepository": {
+          "viewerPermission": "WRITE",
+          "mergeCommitAllowed": true,
+          "squashMergeAllowed": true,
+          "rebaseMergeAllowed": false,
+          "viewerDefaultMergeMethod": "SQUASH",
+          "deleteBranchOnMerge": false
+        },
         "commitCount": { "totalCount": 3 },
         "reviewRequests": {
           "nodes": [
-            { "requestedReviewer": { "__typename": "User", "login": "hubot", "avatarUrl": "https://avatars.example.invalid/h", "url": "https://github.com/hubot" } },
-            { "requestedReviewer": { "__typename": "Team", "name": "design", "avatarUrl": null, "url": "https://github.com/orgs/octo/teams/design" } },
+            { "requestedReviewer": { "__typename": "User", "id": "U_hubot", "login": "hubot", "avatarUrl": "https://avatars.example.invalid/h", "url": "https://github.com/hubot" } },
+            { "requestedReviewer": { "__typename": "Team", "id": "T_design", "name": "design", "avatarUrl": null, "url": "https://github.com/orgs/octo/teams/design" } },
             { "requestedReviewer": null }
           ]
         },

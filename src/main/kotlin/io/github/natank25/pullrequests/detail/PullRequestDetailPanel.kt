@@ -26,6 +26,21 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.ReviewEvent
+import io.github.natank25.api.GitHubApiException
+import io.github.natank25.api.model.IssueChanges
+import io.github.natank25.api.model.Milestone
+import io.github.natank25.api.model.MilestoneChange
+import io.github.natank25.issues.IssuesRepository
+import io.github.natank25.pullrequests.edit.PullRequestAvailability
+import io.github.natank25.pullrequests.edit.PullRequestOperations
+import io.github.natank25.ui.ChooserPopups
+import io.github.natank25.ui.notifyFailure
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import com.intellij.ide.ui.laf.darcula.ui.DarculaButtonUI
+import java.util.Optional
+import javax.swing.Box
+import javax.swing.JButton
 import io.github.natank25.api.model.Check
 import io.github.natank25.api.model.CheckState
 import io.github.natank25.api.model.PullRequest
@@ -299,11 +314,12 @@ class PullRequestDetailPanel(
         return MyMessageBundle.message(key, state, pr.number, author, detail.commitCount, pr.baseRefName, pr.headLabel)
     }
 
-    /** Merge state, then the checks of the head commit, each with a link to its details. */
+    /** Merge state, then the checks of the head commit, each with a link to its details, then what can be done. */
     private fun statusBox(detail: PullRequestDetail): JComponent? {
         val merge = PullRequestStatus.merge(detail)
         val checks = PullRequestStatus.checks(detail.checks)
-        if (merge == null && checks == null) return null
+        val buttons = actionButtons(detail)
+        if (merge == null && checks == null && buttons == null) return null
         val box = JPanel(VerticalLayout(JBUI.scale(4))).apply {
             isOpaque = false
             border = JBUI.Borders.compound(JBUI.Borders.customLine(JBColor.border()), JBUI.Borders.empty(8, 10))
@@ -311,7 +327,42 @@ class PullRequestDetailPanel(
         merge?.let { box.add(statusLabel(it)) }
         checks?.let { box.add(statusLabel(it)) }
         PullRequestStatus.sortedChecks(detail.checks).forEach { box.add(checkRow(it)) }
+        buttons?.let(box::add)
         return box
+    }
+
+    /** Merge, Ready for Review, Update Branch, Delete Branch, Close / Reopen and Convert to Draft, as allowed. */
+    private fun actionButtons(detail: PullRequestDetail): JComponent? {
+        val can = PullRequestAvailability.of(detail, repo)
+        val pr = detail.pullRequest
+        val row = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyTop(4)
+        }
+        fun button(key: String, primary: Boolean = false, onClick: (JComponent) -> Unit) {
+            if (row.componentCount > 0) row.add(Box.createHorizontalStrut(JBUI.scale(8)))
+            row.add(JButton(MyMessageBundle.message(key)).apply {
+                if (primary) putClientProperty(DarculaButtonUI.DEFAULT_STYLE_KEY, true)
+                addActionListener { onClick(this) }
+            })
+        }
+        if (can.merge) button("pr.action.merge", primary = true) { PullRequestOperations.merge(project, repo, detail) }
+        if (can.markReady) button("pr.action.ready", primary = true) {
+            PullRequestOperations.launch(project, pr.number) { setDraft(repo, pr, false) }
+        }
+        if (can.updateBranch) button("pr.action.update.branch") { owner ->
+            val choices = listOf(false, true)
+            ChooserPopups.singleSelect(owner, MyMessageBundle.message("pr.action.update.branch"), choices, text = { rebase ->
+                MyMessageBundle.message(if (rebase) "pr.update.branch.rebase" else "pr.update.branch.merge")
+            }) { rebase -> PullRequestOperations.updateBranch(project, repo, detail, rebase) }
+        }
+        if (can.deleteBranch) button("pr.action.delete.branch") { PullRequestOperations.deleteBranch(project, repo, detail) }
+        if (can.convertToDraft) button("pr.action.draft") {
+            PullRequestOperations.launch(project, pr.number) { setDraft(repo, pr, true) }
+        }
+        if (can.close) button("pr.action.close") { PullRequestOperations.launch(project, pr.number) { setOpen(repo, pr, false) } }
+        if (can.reopen) button("pr.action.reopen") { PullRequestOperations.launch(project, pr.number) { setOpen(repo, pr, true) } }
+        return row.takeIf { it.componentCount > 0 }
     }
 
     private fun statusLabel(line: PullRequestStatus.Line) = JBLabel(line.text, levelIcon(line.level), JBLabel.LEADING).apply {
@@ -353,10 +404,19 @@ class PullRequestDetailPanel(
     private fun renderSidebar(detail: PullRequestDetail) {
         val pr = detail.pullRequest
         sidebar.removeAll()
-        fun section(title: String) = sidebar.add(JBLabel(title).apply {
-            font = JBFont.small().asBold()
-            foreground = NamedColorUtil.getInactiveTextColor()
+        val canEdit = PullRequestAvailability.of(detail, repo).editMetadata
+        fun section(title: String, edit: ((JComponent) -> Unit)? = null) = sidebar.add(BorderLayoutPanel().apply {
+            isOpaque = false
             border = JBUI.Borders.emptyTop(if (sidebar.componentCount == 0) 0 else 10)
+            addToCenter(JBLabel(title).apply {
+                font = JBFont.small().asBold()
+                foreground = NamedColorUtil.getInactiveTextColor()
+            })
+            if (canEdit && edit != null) {
+                lateinit var link: ActionLink
+                link = ActionLink(MyMessageBundle.message("issue.detail.sidebar.edit")) { edit(link) }
+                addToRight(link)
+            }
         })
         fun none() = sidebar.add(JBLabel(MyMessageBundle.message("issue.detail.sidebar.none")).apply { foreground = NamedColorUtil.getInactiveTextColor() })
         fun person(login: String, avatarUrl: String?, stateIcon: Icon? = null, tooltip: String? = null) {
@@ -370,7 +430,7 @@ class PullRequestDetailPanel(
             sidebar.add(row)
         }
 
-        section(MyMessageBundle.message("pr.detail.sidebar.reviewers"))
+        section(MyMessageBundle.message("pr.detail.sidebar.reviewers")) { editReviewers(it, detail) }
         if (detail.reviewers.isEmpty()) none()
         detail.reviewers.forEach { reviewer ->
             val (icon, text) = when (reviewer.state) {
@@ -381,13 +441,13 @@ class PullRequestDetailPanel(
             }
             person(reviewer.name, reviewer.avatarUrl, icon, text)
         }
-        section(MyMessageBundle.message("filter.assignee"))
+        section(MyMessageBundle.message("filter.assignee")) { editAssignees(it, pr) }
         if (pr.assignees.isEmpty()) none()
         pr.assignees.forEach { person(it.login, it.avatarUrl) }
-        section(MyMessageBundle.message("issue.detail.sidebar.labels"))
+        section(MyMessageBundle.message("issue.detail.sidebar.labels")) { editLabels(it, pr) }
         if (pr.labels.isEmpty()) none()
         pr.labels.forEach { sidebar.add(LabelChips(maxChips = 1).apply { labels = listOf(it) }) }
-        section(MyMessageBundle.message("issue.filter.milestone"))
+        section(MyMessageBundle.message("issue.filter.milestone")) { editMilestone(it, pr) }
         pr.milestone?.let { sidebar.add(JBLabel(plainForSwing(it.title))) } ?: none()
         if (detail.closingIssues.isNotEmpty()) {
             section(MyMessageBundle.message("pr.detail.sidebar.closes"))
@@ -405,6 +465,75 @@ class PullRequestDetailPanel(
         sidebar.revalidate()
         sidebar.repaint()
     }
+
+    /** Loads repository metadata in the background, then shows a picker on the EDT. */
+    private fun <T> withMetadata(load: suspend () -> T, show: (T) -> Unit) {
+        scope.launch {
+            try {
+                val data = load()
+                withContext(Dispatchers.EDT) { show(data) }
+            } catch (e: GitHubApiException) {
+                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("pr.change.failed", file.number), e.error) }
+            }
+        }
+    }
+
+    private val issues get() = project.service<IssuesRepository>()
+
+    /** Users who can be assigned and the organization's teams, without the author, who cannot review their own. */
+    private fun editReviewers(owner: JComponent, detail: PullRequestDetail) = withMetadata({
+        coroutineScope {
+            val users = async { issues.assignableUsers(repo) }
+            val teams = async { repository.teams(repo) }
+            users.await() to teams.await()
+        }
+    }) { (users, teams) ->
+        val pr = detail.pullRequest
+        val choices = users.filter { it.id != null && it.login != pr.author?.login }.map { ReviewerChoice(it.id!!, it.login, false) } +
+            teams.map { ReviewerChoice(it.id, it.slug, true) }
+        val requested = detail.reviewers.filter { it.state == ReviewerState.REQUESTED }.mapNotNull { it.id }.toSet()
+        ChooserPopups.multiSelect(owner, MyMessageBundle.message("pr.detail.sidebar.reviewers"), choices,
+            choices.filter { it.id in requested }.toSet(), { if (it.isTeam) "${repo.owner}/${it.name}" else it.name }) { chosen ->
+            if (chosen.map { it.id }.toSet() == requested) return@multiSelect
+            PullRequestOperations.launch(project, pr.number) {
+                requestReviews(repo, pr, chosen.filterNot { it.isTeam }.map { it.id }, chosen.filter { it.isTeam }.map { it.id })
+            }
+        }
+    }
+
+    private data class ReviewerChoice(val id: String, val name: String, val isTeam: Boolean)
+
+    private fun editLabels(owner: JComponent, pr: PullRequest) = withMetadata({ issues.labels(repo) }) { labels ->
+        val byId = labels.associateBy { it.id }
+        val current = pr.labels.map { it.id }.toSet()
+        ChooserPopups.multiSelect(owner, MyMessageBundle.message("issue.detail.sidebar.labels"), labels.map { it.id }, current,
+            { byId.getValue(it).name }) { chosen ->
+            if (chosen != current) update(pr, IssueChanges(labelIds = labels.filter { it.id in chosen }.map { it.id }))
+        }
+    }
+
+    private fun editAssignees(owner: JComponent, pr: PullRequest) = withMetadata({ issues.assignableUsers(repo) }) { users ->
+        val withIds = users.filter { it.id != null }
+        val current = withIds.filter { user -> pr.assignees.any { it.login == user.login } }.map { it.id!! }.toSet()
+        val byId = withIds.associateBy { it.id!! }
+        ChooserPopups.multiSelect(owner, MyMessageBundle.message("filter.assignee"), withIds.map { it.id!! }, current,
+            { byId.getValue(it).login }) { chosen ->
+            if (chosen != current) update(pr, IssueChanges(assigneeIds = withIds.filter { it.id in chosen }.map { it.id!! }))
+        }
+    }
+
+    private fun editMilestone(owner: JComponent, pr: PullRequest) = withMetadata({ issues.openMilestones(repo) }) { milestones ->
+        val choices: List<Milestone?> = listOf(null) + milestones
+        ChooserPopups.singleSelect(owner, MyMessageBundle.message("issue.filter.milestone"), choices.map { Optional.ofNullable(it) },
+            { it.orElse(null)?.title ?: MyMessageBundle.message("issue.filter.no.milestone") }) { chosen ->
+            val milestone = chosen.orElse(null)
+            if (milestone?.id == pr.milestone?.id) return@singleSelect
+            update(pr, IssueChanges(milestone = milestone?.let { MilestoneChange.Set(it.id) } ?: MilestoneChange.Clear))
+        }
+    }
+
+    private fun update(pr: PullRequest, changes: IssueChanges) =
+        PullRequestOperations.launch(project, pr.number) { update(repo, pr, changes) }
 
     private fun postComment(body: String) = submit { viewModel.addComment(body) }
 

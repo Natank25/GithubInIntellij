@@ -67,8 +67,17 @@ data class Check(
 
 enum class CheckState { SUCCESS, FAILURE, PENDING, NEUTRAL }
 
-/** Where one reviewer stands: asked and not yet answered, or their latest approving / blocking review. */
-data class Reviewer(val name: String, val avatarUrl: String?, val state: ReviewerState)
+/**
+ * Where one reviewer stands: asked and not yet answered, or their latest approving / blocking review. [id] is the
+ * user's or team's node ID (null if GitHub did not send it), [isTeam] tells a team from a user or bot.
+ */
+data class Reviewer(
+    val name: String,
+    val avatarUrl: String?,
+    val state: ReviewerState,
+    val id: String? = null,
+    val isTeam: Boolean = false,
+)
 
 enum class ReviewerState { REQUESTED, APPROVED, CHANGES_REQUESTED, COMMENTED }
 
@@ -95,6 +104,46 @@ data class PullRequestDetail(
     val checks: List<Check>,
     /** Oldest first. */
     val timeline: List<TimelineItem>,
+    /** The head branch's ref node ID, for "Delete branch"; null once the branch is deleted. */
+    val headRefId: String? = null,
+    /** Where the head branch lives; null when that repository was deleted. */
+    val headRepository: HeadRepository? = null,
+    val repositorySettings: RepositoryMergeSettings = RepositoryMergeSettings(),
+)
+
+/** The repository a pull request's head branch lives in: the base repository itself or a fork. */
+data class HeadRepository(val nameWithOwner: String, val url: String, val sshUrl: String)
+
+/** How GitHub can merge a pull request, as `PullRequestMergeMethod`. */
+enum class MergeMethod { MERGE, SQUASH, REBASE }
+
+/** The base repository's merge settings and what the viewer may do there. */
+data class RepositoryMergeSettings(
+    val allowedMergeMethods: Set<MergeMethod> = emptySet(),
+    /** The method GitHub's merge button offers the viewer first. */
+    val defaultMergeMethod: MergeMethod? = null,
+    /** GitHub deletes the head branch itself after a merge. */
+    val deleteBranchOnMerge: Boolean = false,
+    /** `RepositoryPermission`: ADMIN, MAINTAIN, WRITE, TRIAGE or READ; null when unknown. */
+    val viewerPermission: String? = null,
+) {
+    /** Merge, update and delete branches. */
+    val viewerCanWrite: Boolean get() = viewerPermission in setOf("ADMIN", "MAINTAIN", "WRITE")
+
+    /** Labels, assignees, milestone and reviewers. */
+    val viewerCanTriage: Boolean get() = viewerCanWrite || viewerPermission == "TRIAGE"
+}
+
+/** A team of the repository's organization, which can be asked for a review. */
+data class Team(val id: String, val name: String, val slug: String)
+
+/** What "Merge" sends: [title] and [body] are the merge commit's (null for GitHub's default); rebase ignores both. */
+data class MergeRequest(
+    val method: MergeMethod,
+    val title: String?,
+    val body: String?,
+    /** GitHub refuses the merge if the head moved since: someone pushed after the dialog opened. */
+    val expectedHeadOid: String,
 )
 
 /** Which side of a diff a review thread is on: the base (LEFT, removed lines) or the head (RIGHT). */

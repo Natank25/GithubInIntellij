@@ -1,6 +1,11 @@
 package io.github.natank25.api
 
+import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.IssueComment
+import io.github.natank25.api.model.MergeMethod
+import io.github.natank25.api.model.MergeRequest
+import io.github.natank25.api.model.RepositoryMergeSettings
+import io.github.natank25.api.model.Team
 import io.github.natank25.api.model.NewReviewComment
 import io.github.natank25.api.model.Page
 import io.github.natank25.api.model.PendingReview
@@ -13,6 +18,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /** Pull request reads against one server. Stateless; caching lives in `PullRequestsRepository`. */
 class PullRequestsApi(private val client: GitHubGraphQLClient) {
@@ -67,6 +73,9 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
             closingIssues = body.closingIssuesReferences.nodes.map { it.toModel() },
             checks = body.checksModel(),
             timeline = nodes.mapNotNull(::parseTimelineItem),
+            headRefId = body.headRef?.id,
+            headRepository = body.headRepository?.toModel(),
+            repositorySettings = body.baseRepository?.toModel() ?: RepositoryMergeSettings(),
         )
     }
 
@@ -137,6 +146,66 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
      */
     suspend fun submitReview(pullRequestId: String, event: ReviewEvent, body: String) {
         addReview(pullRequestId, event = event, body = body.ifBlank { null })
+    }
+
+    /** Merges the pull request; fails if its head is no longer [MergeRequest.expectedHeadOid]. */
+    suspend fun merge(pullRequestId: String, request: MergeRequest) {
+        client.query("pullRequests/mergePullRequest", buildJsonObject { put("input", mergeInput(pullRequestId, request)) },
+            JsonObject.serializer())
+    }
+
+    suspend fun setDraft(pullRequestId: String, draft: Boolean) {
+        client.query(if (draft) "pullRequests/convertToDraft" else "pullRequests/markReadyForReview",
+            buildJsonObject { put("pullRequestId", pullRequestId) }, JsonObject.serializer())
+    }
+
+    suspend fun setOpen(pullRequestId: String, open: Boolean) {
+        client.query(if (open) "pullRequests/reopenPullRequest" else "pullRequests/closePullRequest",
+            buildJsonObject { put("pullRequestId", pullRequestId) }, JsonObject.serializer())
+    }
+
+    /** Replaces the requested reviewers with these users and teams. */
+    suspend fun requestReviews(pullRequestId: String, userIds: List<String>, teamIds: List<String>) {
+        client.query("pullRequests/requestReviews", buildJsonObject {
+            put("pullRequestId", pullRequestId)
+            putJsonArray("userIds") { userIds.forEach(::add) }
+            putJsonArray("teamIds") { teamIds.forEach(::add) }
+        }, JsonObject.serializer())
+    }
+
+    /** Labels, assignees and milestone, as for issues; only the changed fields are sent. */
+    suspend fun update(pullRequestId: String, changes: IssueChanges) {
+        val issueInput = IssuesApi.updateInput(pullRequestId, changes)
+        val input = buildJsonObject {
+            put("pullRequestId", pullRequestId)
+            issueInput.filterKeys { it != "id" }.forEach { (key, value) -> put(key, value) }
+        }
+        client.query("pullRequests/updatePullRequest", buildJsonObject { put("input", input) }, JsonObject.serializer())
+    }
+
+    /** Brings the base branch's new commits into the head branch, by a merge commit or a rebase. */
+    suspend fun updateBranch(pullRequestId: String, expectedHeadOid: String, rebase: Boolean) {
+        client.query("pullRequests/updateBranch", buildJsonObject {
+            put("pullRequestId", pullRequestId)
+            put("expectedHeadOid", expectedHeadOid)
+            put("updateMethod", if (rebase) "REBASE" else "MERGE")
+        }, JsonObject.serializer())
+    }
+
+    suspend fun deleteRef(refId: String) {
+        client.query("pullRequests/deleteRef", buildJsonObject { put("refId", refId) }, JsonObject.serializer())
+    }
+
+    /** The teams of the organization [owner]; empty when [owner] is a user or the token cannot read them. */
+    suspend fun teams(owner: String): List<Team> = try {
+        IssuesApi.fetchAll { after ->
+            client.query("repository/teams", buildJsonObject {
+                put("owner", owner)
+                put("after", after)
+            }, TeamsData.serializer()).organization?.teams ?: ConnectionDto()
+        }.map { it.toModel() }
+    } catch (_: GitHubApiException) {
+        emptyList()
     }
 
     /** The paths of the pull request's files the viewer marked as viewed. */
@@ -227,6 +296,17 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
         })
     }, AddReviewData.serializer()).addPullRequestReview?.pullRequestReview?.id
         ?: throw GitHubApiException(GitHubApiError.GraphQL(listOf("GitHub did not return the new review")))
+}
+
+/** `MergePullRequestInput`: GitHub's default title and message when [MergeRequest.title] / [MergeRequest.body] are null. */
+internal fun mergeInput(pullRequestId: String, request: MergeRequest): JsonObject = buildJsonObject {
+    put("pullRequestId", pullRequestId)
+    put("mergeMethod", request.method.name)
+    put("expectedHeadOid", request.expectedHeadOid)
+    if (request.method != MergeMethod.REBASE) {
+        request.title?.takeIf { it.isNotBlank() }?.let { put("commitHeadline", it) }
+        request.body?.takeIf { it.isNotBlank() }?.let { put("commitBody", it) }
+    }
 }
 
 /** What a submitted review says, as GitHub's `PullRequestReviewEvent`. */

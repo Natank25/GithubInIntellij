@@ -19,7 +19,8 @@ bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git lo
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
 Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
 `docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) and P2 (the pull request tab, with
-approve / request changes) are done, and P5 (code review) is written and waits for a manual check in `runIde`
+approve / request changes) are done, P3 (actions and checkout) is in progress on the `p3` branch (P3a, the
+actions, is written), and P5 (code review) is written and waits for a manual check in `runIde`
 (Files Changed with viewed checkmarks, conversations in the diff, outdated conversations, suggested changes,
 writing a review). `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
@@ -102,6 +103,11 @@ Packages:
   `PullRequestDetailViewModel`, `PullRequestDetailPanel` (reuses the issue view's `TimelineViews` and
   `CommentComposer`), `PullRequestStatus` (merge and checks lines), `NumberLinks` (`#N` to the issue or PR tab).
   Pull request events are `TimelineItem` subtypes, parsed in `api/PullRequestDetailDtos`.
+- `pullrequests/edit/`: changing a pull request: `PullRequestOptions` (`MergeOptions`: allowed methods, the
+  remembered one, default titles; `PullRequestAvailability`: which buttons the tab shows, from permissions and
+  state), `MergeDialog`, `PullRequestOperations` (merge, update and delete branch, background changes with a
+  failure notification; shared by the tab and the actions) and the registered actions `GHInPlace.PullRequest.Merge`,
+  `.MarkReady`, `.ConvertToDraft`, `.Close`, `.Reopen`.
 - `pullrequests/review/`: code review. `PullRequestChangesLoader` (fetch `refs/pull/N/head` and the base branch
   when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
   fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the

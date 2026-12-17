@@ -88,6 +88,15 @@ N is an issue or a pull request and open the matching tab.
 
 ## P3: actions and checkout
 
+In three parts on the `p3` branch: P3a, the actions (mutations, merge box, sidebar edits); P3b, check out and Open
+in Worktree; P3c, review mode.
+
+P3a written (2026-12-17), waiting for a manual check in `runIde`: `pullrequests/edit/` and buttons in the tab's
+status box. Labels, assignees and milestone go through `updatePullRequest` (one call, like `updateIssue`), not the
+`Labelable` / `Assignable` mutations. Reviewers replace the pending requests (`requestReviews` with `union: false`);
+teams come from the owner organization and are left out when the token can't read them. Buttons follow the
+viewer's `viewerPermission` on the base repository and `viewerCanUpdate`.
+
 - Mutations: `mergePullRequest` (merge, squash or rebase, editable title and message, expected head SHA so a new
   push in between is refused), `markPullRequestReadyForReview`, `convertPullRequestToDraft`, `requestReviews`
   (users from `assignableUsers`, teams if the owner is an organization), `updatePullRequestBranch`, close /
@@ -111,7 +120,7 @@ N is an issue or a pull request and open the matching tab.
   when the repository's Git is too old for worktrees (checked from `git --version`, not Git4Idea's internal
   check). Later, as in the bundled plugin's submit popup: "Delete this worktree after submitting" when the
   project is such a worktree.
-: when the checked-out branch is a PR's head, an on/off switch
+- **Review mode in the editor** (added 2026-12-12): when the checked-out branch is a PR's head, an on/off switch
   (status bar widget and an action) shows the review in normal editor tabs, like the bundled plugin's review mode:
   threads, the gutter "+" and the comment toggle on the files the PR changed. Our own, on `collaborationTools`:
   `editor.showCodeReview(model, renderer)` with the P5 pieces (`ReviewDiffModel`, `ReviewInlayComponents`,

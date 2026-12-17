@@ -4,7 +4,11 @@ import io.github.natank25.api.model.Check
 import io.github.natank25.api.model.CheckState
 import io.github.natank25.api.model.ChecksState
 import io.github.natank25.api.model.ClosingIssue
+import io.github.natank25.api.model.IssueChanges
+import io.github.natank25.api.model.MergeMethod
+import io.github.natank25.api.model.MergeRequest
 import io.github.natank25.api.model.Mergeable
+import io.github.natank25.api.model.MilestoneChange
 import io.github.natank25.api.model.ReviewState
 import io.github.natank25.api.model.ReviewerState
 import io.github.natank25.api.model.TimelineItem
@@ -12,6 +16,8 @@ import io.github.natank25.api.model.PullRequestState
 import io.github.natank25.api.model.ReviewDecision
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -176,5 +182,97 @@ class PullRequestDetailApiTest {
         assertEquals(true, api.isPullRequest(repo, 7))
         assertEquals(false, api.isPullRequest(repo, 3))
         assertNull(api.isPullRequest(repo, 999))
+    }
+}
+
+class PullRequestActionsApiTest {
+    private val repo = RepoCoordinates(GitHubServer.GITHUB_COM, "octo", "hello")
+
+    private fun recording(answer: String = """{"data":{}}"""): Pair<FakeHttpExecutor, PullRequestsApi> {
+        val http = FakeHttpExecutor { ok(answer) }
+        return http to PullRequestsApi(testClient(http))
+    }
+
+    @Test
+    fun `detail carries the merge settings, the head branch and reviewer IDs`() = runBlocking {
+        val d = PullRequestsApi(testClient(FakeHttpExecutor { ok(fixture("pullRequestDetail.json")) })).pullRequestDetail(repo, 7)
+        assertEquals(setOf(MergeMethod.MERGE, MergeMethod.SQUASH), d.repositorySettings.allowedMergeMethods)
+        assertEquals(MergeMethod.SQUASH, d.repositorySettings.defaultMergeMethod)
+        assertTrue(d.repositorySettings.viewerCanWrite)
+        assertEquals("REF_dark_mode", d.headRefId)
+        assertEquals("git@github.com:octo/hello.git", d.headRepository?.sshUrl)
+        assertEquals(listOf("U_hubot" to false, "T_design" to true), d.reviewers.take(2).map { it.id to it.isTeam })
+    }
+
+    @Test
+    fun `merge sends the method, the expected head and the commit text`() = runBlocking {
+        val (http, api) = recording()
+        api.merge("PR_7", MergeRequest(MergeMethod.SQUASH, "Title (#7)", " ", "abc123"))
+        val input = http.requests.single().variables["input"]!!.jsonObject
+        assertTrue(http.requests.single().query.contains("mergePullRequest"))
+        assertEquals("PR_7", input["pullRequestId"]!!.jsonPrimitive.content)
+        assertEquals("SQUASH", input["mergeMethod"]!!.jsonPrimitive.content)
+        assertEquals("abc123", input["expectedHeadOid"]!!.jsonPrimitive.content)
+        assertEquals("Title (#7)", input["commitHeadline"]!!.jsonPrimitive.content)
+        assertFalse("a blank message leaves GitHub's default", "commitBody" in input)
+    }
+
+    @Test
+    fun `a rebase sends no commit text`() {
+        val input = mergeInput("PR_7", MergeRequest(MergeMethod.REBASE, "ignored", "ignored", "abc"))
+        assertEquals(setOf("pullRequestId", "mergeMethod", "expectedHeadOid"), input.keys)
+    }
+
+    @Test
+    fun `draft, ready, close and reopen use their mutations`() = runBlocking {
+        val (http, api) = recording()
+        api.setDraft("PR_7", true)
+        api.setDraft("PR_7", false)
+        api.setOpen("PR_7", false)
+        api.setOpen("PR_7", true)
+        assertEquals(
+            listOf("convertPullRequestToDraft", "markPullRequestReadyForReview", "closePullRequest", "reopenPullRequest"),
+            http.requests.map { r -> listOf("convertPullRequestToDraft", "markPullRequestReadyForReview", "closePullRequest", "reopenPullRequest").single { r.query.contains("$it(") } },
+        )
+        assertTrue(http.requests.all { it.variables["pullRequestId"]!!.jsonPrimitive.content == "PR_7" })
+    }
+
+    @Test
+    fun `requesting reviews replaces users and teams`() = runBlocking {
+        val (http, api) = recording()
+        api.requestReviews("PR_7", listOf("U_1"), listOf("T_1", "T_2"))
+        val request = http.requests.single()
+        assertTrue(request.query.contains("union: false"))
+        assertEquals(listOf("U_1"), request.variables["userIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("T_1", "T_2"), request.variables["teamIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
+    fun `labels and milestone go through updatePullRequest with pullRequestId`() = runBlocking {
+        val (http, api) = recording()
+        api.update("PR_7", IssueChanges(labelIds = listOf("L_1"), milestone = MilestoneChange.Clear))
+        val input = http.requests.single().variables["input"]!!.jsonObject
+        assertEquals(setOf("pullRequestId", "labelIds", "milestoneId"), input.keys)
+        assertEquals("PR_7", input["pullRequestId"]!!.jsonPrimitive.content)
+        assertEquals(JsonNull, input["milestoneId"])
+    }
+
+    @Test
+    fun `update branch and delete branch`() = runBlocking {
+        val (http, api) = recording()
+        api.updateBranch("PR_7", "abc", rebase = true)
+        api.deleteRef("REF_1")
+        val (update, delete) = http.requests
+        assertEquals("REBASE", update.variables["updateMethod"]!!.jsonPrimitive.content)
+        assertEquals("abc", update.variables["expectedHeadOid"]!!.jsonPrimitive.content)
+        assertEquals("REF_1", delete.variables["refId"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `teams of an organization, none for a user`() = runBlocking {
+        val (_, org) = recording("""{"data":{"organization":{"teams":{"pageInfo":{"hasNextPage":false},"nodes":[{"id":"T_1","name":"Design","slug":"design"}]}}}}""")
+        assertEquals(listOf("design"), org.teams("octo").map { it.slug })
+        val (_, user) = recording("""{"data":{"organization":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to an Organization"}]}""")
+        assertEquals(emptyList<Any>(), user.teams("someone"))
     }
 }

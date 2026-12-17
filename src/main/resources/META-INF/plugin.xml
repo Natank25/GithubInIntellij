@@ -89,10 +89,21 @@
         <action id="GHInPlace.PullRequest.Open" class="io.github.natank25.pullrequests.list.OpenPullRequestAction"/>
         <action id="GHInPlace.PullRequest.OpenInBrowser" class="io.github.natank25.pullrequests.list.OpenPullRequestInBrowserAction"/>
         <action id="GHInPlace.PullRequest.CopyLink" class="io.github.natank25.pullrequests.list.CopyPullRequestLinkAction"/>
+        <action id="GHInPlace.PullRequest.Merge" class="io.github.natank25.pullrequests.edit.MergePullRequestAction"/>
+        <action id="GHInPlace.PullRequest.MarkReady" class="io.github.natank25.pullrequests.edit.MarkReadyForReviewAction"/>
+        <action id="GHInPlace.PullRequest.ConvertToDraft" class="io.github.natank25.pullrequests.edit.ConvertToDraftAction"/>
+        <action id="GHInPlace.PullRequest.Close" class="io.github.natank25.pullrequests.edit.ClosePullRequestAction"/>
+        <action id="GHInPlace.PullRequest.Reopen" class="io.github.natank25.pullrequests.edit.ReopenPullRequestAction"/>
         <group id="GHInPlace.PullRequestList.Popup">
             <reference ref="GHInPlace.PullRequest.Open"/>
             <reference ref="GHInPlace.PullRequest.OpenInBrowser"/>
             <reference ref="GHInPlace.PullRequest.CopyLink"/>
+            <separator/>
+            <reference ref="GHInPlace.PullRequest.Merge"/>
+            <reference ref="GHInPlace.PullRequest.MarkReady"/>
+            <reference ref="GHInPlace.PullRequest.ConvertToDraft"/>
+            <reference ref="GHInPlace.PullRequest.Close"/>
+            <reference ref="GHInPlace.PullRequest.Reopen"/>
         </group>
     </actions>
 </idea-plugin>

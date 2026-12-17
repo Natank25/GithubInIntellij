@@ -6,6 +6,12 @@
 
 ### Added
 
+- Pull request actions: Merge (merge commit, squash or rebase, only those the repository allows; the last one
+  used is preselected; editable commit title and message; optionally deletes the branch), Ready for Review,
+  Convert to Draft, Close and Reopen, in the list's right-click menu and as buttons in the pull request tab, which
+  also offers Update Branch (merge or rebase) when the branch is behind and Delete Branch once merged or closed
+- The pull request tab's sidebar edits reviewers (users and the organization's teams), assignees, labels and the
+  milestone
 - "Open" at the top of the issue and pull request lists' right-click menus, opening the item in its tab
 - Writing a review in the diff viewer, with the bundled GitHub plugin's review UI: the "+" in the gutter (drag
   over several lines for a range) opens a comment that starts a review, joins your pending review, or is posted
