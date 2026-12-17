@@ -115,6 +115,12 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private val filterError = JBLabel().apply { foreground = NamedColorUtil.getErrorForeground() }
     private val roadmapNote = JBLabel(MyMessageBundle.message("board.view.roadmap")).apply { foreground = NamedColorUtil.getInactiveTextColor() }
     private val viewTabs = JBTabbedPane()
+
+    /** The current view: its settings row, then the board or table. It sits in the selected view's tab. */
+    private val viewPanel = BorderLayoutPanel()
+
+    /** Holds the view tabs, or [viewPanel] alone while there are none (loading, errors). */
+    private val body = BorderLayoutPanel()
     private var viewTabsKey: List<Any?> = emptyList()
     private val saveLink = ActionLink(MyMessageBundle.message("board.view.save")) { viewModel?.save() }.apply {
         toolTipText = MyMessageBundle.message("board.view.save.tooltip")
@@ -145,12 +151,15 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     val preferredFocus: JComponent get() = filterField.textEditor
 
     init {
-        addToTop(toolbar())
+        addToTop(projectRow())
         center.add(JBScrollPane(columnsPanel, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED)
             .apply { border = JBUI.Borders.empty() }, BOARD)
         center.add(tableView.component, TABLE)
         center.add(message, MESSAGE)
-        addToCenter(center)
+        viewPanel.addToTop(viewRow())
+        viewPanel.addToCenter(center)
+        body.addToCenter(viewPanel)
+        addToCenter(body)
         showMessage(MyMessageBundle.message("board.loading"))
 
         projectCombo.addActionListener {
@@ -188,19 +197,20 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         })
     }
 
-    /** The project row, the view tabs, then the view's own settings and Save / Discard. */
-    private fun toolbar(): JComponent = JPanel(VerticalLayout(0)).apply {
-        fun row() = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(4)))
-        add(row().apply {
-            add(JBLabel(MyMessageBundle.message("board.project")))
-            add(projectCombo)
-            add(ActionLink(MyMessageBundle.message("list.action.refresh")) { viewModel?.load(refresh = true) })
-            add(ActionLink(MyMessageBundle.message("board.open.on.github")) {
-                viewModel?.state?.value?.project?.let { BrowserUtil.browse(it.url) }
-            })
-            add(loadingLabel)
+    private fun row() = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(4)))
+
+    private fun projectRow(): JComponent = row().apply {
+        add(JBLabel(MyMessageBundle.message("board.project")))
+        add(projectCombo)
+        add(ActionLink(MyMessageBundle.message("list.action.refresh")) { viewModel?.load(refresh = true) })
+        add(ActionLink(MyMessageBundle.message("board.open.on.github")) {
+            viewModel?.state?.value?.project?.let { BrowserUtil.browse(it.url) }
         })
-        add(viewTabs)
+        add(loadingLabel)
+    }
+
+    /** The view's own settings and Save / Discard, then the filter's error or the roadmap note. */
+    private fun viewRow(): JComponent = JPanel(VerticalLayout(0)).apply {
         add(row().apply {
             add(JBLabel(MyMessageBundle.message("board.layout")))
             add(layoutCombo)
@@ -308,13 +318,24 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             for (view in state.views) {
                 val name = view.name.ifBlank { MyMessageBundle.message("board.view.local") }
                 val title = if (state.isModified(view.id)) "$name \u2022" else name
-                viewTabs.addTab(plainForSwing(title), null, JPanel().apply { preferredSize = Dimension(0, 0) },
+                viewTabs.addTab(plainForSwing(title), null, BorderLayoutPanel(),
                     view.filter.takeIf { it.isNotBlank() }?.let { plainForSwing(MyMessageBundle.message("board.view.filter.tooltip", it)) })
             }
         }
         val index = state.views.indexOfFirst { it.id == state.viewId }
         if (index >= 0 && viewTabs.selectedIndex != index) viewTabs.selectedIndex = index
-        viewTabs.isVisible = state.views.isNotEmpty()
+        // The tabs share one view panel: it moves into the selected tab; without tabs it stands alone.
+        val host = if (state.views.isEmpty()) body else viewTabs.selectedComponent as? BorderLayoutPanel ?: body
+        if (state.views.isEmpty() && viewTabs.parent === body) {
+            body.removeAll()
+            body.addToCenter(viewPanel)
+        } else if (state.views.isNotEmpty() && viewTabs.parent !== body) {
+            body.removeAll()
+            body.addToCenter(viewTabs)
+        }
+        if (viewPanel.parent !== host) host.addToCenter(viewPanel)
+        body.revalidate()
+        body.repaint()
     }
 
     private fun showMessage(text: String) {
