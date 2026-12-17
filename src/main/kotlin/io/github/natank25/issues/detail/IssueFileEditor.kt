@@ -5,6 +5,7 @@ import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.fileEditor.FileEditorPolicy
 import com.intellij.openapi.fileEditor.FileEditorProvider
 import com.intellij.openapi.fileEditor.FileEditorState
+import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.UserDataHolderBase
@@ -24,7 +25,10 @@ class IssueFileEditorProvider : FileEditorProvider, DumbAware {
 
 class IssueFileEditor(project: Project, private val file: IssueVirtualFile) : UserDataHolderBase(), FileEditor {
     private val scope = project.service<PluginScope>().childScope()
-    private val panel = IssueDetailPanel(project, scope, file, this)
+    private val panel = IssueDetailPanel(project, scope, file.repo, file.number, this, onIssue = { issue ->
+        file.issue = issue
+        FileEditorManagerEx.getInstanceEx(project).updateFilePresentation(file)
+    })
 
     override fun getComponent(): JComponent = panel
     override fun getPreferredFocusedComponent(): JComponent = panel.preferredFocus

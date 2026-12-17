@@ -38,12 +38,19 @@ internal class TimelineViews(private val pane: () -> MarkdownPane, private val e
         val url: String?,
     )
 
-    fun commentCard(author: Actor?, createdAt: Instant, editedAt: Instant?, body: String, verb: String, actions: CommentActions): JComponent {
+    /** [onTask]: the body's task checkboxes can be ticked, and this gets the clicked one's index. */
+    fun commentCard(
+        author: Actor?, createdAt: Instant, editedAt: Instant?, body: String, verb: String, actions: CommentActions,
+        onTask: ((Int) -> Unit)? = null,
+    ): JComponent {
         val card = BorderLayoutPanel().apply {
             border = JBUI.Borders.compound(JBUI.Borders.customLine(JBColor.border()), JBUI.Borders.empty(8, 10))
             isOpaque = false
         }
-        val bodyPane = pane().apply { setMarkdown(body.ifBlank { "*${MyMessageBundle.message("issue.detail.no.description")}*" }) }
+        val bodyPane = pane().apply {
+            onTaskToggle = onTask
+            setMarkdown(body.ifBlank { "*${MyMessageBundle.message("issue.detail.no.description")}*" })
+        }
         val links = JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply { isOpaque = false }
         var openEditor: MarkdownEditor? = null
 

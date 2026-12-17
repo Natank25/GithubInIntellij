@@ -87,7 +87,10 @@ Packages:
   `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
 - `issues/detail/`: one issue per editor tab. `IssueVirtualFile` (get it from the `IssueFiles` service so each
   issue has one tab; open with `IssueEditorOpener`), `IssueFileEditorProvider`, `IssueDetailViewModel`,
-  `IssueDetailPanel`, `TimelineViews`, `CommentComposer`.
+  `IssueDetailPanel` (by repository and number, with a compact layout; ticks task checkboxes through `TaskLists`), `TimelineViews`, `CommentComposer`.
+- `issues/current/`: the "Current Issue" tool window: `CurrentIssuePanel` (follows `IssueBranches.currentIssue`, shows
+  `IssueDetailPanel` in its compact layout, links an issue to the branch), `CurrentIssueToolWindowFactory` (sliding
+  the first time) and `ShowCurrentIssueAction` (`GHInPlace.Issue.ShowCurrent`). The status bar widget opens it.
 - `issues/edit/`: `IssueFormModel` (new-issue form state: templates, validation, draft), `CreateIssueDialog`,
   and the registered actions `GHInPlace.Issue.Create`, `.Close`, `.CloseNotPlanned`, `.Reopen` (they read
   `IssueDataKeys.ISSUE` / `IssueDataKeys.REPO`, which the list and the issue view provide).

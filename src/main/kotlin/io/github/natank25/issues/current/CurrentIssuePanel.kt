@@ -1,0 +1,210 @@
+package io.github.natank25.issues.current
+
+import com.intellij.icons.AllIcons
+import com.intellij.ide.BrowserUtil
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DataSink
+import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.UiDataProvider
+import com.intellij.openapi.application.EDT
+import com.intellij.openapi.components.service
+import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
+import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.components.JBPanelWithEmptyText
+import com.intellij.util.ui.components.BorderLayoutPanel
+import git4idea.repo.GitRepository
+import git4idea.repo.GitRepositoryChangeListener
+import io.github.natank25.MyMessageBundle
+import io.github.natank25.api.GitHubApiException
+import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.api.model.Issue
+import io.github.natank25.issues.IssuesRepository
+import io.github.natank25.issues.detail.IssueDetailPanel
+import io.github.natank25.issues.detail.IssueEditorOpener
+import io.github.natank25.issues.list.IssueDataKeys
+import io.github.natank25.issues.vcs.CurrentIssue
+import io.github.natank25.issues.vcs.IssueBranches
+import io.github.natank25.pullrequests.detail.PullRequestEditorOpener
+import io.github.natank25.repo.GitHubRepoContext
+import io.github.natank25.ui.ChooserPopups
+import io.github.natank25.ui.notifyFailure
+import io.github.natank25.ui.plainForSwing
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import javax.swing.JComponent
+
+/**
+ * The "Current Issue" tool window: the issue of the checked-out branch in the issue view's compact layout, following
+ * branch switches. Without one, a way to link one.
+ */
+class CurrentIssuePanel(private val project: Project, private val scope: CoroutineScope, private val parent: Disposable) :
+    BorderLayoutPanel(), UiDataProvider {
+    private val branches = project.service<IssueBranches>()
+    private val repoContext = project.service<GitHubRepoContext>()
+    private val placeholder = JBPanelWithEmptyText()
+    private val body = BorderLayoutPanel()
+    private val gitChanges = MutableStateFlow(0)
+
+    /** What is shown: the issue's repository and number, or null for a message. */
+    private var shown: Pair<RepoCoordinates, Int>? = null
+    private var detail: IssueDetailPanel? = null
+    private var detailScope: CoroutineScope? = null
+    private var detailDisposable: Disposable? = null
+
+    val preferredFocus: JComponent get() = detail?.preferredFocus ?: this
+
+    init {
+        val toolbar = ActionManager.getInstance().createActionToolbar(PLACE, toolbarActions(), true).apply { targetComponent = this@CurrentIssuePanel }
+        addToTop(toolbar.component)
+        addToCenter(body)
+        body.addToCenter(placeholder)
+
+        project.messageBus.connect(scope).subscribe(GitRepository.GIT_REPO_CHANGE, GitRepositoryChangeListener { gitChanges.update { it + 1 } })
+        scope.launch(Dispatchers.EDT) {
+            combine(branches.currentIssue, repoContext.selected, gitChanges) { issue, repo, _ -> issue to repo }.collect { (issue, repo) -> show(issue, repo) }
+        }
+    }
+
+    override fun uiDataSnapshot(sink: DataSink) {
+        val (repo, _) = shown ?: return
+        sink[IssueDataKeys.REPO] = repo
+        sink[IssueDataKeys.ISSUE] = detail?.viewModel?.state?.value?.detail?.issue
+    }
+
+    private fun show(issue: CurrentIssue?, repo: RepoCoordinates?) {
+        if (issue != null && !issue.isPullRequest) {
+            showIssue(issue.repo, issue.number)
+            return
+        }
+        clearIssue()
+        val text = placeholder.emptyText.clear()
+        when {
+            repo == null -> text.appendText(MyMessageBundle.message("list.no.repository"))
+            issue != null -> {
+                text.appendText(MyMessageBundle.message("current.issue.pull.request", issue.number))
+                text.appendLine(MyMessageBundle.message("current.issue.open.pull.request"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
+                    PullRequestEditorOpener.open(project, issue.repo, issue.number)
+                }
+            }
+            else -> {
+                val branch = repoContext.gitRepositoryFor(repo)?.currentBranchName
+                if (branch == null) {
+                    text.appendText(MyMessageBundle.message("current.issue.no.branch"))
+                } else {
+                    text.appendText(MyMessageBundle.message("current.issue.none", branch))
+                    text.appendLine(MyMessageBundle.message("current.issue.link"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { linkIssue(repo, branch) }
+                }
+            }
+        }
+        placeholder.repaint()
+    }
+
+    private fun showIssue(repo: RepoCoordinates, number: Int) {
+        if (shown == repo to number) return
+        clearIssue()
+        shown = repo to number
+        val childScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
+        val disposable = Disposer.newDisposable(parent, "GH InPlace current issue #$number")
+        val panel = IssueDetailPanel(project, childScope, repo, number, disposable, compact = true)
+        detail = panel
+        detailScope = childScope
+        detailDisposable = disposable
+        body.removeAll()
+        body.addToCenter(panel)
+        body.revalidate()
+        body.repaint()
+    }
+
+    private fun clearIssue() {
+        if (shown == null) return
+        shown = null
+        detail = null
+        detailScope?.cancel()
+        detailScope = null
+        detailDisposable?.let(Disposer::dispose)
+        detailDisposable = null
+        body.removeAll()
+        body.addToCenter(placeholder)
+        body.revalidate()
+        body.repaint()
+    }
+
+    /** Picks one of the repository's open issues for [branch], from a searchable list. */
+    private fun linkIssue(repo: RepoCoordinates, branch: String) {
+        scope.launch(Dispatchers.EDT) {
+            val issues = try {
+                project.service<IssuesRepository>().recentOpenIssues(repo)
+            } catch (e: GitHubApiException) {
+                notifyFailure(project, MyMessageBundle.message("current.issue.link.failed"), e.error)
+                return@launch
+            }
+            ChooserPopups.singleSelect(this@CurrentIssuePanel, MyMessageBundle.message("current.issue.link.title", branch), issues,
+                { issue: Issue -> plainForSwing("#${issue.number} ${issue.title}") }) { issue ->
+                branches.remember(repo, branch, issue.number)
+            }
+        }
+    }
+
+    private fun toolbarActions() = DefaultActionGroup().apply {
+        add(object : DumbAwareAction(MyMessageBundle.message("list.action.refresh"), null, AllIcons.Actions.Refresh) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = detail != null
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                detail?.viewModel?.refresh()
+            }
+        })
+        add(object : DumbAwareAction(MyMessageBundle.message("current.issue.open.tab"), null, AllIcons.Actions.MoveToWindow) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = shown != null
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                shown?.let { (repo, number) -> IssueEditorOpener.open(project, repo, number) }
+            }
+        })
+        add(object : DumbAwareAction(MyMessageBundle.message("current.issue.open.browser"), null, AllIcons.General.Web) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = shown != null
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                shown?.let { (repo, number) -> BrowserUtil.browse("${repo.webUrl}/issues/$number") }
+            }
+        })
+        ActionManager.getInstance().getAction("GHInPlace.Issue.Close")?.let(::add)
+        addSeparator()
+        add(object : DumbAwareAction(MyMessageBundle.message("current.issue.link.other"), null, AllIcons.General.Add) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = currentBranch() != null
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                val (repo, branch) = currentBranch() ?: return
+                linkIssue(repo, branch)
+            }
+        })
+    }
+
+    private fun currentBranch(): Pair<RepoCoordinates, String>? {
+        val repo = repoContext.selected.value ?: return null
+        return repoContext.gitRepositoryFor(repo)?.currentBranchName?.let { repo to it }
+    }
+
+    companion object {
+        private const val PLACE = "GHInPlace.CurrentIssue"
+    }
+}

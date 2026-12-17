@@ -6,6 +6,13 @@
 
 ### Added
 
+- "Current Issue" tool window: the issue of the checked-out branch (title, state, labels, assignees, milestone,
+  description, comments and the comment box), following branch switches. It opens undocked over the editor from
+  the status bar widget, "Show Current Issue" (Alt+Shift+U, also in the Git menu) or its button; toolbar: Refresh,
+  Open in Tab, Open in Browser, Close Issue, Link Another Issue. On a branch without an issue, "Link an issue…"
+  picks one.
+- Issue view: the description's task checkboxes can be ticked, in the tab and the Current Issue window, by anyone
+  who may edit the issue.
 - Issue list: saved filters. "Saved Filters" in the toolbar applies one (a check marks the applied filter), saves
   the current filter under a name, renames and deletes them, and chooses which one the list opens with. They are
   kept IDE-wide.
