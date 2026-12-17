@@ -39,6 +39,7 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ItemContent
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectOption
@@ -190,11 +191,11 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
                 projectCombo.model = CollectionComboBoxModel(state.projects)
             }
             projectCombo.selectedItem = state.project
-            if ((fieldCombo.model as? CollectionComboBoxModel<SingleSelectField>)?.items != state.fields) {
-                fieldCombo.model = CollectionComboBoxModel(state.fields)
+            if ((fieldCombo.model as? CollectionComboBoxModel<SingleSelectField>)?.items != state.columnFields) {
+                fieldCombo.model = CollectionComboBoxModel(state.columnFields)
             }
             fieldCombo.selectedItem = state.field
-            fieldCombo.isVisible = state.fields.size > 1
+            fieldCombo.isVisible = state.columnFields.size > 1
             fieldLabel.isVisible = fieldCombo.isVisible
         } finally {
             updatingControls = false
@@ -401,7 +402,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         override fun getChildren(e: AnActionEvent?): Array<AnAction> {
             val item = selectedItem() ?: return AnAction.EMPTY_ARRAY
             val field = viewModel?.state?.value?.field ?: return AnAction.EMPTY_ARRAY
-            val current = item.optionId?.takeIf { id -> field.options.any { it.id == id } }
+            val current = item.optionId(field.id)?.takeIf { id -> field.options.any { it.id == id } }
             val targets: List<ProjectOption?> = listOf<ProjectOption?>(null) + field.options
             return targets.filter { it?.id != current }.map { option ->
                 object : DumbAwareAction() {
@@ -460,10 +461,10 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
 /** [BoardSource] for one repository, through [ProjectsRepository]. */
 internal class RepositoryBoardSource(private val repo: RepoCoordinates, private val repository: ProjectsRepository) : BoardSource {
     override suspend fun projects(refresh: Boolean) = repository.projects(repo, refresh)
-    override suspend fun fields(projectId: String, refresh: Boolean) = repository.singleSelectFields(repo.server, projectId, refresh)
-    override suspend fun items(projectId: String, fieldName: String) = repository.items(repo.server, projectId, fieldName)
-    override suspend fun setOption(projectId: String, itemId: String, fieldId: String, optionId: String?) =
-        repository.setOption(repo.server, projectId, itemId, fieldId, optionId)
+    override suspend fun fields(projectId: String, refresh: Boolean) = repository.fields(repo.server, projectId, refresh)
+    override suspend fun items(projectId: String) = repository.items(repo.server, projectId)
+    override suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?) =
+        repository.setValue(repo.server, projectId, itemId, fieldId, value)
     override fun rememberedProject() = repository.rememberedProject(repo)
     override fun rememberProject(projectId: String) = repository.rememberProject(repo, projectId)
     override fun rememberedField(projectId: String) = repository.rememberedField(projectId)

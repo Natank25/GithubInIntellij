@@ -48,6 +48,13 @@ What the roadmap asks for: a table view, editing the other field types, adding i
 
 ## G1: data
 
+Written (2026-12-17) on the `g1` branch. The schema was checked by introspection: items and fields come in the
+project's order (`orderBy: POSITION`, also the default), GitHub `Date`s are `yyyy-MM-dd`. GitHub has added
+multi-select fields (`ProjectV2MultiSelectField`, values set with `multiSelectOptionIds`); G1 reads and writes them
+too, and G4 gets a checkbox list for them. The board view model's `setValue` (optimistic, put back on failure)
+is what G4's editors will call. Values of GitHub's own fields (title, assignees, ...) are not kept: the table reads
+those from the item's content.
+
 - `projectFields.graphql` reads every field: `__typename`, `id`, `name`, `dataType`, plus options for single-select
   and `configuration { iterations { id title startDate duration } completedIterations { ... } }` for iteration
   fields.
@@ -147,6 +154,8 @@ What the roadmap asks for: a table view, editing the other field types, adding i
   date values, and which built-in fields come back in `fields`. Fixtures must follow GitHub's real answer.
 - **Scopes:** the `project` scope is needed for every change; the existing `MissingScopes` message covers it.
 - **Date picker:** the platform may have no public date picker; then dates are typed.
+- **GitHub Enterprise Server:** the queries name `ProjectV2MultiSelectField`; an older server without that type
+  would refuse the query. Not handled, since the plugin is used with github.com.
 
 ## Verification
 

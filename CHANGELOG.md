@@ -98,6 +98,8 @@
 
 ### Changed
 
+- Project board: switching the field used for columns no longer reloads the project, since every field's value
+  is loaded once.
 - The new-issue body, the comment box and comment editing use the IDE's Markdown editor: highlighting, its
   toolbar, and Editor / Split / Preview buttons above each box. The last choice applies to every box; until then
   the layout follows Settings > Languages & Frameworks > Markdown. The New Issue window is no longer modal, so the

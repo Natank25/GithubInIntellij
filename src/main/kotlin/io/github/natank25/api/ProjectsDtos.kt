@@ -1,17 +1,29 @@
 package io.github.natank25.api
 
+import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ItemContent
 import io.github.natank25.api.model.OptionColor
+import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
+import io.github.natank25.api.model.ProjectIteration
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
 import io.github.natank25.api.model.PullRequestState
-import io.github.natank25.api.model.SingleSelectField
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 @Serializable
 internal data class ProjectSummaryDto(val id: String, val number: Int, val title: String, val url: String, val closed: Boolean = false) {
@@ -39,9 +51,25 @@ internal data class ProjectOptionDto(val id: String, val name: String, val color
 }
 
 @Serializable
-internal data class SingleSelectFieldDto(val id: String, val name: String, val options: List<ProjectOptionDto> = emptyList()) {
-    fun toModel() = SingleSelectField(id, name, options.map { it.toModel() })
+internal data class ProjectIterationDto(val id: String, val title: String, val startDate: String, val duration: Int = 0) {
+    fun toModel(): ProjectIteration? = parseDate(startDate)?.let { ProjectIteration(id, title, it, duration) }
 }
+
+@Serializable
+internal data class IterationConfigurationDto(
+    val iterations: List<ProjectIterationDto> = emptyList(),
+    val completedIterations: List<ProjectIterationDto> = emptyList(),
+)
+
+@Serializable
+internal data class ProjectFieldDto(
+    val id: String? = null,
+    val name: String? = null,
+    val dataType: String? = null,
+    val options: List<ProjectOptionDto>? = null,
+    val multiSelectOptions: List<ProjectOptionDto>? = null,
+    val configuration: IterationConfigurationDto? = null,
+)
 
 @Serializable
 internal data class ProjectItemsNode(val items: ConnectionDto<ProjectItemDto> = ConnectionDto())
@@ -53,7 +81,7 @@ internal data class NameWithOwnerDto(val nameWithOwner: String)
 internal data class ProjectItemDto(
     val id: String,
     val isArchived: Boolean = false,
-    val fieldValueByName: JsonObject? = null,
+    val fieldValues: ConnectionDto<JsonObject> = ConnectionDto(),
     val content: JsonObject? = null,
 )
 
@@ -78,16 +106,78 @@ internal data class DraftContentDto(val title: String)
 internal data class ProjectItemPayload(val projectV2Item: JsonObject? = null)
 
 @Serializable
-internal data class SetItemOptionData(val updateProjectV2ItemFieldValue: ProjectItemPayload? = null)
+internal data class SetItemValueData(val updateProjectV2ItemFieldValue: ProjectItemPayload? = null)
 
 @Serializable
 internal data class ClearItemFieldData(val clearProjectV2ItemFieldValue: ProjectItemPayload? = null)
 
+/** A GitHub `Date` ("2026-12-17"); null when missing or not a date. */
+internal fun parseDate(text: String?): LocalDate? = try {
+    text?.let(LocalDate::parse)
+} catch (_: DateTimeParseException) {
+    null
+}
 
-/** The single-select fields among a project's fields (other field types come back as `{"__typename": ...}`). */
-internal fun ProjectFieldsNode.singleSelectFields(): List<SingleSelectField> = fields.nodes
-    .filter { it.typename() == "ProjectV2SingleSelectField" }
-    .map { GitHubJson.decodeFromJsonElement<SingleSelectFieldDto>(it).toModel() }
+/**
+ * The project's fields in its order. Text, number and date fields are `ProjectV2Field`s told apart by `dataType`;
+ * the other `ProjectV2Field`s are GitHub's own (title, assignees, ...). Unknown field kinds are skipped.
+ */
+internal fun ProjectFieldsNode.toModel(): List<ProjectField> = fields.nodes.mapNotNull { node ->
+    val dto = GitHubJson.decodeFromJsonElement<ProjectFieldDto>(node)
+    val id = dto.id ?: return@mapNotNull null
+    val name = dto.name.orEmpty()
+    when (node.typename()) {
+        "ProjectV2SingleSelectField" -> ProjectField.SingleSelect(id, name, dto.options.orEmpty().map { it.toModel() })
+        "ProjectV2MultiSelectField" -> ProjectField.MultiSelect(id, name, dto.multiSelectOptions.orEmpty().map { it.toModel() })
+        "ProjectV2IterationField" -> ProjectField.Iteration(
+            id, name,
+            dto.configuration?.iterations.orEmpty().mapNotNull { it.toModel() },
+            dto.configuration?.completedIterations.orEmpty().mapNotNull { it.toModel() },
+        )
+        "ProjectV2Field" -> when (dto.dataType) {
+            "TEXT" -> ProjectField.Text(id, name)
+            "NUMBER" -> ProjectField.Number(id, name)
+            "DATE" -> ProjectField.Date(id, name)
+            else -> ProjectField.BuiltIn(id, name, dto.dataType.orEmpty())
+        }
+        else -> null
+    }
+}
+
+/** One of `fieldValues`' nodes, by field id; null for GitHub's own fields' values and anything unreadable. */
+internal fun parseFieldValue(node: JsonObject): Pair<String, FieldValue>? {
+    val fieldId = ((node["field"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull ?: return null
+    fun string(key: String) = (node[key] as? JsonPrimitive)?.contentOrNull
+    val value = when (node.typename()) {
+        "ProjectV2ItemFieldTextValue" -> string("text")?.let { FieldValue.Text(it) }
+        "ProjectV2ItemFieldNumberValue" -> (node["number"] as? JsonPrimitive)?.doubleOrNull?.let { FieldValue.Number(it) }
+        "ProjectV2ItemFieldDateValue" -> parseDate(string("date"))?.let { FieldValue.Date(it) }
+        "ProjectV2ItemFieldSingleSelectValue" -> string("optionId")?.let { FieldValue.SingleSelect(it) }
+        "ProjectV2ItemFieldMultiSelectValue" -> (node["options"] as? JsonArray)
+            ?.mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull }
+            ?.let { FieldValue.MultiSelect(it) }
+        "ProjectV2ItemFieldIterationValue" -> {
+            val iterationId = string("iterationId")
+            val start = parseDate(string("startDate"))
+            if (iterationId == null || start == null) null
+            else FieldValue.Iteration(iterationId, string("title").orEmpty(), start, (node["duration"] as? JsonPrimitive)?.intOrNull ?: 0)
+        }
+        else -> null
+    }
+    return value?.let { fieldId to it }
+}
+
+/** [value] as GitHub's `ProjectV2FieldValue` input. */
+internal fun FieldValue.toInput(): JsonElement = buildJsonObject {
+    when (val value = this@toInput) {
+        is FieldValue.Text -> put("text", value.text)
+        is FieldValue.Number -> put("number", value.number)
+        is FieldValue.Date -> put("date", value.date.toString())
+        is FieldValue.SingleSelect -> put("singleSelectOptionId", value.optionId)
+        is FieldValue.MultiSelect -> putJsonArray("multiSelectOptionIds") { value.optionIds.forEach { add(JsonPrimitive(it)) } }
+        is FieldValue.Iteration -> put("iterationId", value.iterationId)
+    }
+}
 
 /** Null for archived items and items the token can't see (redacted, empty content). */
 internal fun ProjectItemDto.toModel(): ProjectItem? {
@@ -104,7 +194,5 @@ internal fun ProjectItemDto.toModel(): ProjectItem? {
         "DraftIssue" -> ItemContent.DraftItem(GitHubJson.decodeFromJsonElement<DraftContentDto>(content).title)
         else -> return null
     }
-    val optionId = fieldValueByName?.takeIf { it.typename() == "ProjectV2ItemFieldSingleSelectValue" }
-        ?.let { (it["optionId"] as? JsonPrimitive)?.contentOrNull }
-    return ProjectItem(id, optionId, itemContent)
+    return ProjectItem(id, itemContent, fieldValues.nodes.mapNotNull(::parseFieldValue).toMap())
 }

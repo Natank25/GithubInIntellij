@@ -8,9 +8,10 @@ import io.github.natank25.api.GitHubGraphQLClient
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.ProjectsApi
 import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.api.model.FieldValue
+import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectSummary
-import io.github.natank25.api.model.SingleSelectField
 import io.github.natank25.auth.GitHubAuthService
 import io.github.natank25.issues.TtlCache
 import java.util.concurrent.ConcurrentHashMap
@@ -21,23 +22,22 @@ import kotlin.time.Duration.Companion.minutes
 class ProjectsRepository(private val project: Project) {
     private val apis = ConcurrentHashMap<GitHubServer, ProjectsApi>()
     private val projects = TtlCache<RepoCoordinates, List<ProjectSummary>>(CACHE_TTL)
-    private val fields = TtlCache<String, List<SingleSelectField>>(CACHE_TTL)
+    private val fields = TtlCache<String, List<ProjectField>>(CACHE_TTL)
 
     suspend fun projects(repo: RepoCoordinates, refresh: Boolean = false): List<ProjectSummary> {
         if (refresh) projects.invalidate(repo)
         return projects.getOrLoad(repo) { api(repo.server).projects(repo) }
     }
 
-    suspend fun singleSelectFields(server: GitHubServer, projectId: String, refresh: Boolean = false): List<SingleSelectField> {
+    suspend fun fields(server: GitHubServer, projectId: String, refresh: Boolean = false): List<ProjectField> {
         if (refresh) fields.invalidate(projectId)
-        return fields.getOrLoad(projectId) { api(server).singleSelectFields(projectId) }
+        return fields.getOrLoad(projectId) { api(server).fields(projectId) }
     }
 
-    suspend fun items(server: GitHubServer, projectId: String, fieldName: String): List<ProjectItem> =
-        api(server).items(projectId, fieldName)
+    suspend fun items(server: GitHubServer, projectId: String): List<ProjectItem> = api(server).items(projectId)
 
-    suspend fun setOption(server: GitHubServer, projectId: String, itemId: String, fieldId: String, optionId: String?) =
-        api(server).setOption(projectId, itemId, fieldId, optionId)
+    suspend fun setValue(server: GitHubServer, projectId: String, itemId: String, fieldId: String, value: FieldValue?) =
+        api(server).setValue(projectId, itemId, fieldId, value)
 
     /** The project last shown on the board for [repo]. */
     fun rememberedProject(repo: RepoCoordinates): String? = properties.getValue("$KEY.project.${repo.toKey()}")

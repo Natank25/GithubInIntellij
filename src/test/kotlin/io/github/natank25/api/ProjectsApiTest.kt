@@ -1,6 +1,9 @@
 package io.github.natank25.api
 
+import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ItemContent
+import io.github.natank25.api.model.ProjectField
+import io.github.natank25.api.model.ProjectIteration
 import io.github.natank25.api.model.OptionColor
 import io.github.natank25.api.model.PullRequestState
 import kotlinx.coroutines.runBlocking
@@ -10,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.time.LocalDate
 
 class ProjectsApiTest {
     private val repo = RepoCoordinates(GitHubServer.GITHUB_COM, "octo", "hello")
@@ -21,22 +25,41 @@ class ProjectsApiTest {
     }
 
     @Test
-    fun `only single-select fields, unknown colors are gray`() = runBlocking {
-        val api = ProjectsApi(testClient(FakeHttpExecutor { ok(fixture("projectFields.json")) }))
-        val fields = api.singleSelectFields("PVT_1")
-        assertEquals(listOf("Status", "Priority"), fields.map { it.name })
-        assertEquals(listOf("Todo", "In Progress", "Done"), fields[0].options.map { it.name })
-        assertEquals(OptionColor.YELLOW, fields[0].options[1].color)
-        assertNull(fields[0].options[0].description)
-        assertEquals(OptionColor.GRAY, fields[1].options[0].color)
+    fun `every field in order, by kind, unknown kinds skipped`() = runBlocking {
+        val http = FakeHttpExecutor { ok(fixture("projectFields.json")) }
+        val fields = ProjectsApi(testClient(http)).fields("PVT_1")
+        assertEquals(listOf("Title", "Status", "Notes", "Estimate", "Due", "Sprint", "Areas", "Assignees", "Priority"), fields.map { it.name })
+        assertEquals(ProjectField.BuiltIn("PVTF_title", "Title", "TITLE"), fields[0])
+        val status = fields[1] as ProjectField.SingleSelect
+        assertEquals(listOf("Todo", "In Progress", "Done"), status.options.map { it.name })
+        assertEquals(OptionColor.YELLOW, status.options[1].color)
+        assertNull(status.options[0].description)
+        assertEquals(ProjectField.Text("PVTF_notes", "Notes"), fields[2])
+        assertEquals(ProjectField.Number("PVTF_estimate", "Estimate"), fields[3])
+        assertEquals(ProjectField.Date("PVTF_due", "Due"), fields[4])
+        val sprint = fields[5] as ProjectField.Iteration
+        assertEquals(listOf(ProjectIteration("it_2", "Sprint 2", LocalDate.of(2026, 12, 14), 14)), sprint.iterations)
+        assertEquals(LocalDate.of(2026, 11, 30), sprint.completed.single().startDate)
+        assertEquals(LocalDate.of(2026, 12, 28), sprint.iterations.single().endDate)
+        assertEquals(listOf("UI"), (fields[6] as ProjectField.MultiSelect).options.map { it.name })
+        assertEquals("ASSIGNEES", (fields[7] as ProjectField.BuiltIn).type)
+        assertEquals(OptionColor.GRAY, (fields[8] as ProjectField.SingleSelect).options[0].color)
     }
 
     @Test
-    fun `items of every kind, without archived and hidden ones`() = runBlocking {
+    fun `items of every kind in order, with their values, without archived and hidden ones`() = runBlocking {
         val http = FakeHttpExecutor { ok(fixture("projectItems.json")) }
-        val items = ProjectsApi(testClient(http)).items("PVT_1", "Status")
+        val items = ProjectsApi(testClient(http)).items("PVT_1")
         assertEquals(listOf("PVTI_issue", "PVTI_pr", "PVTI_draft"), items.map { it.id })
-        assertEquals(listOf("o_doing", "o_done", null), items.map { it.optionId })
+        assertEquals(listOf("o_doing", "o_done", null), items.map { it.optionId("PVTSSF_status") })
+        val values = items[0].values
+        assertEquals(FieldValue.Text("Seen on Linux"), values["PVTF_notes"])
+        assertEquals(FieldValue.Number(2.5), values["PVTF_estimate"])
+        assertEquals(FieldValue.Date(LocalDate.of(2026, 12, 24)), values["PVTF_due"])
+        assertEquals(FieldValue.Iteration("it_2", "Sprint 2", LocalDate.of(2026, 12, 14), 14), values["PVTIF_sprint"])
+        assertEquals(FieldValue.MultiSelect(listOf("m_ui")), values["PVTMSF_areas"])
+        assertNull("a value that isn't a date is dropped", values["PVTF_other"])
+        assertEquals(emptyMap<String, FieldValue>(), items[2].values)
         val issue = items[0].content as ItemContent.IssueItem
         assertEquals(17, issue.issue.number)
         assertEquals("octo/hello", issue.repository)
@@ -45,14 +68,15 @@ class ProjectsApiTest {
         assertEquals(PullRequestState.MERGED, pr.state)
         assertEquals("octo/other", pr.repository)
         assertEquals("Write docs", items[2].content.title)
-        assertEquals("Status", (http.requests[0].variables["fieldName"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals(Json.parseToJsonElement("""{"projectId":"PVT_1","after":null}"""), http.requests[0].variables)
+        assertTrue(http.requests[0].query.contains("orderBy: { field: POSITION"))
     }
 
     @Test
-    fun `setting and clearing an option`() = runBlocking {
+    fun `setting each kind of value, and clearing one`() = runBlocking {
         val http = FakeHttpExecutor { request ->
             when {
-                request.query.startsWith("mutation SetItemOption") ->
+                request.query.startsWith("mutation SetItemValue") ->
                     ok("""{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"PVTI_1"}}}}""")
                 request.query.startsWith("mutation ClearItemField") ->
                     ok("""{"data":{"clearProjectV2ItemFieldValue":{"projectV2Item":{"id":"PVTI_1"}}}}""")
@@ -60,11 +84,21 @@ class ProjectsApiTest {
             }
         }
         val api = ProjectsApi(testClient(http))
-        api.setOption("PVT_1", "PVTI_1", "F_1", "o_done")
-        api.setOption("PVT_1", "PVTI_1", "F_1", null)
-        assertEquals(Json.parseToJsonElement("""{"projectId":"PVT_1","itemId":"PVTI_1","fieldId":"F_1","optionId":"o_done"}"""), http.requests[0].variables)
-        assertEquals(Json.parseToJsonElement("""{"projectId":"PVT_1","itemId":"PVTI_1","fieldId":"F_1"}"""), http.requests[1].variables)
-        assertTrue(http.requests[1].query.startsWith("mutation ClearItemField"))
+        val values = listOf(
+            FieldValue.Text("hi") to """{"text":"hi"}""",
+            FieldValue.Number(3.0) to """{"number":3.0}""",
+            FieldValue.Date(LocalDate.of(2026, 1, 5)) to """{"date":"2026-01-05"}""",
+            FieldValue.SingleSelect("o_done") to """{"singleSelectOptionId":"o_done"}""",
+            FieldValue.MultiSelect(listOf("a", "b")) to """{"multiSelectOptionIds":["a","b"]}""",
+            FieldValue.Iteration("it_2", "Sprint 2", LocalDate.of(2026, 12, 14), 14) to """{"iterationId":"it_2"}""",
+        )
+        values.forEach { (value, _) -> api.setValue("PVT_1", "PVTI_1", "F_1", value) }
+        api.setValue("PVT_1", "PVTI_1", "F_1", null)
+        values.forEachIndexed { i, (_, json) ->
+            assertEquals(Json.parseToJsonElement("""{"projectId":"PVT_1","itemId":"PVTI_1","fieldId":"F_1","value":$json}"""), http.requests[i].variables)
+        }
+        assertEquals(Json.parseToJsonElement("""{"projectId":"PVT_1","itemId":"PVTI_1","fieldId":"F_1"}"""), http.requests.last().variables)
+        assertTrue(http.requests.last().query.startsWith("mutation ClearItemField"))
     }
 
     @Test

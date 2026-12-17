@@ -7,7 +7,17 @@
           {
             "id": "PVTI_issue",
             "isArchived": false,
-            "fieldValueByName": { "__typename": "ProjectV2ItemFieldSingleSelectValue", "optionId": "o_doing" },
+            "fieldValues": { "nodes": [
+              { "__typename": "ProjectV2ItemFieldTextValue", "text": "Title is a value too", "field": { "id": "PVTF_title" } },
+              { "__typename": "ProjectV2ItemFieldSingleSelectValue", "optionId": "o_doing", "field": { "id": "PVTSSF_status" } },
+              { "__typename": "ProjectV2ItemFieldTextValue", "text": "Seen on Linux", "field": { "id": "PVTF_notes" } },
+              { "__typename": "ProjectV2ItemFieldNumberValue", "number": 2.5, "field": { "id": "PVTF_estimate" } },
+              { "__typename": "ProjectV2ItemFieldDateValue", "date": "2026-12-24", "field": { "id": "PVTF_due" } },
+              { "__typename": "ProjectV2ItemFieldIterationValue", "iterationId": "it_2", "title": "Sprint 2", "startDate": "2026-12-14", "duration": 14, "field": { "id": "PVTIF_sprint" } },
+              { "__typename": "ProjectV2ItemFieldMultiSelectValue", "options": [ { "id": "m_ui" } ], "field": { "id": "PVTMSF_areas" } },
+              { "__typename": "ProjectV2ItemFieldUserValue" },
+              { "__typename": "ProjectV2ItemFieldDateValue", "date": "not a date", "field": { "id": "PVTF_other" } }
+            ] },
             "content": {
               "__typename": "Issue",
               "id": "I_17", "number": 17, "title": "Crash when opening settings", "state": "OPEN", "stateReason": null,
@@ -24,7 +34,9 @@
           {
             "id": "PVTI_pr",
             "isArchived": false,
-            "fieldValueByName": { "__typename": "ProjectV2ItemFieldSingleSelectValue", "optionId": "o_done" },
+            "fieldValues": { "nodes": [
+              { "__typename": "ProjectV2ItemFieldSingleSelectValue", "optionId": "o_done", "field": { "id": "PVTSSF_status" } }
+            ] },
             "content": {
               "__typename": "PullRequest",
               "id": "PR_5", "number": 5, "title": "Fix the crash", "url": "https://github.com/octo/other/pull/5",
@@ -33,9 +45,9 @@
               "repository": { "nameWithOwner": "octo/other" }
             }
           },
-          { "id": "PVTI_draft", "isArchived": false, "fieldValueByName": null, "content": { "__typename": "DraftIssue", "id": "DI_1", "title": "Write docs" } },
-          { "id": "PVTI_archived", "isArchived": true, "fieldValueByName": null, "content": { "__typename": "DraftIssue", "id": "DI_2", "title": "Old" } },
-          { "id": "PVTI_redacted", "isArchived": false, "fieldValueByName": null, "content": null }
+          { "id": "PVTI_draft", "isArchived": false, "fieldValues": { "nodes": [] }, "content": { "__typename": "DraftIssue", "id": "DI_1", "title": "Write docs" } },
+          { "id": "PVTI_archived", "isArchived": true, "fieldValues": { "nodes": [] }, "content": { "__typename": "DraftIssue", "id": "DI_2", "title": "Old" } },
+          { "id": "PVTI_redacted", "isArchived": false, "fieldValues": { "nodes": [] }, "content": null }
         ]
       }
     }

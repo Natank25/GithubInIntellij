@@ -2,7 +2,9 @@ package io.github.natank25.projects.board
 
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
+import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ItemContent
+import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
@@ -23,9 +25,9 @@ import kotlinx.coroutines.launch
 /** Where the board gets its data and remembers its choices; [ProjectsRepository][io.github.natank25.projects.ProjectsRepository] in the IDE. */
 interface BoardSource {
     suspend fun projects(refresh: Boolean): List<ProjectSummary>
-    suspend fun fields(projectId: String, refresh: Boolean): List<SingleSelectField>
-    suspend fun items(projectId: String, fieldName: String): List<ProjectItem>
-    suspend fun setOption(projectId: String, itemId: String, fieldId: String, optionId: String?)
+    suspend fun fields(projectId: String, refresh: Boolean): List<ProjectField>
+    suspend fun items(projectId: String): List<ProjectItem>
+    suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?)
     fun rememberedProject(): String?
     fun rememberProject(projectId: String)
     fun rememberedField(projectId: String): String?
@@ -38,7 +40,9 @@ data class BoardColumn(val option: ProjectOption?, val items: List<ProjectItem>)
 data class BoardState(
     val projects: List<ProjectSummary> = emptyList(),
     val project: ProjectSummary? = null,
-    val fields: List<SingleSelectField> = emptyList(),
+    /** Every field of the project, in its order. */
+    val fields: List<ProjectField> = emptyList(),
+    /** The single-select field whose options are the columns. */
     val field: SingleSelectField? = null,
     val items: List<ProjectItem> = emptyList(),
     val loading: Boolean = false,
@@ -47,14 +51,17 @@ data class BoardState(
     /** "owner/name": show only items of this repository. Null shows all items. */
     val onlyRepository: String? = null,
 ) {
+    /** The fields that can be the board's columns. */
+    val columnFields: List<SingleSelectField> get() = fields.filterIsInstance<SingleSelectField>()
+
     /** The items without an option first (only when there are some), then one column per option. */
     val columns: List<BoardColumn>
         get() {
             val selected = this.field ?: return emptyList()
             val visible = items.filter(::matches)
             val known = selected.options.map { it.id }.toSet()
-            val unset = visible.filter { it.optionId == null || it.optionId !in known }
-            val byOption = selected.options.map { option -> BoardColumn(option, visible.filter { it.optionId == option.id }) }
+            val unset = visible.filter { it.optionId(selected.id).let { id -> id == null || id !in known } }
+            val byOption = selected.options.map { option -> BoardColumn(option, visible.filter { it.optionId(selected.id) == option.id }) }
             return if (unset.isEmpty()) byOption else listOf(BoardColumn(null, unset)) + byOption
         }
 
@@ -101,7 +108,7 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
 
     private val _moveFailures = MutableSharedFlow<GitHubApiError>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /** A move GitHub refused; the item is already back in its column. */
+    /** A move or change GitHub refused; the item already has its previous value again. */
     val moveFailures: SharedFlow<GitHubApiError> = _moveFailures.asSharedFlow()
 
     private var loadJob: Job? = null
@@ -122,12 +129,12 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
         startLoad { loadProject(project, refresh = false) }
     }
 
+    /** Shows [field]'s options as the columns; the items already carry every field's value. */
     fun selectField(field: SingleSelectField) {
         val project = _state.value.project ?: return
         if (field.id == _state.value.field?.id) return
         source.rememberField(project.id, field.id)
         _state.update { it.copy(field = field) }
-        startLoad { _state.update { it.copy(items = source.items(project.id, field.name)) } }
     }
 
     fun setQuery(query: String) = _state.update { it.copy(query = query) }
@@ -136,33 +143,40 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
 
     /** Moves the item to [optionId]'s column (null: no option) at once, and back if GitHub refuses. */
     fun move(itemId: String, optionId: String?) {
+        val field = _state.value.field ?: return
+        setValue(itemId, field.id, optionId?.let { FieldValue.SingleSelect(it) })
+    }
+
+    /** Sets the item's value in [fieldId] (null clears it) at once, and puts the old one back if GitHub refuses. */
+    fun setValue(itemId: String, fieldId: String, value: FieldValue?) {
         val state = _state.value
         val project = state.project ?: return
-        val field = state.field ?: return
-        val previous = state.items.firstOrNull { it.id == itemId }?.optionId ?: if (state.items.none { it.id == itemId }) return else null
-        if (previous == optionId) return
-        setItemOption(itemId, optionId)
+        val item = state.items.firstOrNull { it.id == itemId } ?: return
+        val previous = item.values[fieldId]
+        if (previous == value) return
+        setItemValue(itemId, fieldId, value)
         scope.launch {
             try {
-                source.setOption(project.id, itemId, field.id, optionId)
+                source.setValue(project.id, itemId, fieldId, value)
             } catch (e: GitHubApiException) {
-                if (_state.value.project?.id == project.id) setItemOption(itemId, previous)
+                if (_state.value.project?.id == project.id) setItemValue(itemId, fieldId, previous)
                 _moveFailures.emit(e.error)
             }
         }
     }
 
-    private fun setItemOption(itemId: String, optionId: String?) = _state.update { s ->
-        s.copy(items = s.items.map { if (it.id == itemId) it.copy(optionId = optionId) else it })
+    private fun setItemValue(itemId: String, fieldId: String, value: FieldValue?) = _state.update { s ->
+        s.copy(items = s.items.map { if (it.id == itemId) it.withValue(fieldId, value) else it })
     }
 
     private suspend fun loadProject(project: ProjectSummary, refresh: Boolean) {
         val fields = source.fields(project.id, refresh)
-        val field = fields.firstOrNull { it.id == (_state.value.field?.id ?: source.rememberedField(project.id)) }
-            ?: fields.firstOrNull { it.name.equals(STATUS, ignoreCase = true) }
-            ?: fields.firstOrNull()
+        val choices = fields.filterIsInstance<SingleSelectField>()
+        val field = choices.firstOrNull { it.id == (_state.value.field?.id ?: source.rememberedField(project.id)) }
+            ?: choices.firstOrNull { it.name.equals(STATUS, ignoreCase = true) }
+            ?: choices.firstOrNull()
         _state.update { it.copy(fields = fields, field = field) }
-        val items = if (field != null) source.items(project.id, field.name) else emptyList()
+        val items = source.items(project.id)
         _state.update { it.copy(items = items) }
     }
 

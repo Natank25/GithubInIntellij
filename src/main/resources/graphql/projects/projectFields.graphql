@@ -1,13 +1,17 @@
 query ProjectFields($projectId: ID!) {
   node(id: $projectId) {
     ... on ProjectV2 {
-      fields(first: 50) {
+      fields(first: 50, orderBy: { field: POSITION, direction: ASC }) {
         nodes {
           __typename
-          ... on ProjectV2SingleSelectField {
-            id
-            name
-            options { id name color description }
+          ... on ProjectV2FieldCommon { id name dataType }
+          ... on ProjectV2SingleSelectField { options { id name color description } }
+          ... on ProjectV2MultiSelectField { multiSelectOptions { id name color description } }
+          ... on ProjectV2IterationField {
+            configuration {
+              iterations { id title startDate duration }
+              completedIterations { id title startDate duration }
+            }
           }
         }
       }

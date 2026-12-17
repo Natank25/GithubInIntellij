@@ -4,10 +4,12 @@ import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.model.Actor
 import io.github.natank25.api.model.Issue
+import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.IssueState
 import io.github.natank25.api.model.ItemContent
 import io.github.natank25.api.model.Label
 import io.github.natank25.api.model.OptionColor
+import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
@@ -53,31 +55,37 @@ class ProjectBoardViewModelTest {
             repository,
         )
 
+    private val notes = ProjectField.Text("F_notes", "Notes")
+
+    private fun item(id: String, status: String?, content: ItemContent, priority: String? = null) = ProjectItem(id, content,
+        listOfNotNull(status?.let { "F_status" to FieldValue.SingleSelect(it) }, priority?.let { "F_prio" to FieldValue.SingleSelect(it) }).toMap())
+
     private val items = listOf(
-        ProjectItem("A", "todo", issue(1, "Crash on start", label = "bug")),
-        ProjectItem("B", "doing", issue(2, "Add dark theme", assignee = "mona")),
-        ProjectItem("C", null, ItemContent.DraftItem("Write docs")),
-        ProjectItem("D", "done", issue(3, "Other repository task", repository = "octo/other")),
-        ProjectItem("E", "deleted-option", issue(4, "Option was removed")),
+        item("A", "todo", issue(1, "Crash on start", label = "bug"), priority = "p1"),
+        item("B", "doing", issue(2, "Add dark theme", assignee = "mona")),
+        item("C", null, ItemContent.DraftItem("Write docs")),
+        item("D", "done", issue(3, "Other repository task", repository = "octo/other")),
+        item("E", "deleted-option", issue(4, "Option was removed")),
     )
 
     private inner class FakeSource : BoardSource {
         var remembered: String? = null
         val rememberedFields = mutableMapOf<String, String>()
-        val moves = mutableListOf<Triple<String, String, String?>>()
+        val moves = mutableListOf<Triple<String, String, FieldValue?>>()
         var failMoves: GitHubApiError? = null
         var moveGate: CompletableDeferred<Unit>? = null
-        var itemsRequests = mutableListOf<Pair<String, String>>()
+        var itemsRequests = mutableListOf<String>()
 
         override suspend fun projects(refresh: Boolean) = listOf(roadmap, personal)
-        override suspend fun fields(projectId: String, refresh: Boolean) = if (projectId == "P1") listOf(priority, status) else emptyList()
-        override suspend fun items(projectId: String, fieldName: String): List<ProjectItem> {
-            itemsRequests += projectId to fieldName
-            return if (fieldName == "Status") items else emptyList()
+        override suspend fun fields(projectId: String, refresh: Boolean): List<ProjectField> =
+            if (projectId == "P1") listOf(notes, priority, status) else emptyList()
+        override suspend fun items(projectId: String): List<ProjectItem> {
+            itemsRequests += projectId
+            return if (projectId == "P1") items else emptyList()
         }
-        override suspend fun setOption(projectId: String, itemId: String, fieldId: String, optionId: String?) {
+        override suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?) {
             moveGate?.await()
-            moves += Triple(itemId, fieldId, optionId)
+            moves += Triple(itemId, fieldId, value)
             failMoves?.let { throw GitHubApiException(it) }
         }
         override fun rememberedProject() = remembered
@@ -101,7 +109,8 @@ class ProjectBoardViewModelTest {
         val state = model.state.value
         assertEquals(roadmap, state.project)
         assertEquals(status, state.field)
-        assertEquals(listOf("P1" to "Status"), source.itemsRequests)
+        assertEquals(listOf(priority, status), state.columnFields)
+        assertEquals(listOf("P1"), source.itemsRequests)
         assertEquals(
             listOf("none" to listOf("C", "E"), "Todo" to listOf("A"), "In Progress" to listOf("B"), "Done" to listOf("D")),
             state.columnIds(),
@@ -115,7 +124,30 @@ class ProjectBoardViewModelTest {
         model.load()
         val state = withTimeout(5_000) { model.state.first { !it.loading && it.field != null } }
         assertEquals(priority, state.field)
-        assertEquals(listOf("P1" to "Priority"), source.itemsRequests)
+        assertEquals(listOf("P1"), source.itemsRequests)
+    }
+
+    @Test
+    fun `switching the field regroups without reloading`() {
+        val (model, source) = loaded()
+        model.selectField(priority)
+        val state = model.state.value
+        assertEquals(listOf("none" to listOf("B", "C", "D", "E"), "P1" to listOf("A")), state.columnIds())
+        assertEquals(listOf("P1"), source.itemsRequests)
+        assertEquals("F_prio", source.rememberedFields["P1"])
+    }
+
+    @Test
+    fun `any field's value is set at once and sent, and put back when refused`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        model.setValue("A", "F_notes", FieldValue.Text("on Linux"))
+        assertEquals(FieldValue.Text("on Linux"), model.state.value.items.first { it.id == "A" }.values["F_notes"])
+        withTimeout(5_000) { while (source.moves.isEmpty()) kotlinx.coroutines.delay(10) }
+        assertEquals(Triple("A", "F_notes", FieldValue.Text("on Linux")), source.moves.single())
+        source.failMoves = GitHubApiError.MissingScopes(listOf("project"))
+        model.setValue("A", "F_notes", null)
+        withTimeout(5_000) { model.state.first { s -> s.items.first { it.id == "A" }.values["F_notes"] == FieldValue.Text("on Linux") } }
+        assertEquals("the other fields are untouched", "p1", model.state.value.items.first { it.id == "A" }.optionId("F_prio"))
     }
 
     @Test
@@ -148,13 +180,13 @@ class ProjectBoardViewModelTest {
         val gate = CompletableDeferred<Unit>()
         source.moveGate = gate
         model.move("A", "done")
-        assertEquals("done", model.state.value.items.first { it.id == "A" }.optionId)
+        assertEquals("done", model.state.value.items.first { it.id == "A" }.optionId("F_status"))
         gate.complete(Unit)
         withTimeout(5_000) { while (source.moves.isEmpty()) kotlinx.coroutines.delay(10) }
-        assertEquals(listOf(Triple("A", "F_status", "done")), source.moves)
+        assertEquals(listOf(Triple("A", "F_status", FieldValue.SingleSelect("done"))), source.moves)
         model.move("A", null)
         withTimeout(5_000) { while (source.moves.size < 2) kotlinx.coroutines.delay(10) }
-        assertNull(model.state.value.items.first { it.id == "A" }.optionId)
+        assertNull(model.state.value.items.first { it.id == "A" }.optionId("F_status"))
     }
 
     @Test
@@ -165,7 +197,7 @@ class ProjectBoardViewModelTest {
         val failure = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { model.moveFailures.first() } }
         model.move("B", "done")
         assertEquals(GitHubApiError.MissingScopes(listOf("project")), failure.await())
-        withTimeout(5_000) { model.state.first { s -> s.items.first { it.id == "B" }.optionId == "doing" } }
+        withTimeout(5_000) { model.state.first { s -> s.items.first { it.id == "B" }.optionId("F_status") == "doing" } }
     }
 
     @Test

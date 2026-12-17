@@ -136,8 +136,10 @@ Packages:
   threads, new comments, gutter "+" and toggle; `CommentableLines` is which lines GitHub accepts comments on),
   `ReviewInlayComponents` (thread and new-comment components from `collaborationTools`), `SubmitReviewPopup`
   (submit or discard the review; our own `JBPopup`, since the library's popup handler is internal).
-- `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, fields, items, setting an item's option;
-  remembers the board's project and field), API in `api/ProjectsApi` (needs the `read:project` / `project` token
+- `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, every field, items with every field's
+  value, setting or clearing a value; remembers the board's project and field). Models in `api/model/Projects`:
+  `ProjectField` (text, number, date, single and multi select, iteration, and GitHub's own fields as `BuiltIn`),
+  `FieldValue`, `ProjectItem.values` by field id), API in `api/ProjectsApi` (needs the `read:project` / `project` token
   scopes; GitHub's `INSUFFICIENT_SCOPES` becomes `GitHubApiError.MissingScopes`).
 - `projects/board/`: the board in an editor tab (`ProjectBoardFiles`, `ProjectBoardEditorProvider`, opened by
   `GHInPlace.Project.OpenBoard`), `ProjectBoardViewModel` (columns, filter, optimistic moves rolled back on

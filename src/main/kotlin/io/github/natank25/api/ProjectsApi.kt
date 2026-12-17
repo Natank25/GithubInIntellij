@@ -1,9 +1,10 @@
 package io.github.natank25.api
 
 import io.github.natank25.api.IssuesApi.Companion.fetchAll
+import io.github.natank25.api.model.FieldValue
+import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectSummary
-import io.github.natank25.api.model.SingleSelectField
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -23,31 +24,31 @@ class ProjectsApi(private val client: GitHubGraphQLClient) {
         return all.filter { !it.closed }.distinctBy { it.id }.map { it.toModel() }
     }
 
-    suspend fun singleSelectFields(projectId: String): List<SingleSelectField> =
+    /** Every field of the project, in its order (GitHub's own fields included). */
+    suspend fun fields(projectId: String): List<ProjectField> =
         client.query("projects/projectFields", buildJsonObject { put("projectId", projectId) },
-            NodeData.serializer(ProjectFieldsNode.serializer())).node?.singleSelectFields()
+            NodeData.serializer(ProjectFieldsNode.serializer())).node?.toModel()
             ?: throw GitHubApiException(GitHubApiError.NotFound("Project not found"))
 
-    /** Every item that isn't archived (up to 1000), with its option in the field named [fieldName]. */
-    suspend fun items(projectId: String, fieldName: String): List<ProjectItem> =
+    /** Every item that isn't archived (up to 1000), in the project's order, with its values in every field. */
+    suspend fun items(projectId: String): List<ProjectItem> =
         fetchAll { after ->
             client.query("projects/projectItems", buildJsonObject {
                 put("projectId", projectId)
-                put("fieldName", fieldName)
                 put("after", after)
             }, NodeData.serializer(ProjectItemsNode.serializer())).node?.items
                 ?: throw GitHubApiException(GitHubApiError.NotFound("Project not found"))
         }.mapNotNull { it.toModel() }
 
-    /** Sets the item's option in the field, or clears the field when [optionId] is null. */
-    suspend fun setOption(projectId: String, itemId: String, fieldId: String, optionId: String?) {
+    /** Sets the item's value in the field, or clears the field when [value] is null. */
+    suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?) {
         val variables = buildJsonObject {
             put("projectId", projectId)
             put("itemId", itemId)
             put("fieldId", fieldId)
-            if (optionId != null) put("optionId", optionId)
+            if (value != null) put("value", value.toInput())
         }
-        if (optionId != null) client.query("projects/setItemOption", variables, SetItemOptionData.serializer())
+        if (value != null) client.query("projects/setItemValue", variables, SetItemValueData.serializer())
         else client.query("projects/clearItemField", variables, ClearItemFieldData.serializer())
     }
 }

@@ -1,15 +1,25 @@
 #import "fragments/issueFields.graphql"
-query ProjectItems($projectId: ID!, $fieldName: String!, $after: String) {
+query ProjectItems($projectId: ID!, $after: String) {
   node(id: $projectId) {
     ... on ProjectV2 {
-      items(first: 100, after: $after) {
+      items(first: 100, after: $after, orderBy: { field: POSITION, direction: ASC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id
           isArchived
-          fieldValueByName(name: $fieldName) {
-            __typename
-            ... on ProjectV2ItemFieldSingleSelectValue { optionId }
+          fieldValues(first: 50) {
+            nodes {
+              __typename
+              ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2FieldCommon { id } } }
+              ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { id } } }
+              ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2FieldCommon { id } } }
+              ... on ProjectV2ItemFieldSingleSelectValue { optionId field { ... on ProjectV2FieldCommon { id } } }
+              ... on ProjectV2ItemFieldMultiSelectValue { options { id } field { ... on ProjectV2FieldCommon { id } } }
+              ... on ProjectV2ItemFieldIterationValue {
+                iterationId title startDate duration
+                field { ... on ProjectV2FieldCommon { id } }
+              }
+            }
           }
           content {
             __typename
