@@ -31,6 +31,27 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   mode's "Review" drop-down in the editor.
 - **Live refresh** of the issue and pull request lists and the board, every few minutes while on screen.
 
-## Next
+## 1. Into the editor (next)
 
-Nothing is planned. The one idea left from the plugin's scope is GitHub Discussions.
+- **CI failures in the code:** the annotations GitHub attaches to failed checks (compiler errors, failed tests,
+  lint warnings, at a file and line) shown in the editor, with "Re-run" at hand, so a red CI is explained without
+  opening a log.
+- **Pull requests in blame:** in "Annotate with Git Blame", each line links to the pull request that introduced it,
+  opening in its tab.
+- **"My work" across repositories:** one view of the issues assigned to me, the pull requests waiting for my review
+  and my own open pull requests, in every repository, not only the selected one.
+
+## 2. Filling gaps
+
+- **Sub-issues and dependencies:** GitHub's parent and child issues and "blocked by" links in the issue tab and the
+  Current Issue window ("3 of 5 sub-issues done").
+- **More for pull requests:** support stacked PRs, re-request a review, the merge queue where the repository uses it.
+- **Run a workflow by hand** (`workflow_dispatch`) from the GitHub Actions window, with a form for its inputs.
+- **Releases:** browse them, and draft one with notes from the pull requests merged since the last tag.
+
+## 3. Smaller additions
+
+- **Saved replies** for comments.
+- **Commit message from the issue:** the linked issue's title as the commit message's start.
+- **Time per issue:** time spent tracked locally, next to the issue's notes.
+- **GitHub Discussions:** the one idea left from the plugin's first scope.
