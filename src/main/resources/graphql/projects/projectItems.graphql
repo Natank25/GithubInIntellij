@@ -1,8 +1,8 @@
 #import "fragments/issueFields.graphql"
-query ProjectItems($projectId: ID!, $after: String) {
+query ProjectItems($projectId: ID!, $query: String, $after: String) {
   node(id: $projectId) {
     ... on ProjectV2 {
-      items(first: 100, after: $after, orderBy: { field: POSITION, direction: ASC }) {
+      items(first: 100, after: $after, query: $query, orderBy: { field: POSITION, direction: ASC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id

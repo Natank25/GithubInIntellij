@@ -32,6 +32,8 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBPanelWithEmptyText
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTabbedPane
+import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.util.ui.ColorIcon
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
@@ -41,10 +43,12 @@ import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ItemContent
+import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
 import io.github.natank25.api.model.SingleSelectField
+import io.github.natank25.api.model.ViewLayout
 import io.github.natank25.issues.IssuesChangedListener
 import io.github.natank25.issues.detail.IssueEditorOpener
 import io.github.natank25.issues.list.IssueDataKeys
@@ -102,7 +106,20 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private val layoutCombo = ComboBox(ProjectLayout.entries.toTypedArray()).apply { renderer = LayoutRenderer() }
     private val fieldLabel = JBLabel(MyMessageBundle.message("board.field"))
     private val fieldCombo = ComboBox<SingleSelectField>().apply { renderer = FieldRenderer() }
-    private val search = SearchTextField(false).apply { textEditor.emptyText.text = MyMessageBundle.message("board.search.empty") }
+    private val groupLabel = JBLabel(MyMessageBundle.message("board.group.by"))
+    private val groupCombo = ComboBox<ProjectField?>().apply { renderer = GroupRenderer() }
+    private val filterField = SearchTextField(false).apply {
+        textEditor.emptyText.text = MyMessageBundle.message("board.filter.empty")
+        textEditor.columns = 36
+    }
+    private val filterError = JBLabel().apply { foreground = NamedColorUtil.getErrorForeground() }
+    private val roadmapNote = JBLabel(MyMessageBundle.message("board.view.roadmap")).apply { foreground = NamedColorUtil.getInactiveTextColor() }
+    private val viewTabs = JBTabbedPane()
+    private var viewTabsKey: List<Any?> = emptyList()
+    private val saveLink = ActionLink(MyMessageBundle.message("board.view.save")) { viewModel?.save() }.apply {
+        toolTipText = MyMessageBundle.message("board.view.save.tooltip")
+    }
+    private val discardLink = ActionLink(MyMessageBundle.message("board.view.discard")) { viewModel?.discard() }
     private val onlyRepository = JBCheckBox(MyMessageBundle.message("board.only.repository"), properties.getBoolean(ONLY_REPOSITORY_KEY))
     private val loadingLabel = JBLabel(AnimatedIcon.Default())
     private var updatingControls = false
@@ -120,11 +137,12 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         onSelect = { selectedItemId = it?.id },
         onOpen = ::open,
         onColumnsChanged = { viewModel?.setTableColumns(it) },
+        onSort = { viewModel?.toggleSort(it) },
         rowPopup = popupGroup(),
         popupPlace = POPUP_PLACE,
     )
 
-    val preferredFocus: JComponent get() = search.textEditor
+    val preferredFocus: JComponent get() = filterField.textEditor
 
     init {
         addToTop(toolbar())
@@ -144,11 +162,19 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         fieldCombo.addActionListener {
             if (!updatingControls) (fieldCombo.selectedItem as? SingleSelectField)?.let { viewModel?.selectField(it) }
         }
-        search.addDocumentListener(object : DocumentAdapter() {
+        groupCombo.addActionListener {
+            if (!updatingControls) viewModel?.setGroupBy((groupCombo.selectedItem as? ProjectField)?.id)
+        }
+        filterField.addDocumentListener(object : DocumentAdapter() {
             override fun textChanged(e: DocumentEvent) {
-                viewModel?.setQuery(search.text)
+                if (!updatingControls) viewModel?.setFilter(filterField.text)
             }
         })
+        viewTabs.addChangeListener {
+            if (updatingControls) return@addChangeListener
+            val views = viewModel?.state?.value?.views ?: return@addChangeListener
+            views.getOrNull(viewTabs.selectedIndex)?.let { viewModel?.selectView(it.id) }
+        }
         onlyRepository.addActionListener {
             properties.setValue(ONLY_REPOSITORY_KEY, onlyRepository.isSelected)
             viewModel?.setOnlyRepository(onlyRepositoryName())
@@ -162,20 +188,35 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         })
     }
 
-    private fun toolbar(): JComponent = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(4))).apply {
-        add(JBLabel(MyMessageBundle.message("board.project")))
-        add(projectCombo)
-        add(JBLabel(MyMessageBundle.message("board.layout")))
-        add(layoutCombo)
-        add(fieldLabel)
-        add(fieldCombo)
-        add(search)
-        add(onlyRepository)
-        add(ActionLink(MyMessageBundle.message("list.action.refresh")) { viewModel?.load(refresh = true) })
-        add(ActionLink(MyMessageBundle.message("board.open.on.github")) {
-            viewModel?.state?.value?.project?.let { BrowserUtil.browse(it.url) }
+    /** The project row, the view tabs, then the view's own settings and Save / Discard. */
+    private fun toolbar(): JComponent = JPanel(VerticalLayout(0)).apply {
+        fun row() = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(4)))
+        add(row().apply {
+            add(JBLabel(MyMessageBundle.message("board.project")))
+            add(projectCombo)
+            add(ActionLink(MyMessageBundle.message("list.action.refresh")) { viewModel?.load(refresh = true) })
+            add(ActionLink(MyMessageBundle.message("board.open.on.github")) {
+                viewModel?.state?.value?.project?.let { BrowserUtil.browse(it.url) }
+            })
+            add(loadingLabel)
         })
-        add(loadingLabel)
+        add(viewTabs)
+        add(row().apply {
+            add(JBLabel(MyMessageBundle.message("board.layout")))
+            add(layoutCombo)
+            add(fieldLabel)
+            add(fieldCombo)
+            add(groupLabel)
+            add(groupCombo)
+            add(filterField)
+            add(onlyRepository)
+            add(saveLink)
+            add(discardLink)
+        })
+        add(row().apply {
+            add(filterError)
+            add(roadmapNote)
+        })
     }
 
     private fun onlyRepositoryName(): String? = if (onlyRepository.isSelected) repo?.fullName else null
@@ -193,10 +234,12 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         viewModelScope = childScope
         viewModel = model
         model.setOnlyRepository(onlyRepositoryName())
-        model.setQuery(search.text)
         childScope.launch(Dispatchers.EDT) { model.state.collect(::render) }
         childScope.launch(Dispatchers.EDT) {
             model.moveFailures.collect { notifyFailure(project, MyMessageBundle.message("board.move.failed"), it) }
+        }
+        childScope.launch(Dispatchers.EDT) {
+            model.saveFailures.collect { notifyFailure(project, MyMessageBundle.message("board.view.save.failed"), it) }
         }
         model.load()
     }
@@ -213,6 +256,25 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             }
             fieldCombo.selectedItem = state.field
             layoutCombo.selectedItem = state.layout
+            renderViews(state)
+            val groupChoices: List<ProjectField?> = listOf<ProjectField?>(null) +
+                state.fields.filter { ProjectTable.isShowable(it) && !ProjectTable.isTitle(it) }
+            if ((groupCombo.model as? CollectionComboBoxModel<ProjectField?>)?.items != groupChoices) {
+                groupCombo.model = CollectionComboBoxModel(groupChoices)
+            }
+            groupCombo.selectedItem = state.groupByField
+            groupCombo.isVisible = state.layout == ProjectLayout.TABLE
+            groupLabel.isVisible = groupCombo.isVisible
+            val filter = state.settings?.filter.orEmpty()
+            if (filterField.text != filter) filterField.text = filter
+            filterError.text = state.filterError?.let { plainForSwing(MyMessageBundle.message("board.filter.error", it.toUserMessage())) }.orEmpty()
+            filterError.isVisible = state.filterError != null
+            roadmapNote.isVisible = state.view?.layout == ViewLayout.ROADMAP && state.layout == ProjectLayout.TABLE
+            saveLink.isVisible = state.modified && state.viewId != ProjectViews.LOCAL_VIEW_ID
+            saveLink.isEnabled = state.canSave
+            saveLink.text = MyMessageBundle.message(if (state.saving) "board.view.saving" else "board.view.save")
+            discardLink.isVisible = state.modified
+            discardLink.isEnabled = !state.saving
             fieldCombo.isVisible = state.layout == ProjectLayout.BOARD && state.columnFields.size > 1
             fieldLabel.isVisible = fieldCombo.isVisible
         } finally {
@@ -235,6 +297,24 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
                 cards.show(center, BOARD)
             }
         }
+    }
+
+    /** One tab per view, a dot after the name of a changed one; the tab strip has no content of its own. */
+    private fun renderViews(state: BoardState) {
+        val key = state.views.map { Triple(it.id, it.name, state.isModified(it.id)) } + state.views.map { it.filter }
+        if (key != viewTabsKey) {
+            viewTabsKey = key
+            viewTabs.removeAll()
+            for (view in state.views) {
+                val name = view.name.ifBlank { MyMessageBundle.message("board.view.local") }
+                val title = if (state.isModified(view.id)) "$name \u2022" else name
+                viewTabs.addTab(plainForSwing(title), null, JPanel().apply { preferredSize = Dimension(0, 0) },
+                    view.filter.takeIf { it.isNotBlank() }?.let { plainForSwing(MyMessageBundle.message("board.view.filter.tooltip", it)) })
+            }
+        }
+        val index = state.views.indexOfFirst { it.id == state.viewId }
+        if (index >= 0 && viewTabs.selectedIndex != index) viewTabs.selectedIndex = index
+        viewTabs.isVisible = state.views.isNotEmpty()
     }
 
     private fun showMessage(text: String) {
@@ -473,6 +553,12 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         }
     }
 
+    private inner class GroupRenderer : ColoredListCellRenderer<ProjectField?>() {
+        override fun customizeCellRenderer(list: JList<out ProjectField?>, value: ProjectField?, index: Int, selected: Boolean, hasFocus: Boolean) {
+            append(value?.name ?: MyMessageBundle.message("board.group.none"))
+        }
+    }
+
     private class FieldRenderer : ColoredListCellRenderer<SingleSelectField>() {
         override fun customizeCellRenderer(list: JList<out SingleSelectField>, value: SingleSelectField?, index: Int, selected: Boolean, hasFocus: Boolean) {
             value?.let { append(it.name) }
@@ -496,16 +582,16 @@ internal class RepositoryBoardSource(private val repo: RepoCoordinates, private 
     override suspend fun projects(refresh: Boolean) = repository.projects(repo, refresh)
     override suspend fun fields(projectId: String, refresh: Boolean) = repository.fields(repo.server, projectId, refresh)
     override suspend fun views(projectId: String, refresh: Boolean) = repository.views(repo.server, projectId, refresh)
-    override suspend fun items(projectId: String) = repository.items(repo.server, projectId)
+    override suspend fun items(projectId: String, query: String?) = repository.items(repo.server, projectId, query)
+    override suspend fun updateView(projectId: String, viewId: String, update: ViewUpdate) =
+        repository.updateView(repo.server, projectId, viewId, update.layout, update.filter, update.visibleFieldIds)
     override suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?) =
         repository.setValue(repo.server, projectId, itemId, fieldId, value)
     override fun rememberedProject() = repository.rememberedProject(repo)
     override fun rememberProject(projectId: String) = repository.rememberProject(repo, projectId)
-    override fun rememberedField(projectId: String) = repository.rememberedField(projectId)
-    override fun rememberField(projectId: String, fieldId: String) = repository.rememberField(projectId, fieldId)
-    override fun rememberedLayout(projectId: String) =
-        repository.rememberedLayout(projectId)?.let { name -> ProjectLayout.entries.firstOrNull { it.name == name } }
-    override fun rememberLayout(projectId: String, layout: ProjectLayout) = repository.rememberLayout(projectId, layout.name)
-    override fun rememberedColumns(projectId: String) = repository.rememberedColumns(projectId)
-    override fun rememberColumns(projectId: String, fieldIds: List<String>?) = repository.rememberColumns(projectId, fieldIds)
+    override fun rememberedView(projectId: String) = repository.rememberedView(projectId)
+    override fun rememberView(projectId: String, viewId: String) = repository.rememberView(projectId, viewId)
+    override fun localSettings(viewId: String) = LocalViewSettings.decode(repository.localViewSettings(viewId))
+    override fun rememberLocalSettings(viewId: String, settings: LocalViewSettings) =
+        repository.rememberLocalViewSettings(viewId, settings.encode())
 }

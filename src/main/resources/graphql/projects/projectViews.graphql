@@ -7,9 +7,13 @@ query ProjectViews($projectId: ID!) {
           number
           name
           layout
+          filter
           configuration {
             visibleFields(first: 50) { nodes { ... on ProjectV2FieldCommon { id } } }
           }
+          groupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { id } } }
+          verticalGroupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { id } } }
+          sortByFields(first: 5) { nodes { direction field { ... on ProjectV2FieldCommon { id } } } }
         }
       }
     }

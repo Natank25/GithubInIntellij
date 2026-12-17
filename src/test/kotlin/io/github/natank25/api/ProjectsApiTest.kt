@@ -6,6 +6,8 @@ import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectIteration
 import io.github.natank25.api.model.ProjectView
 import io.github.natank25.api.model.ViewLayout
+import io.github.natank25.api.model.ViewSort
+import kotlinx.serialization.json.jsonPrimitive
 import io.github.natank25.api.model.OptionColor
 import io.github.natank25.api.model.PullRequestState
 import kotlinx.coroutines.runBlocking
@@ -53,7 +55,10 @@ class ProjectsApiTest {
         val http = FakeHttpExecutor { ok(fixture("projectViews.json")) }
         val views = ProjectsApi(testClient(http)).views("PVT_1")
         assertEquals(listOf(ViewLayout.BOARD, ViewLayout.TABLE, ViewLayout.ROADMAP, ViewLayout.UNKNOWN), views.map { it.layout })
-        assertEquals(ProjectView("PVTV_table", 2, "Backlog", ViewLayout.TABLE, listOf("PVTF_title", "PVTF_due", "PVTSSF_status")), views[1])
+        assertEquals(ProjectView("PVTV_table", 2, "Backlog", ViewLayout.TABLE, listOf("PVTF_title", "PVTF_due", "PVTSSF_status"),
+            "assignee:@me -status:Done", listOf("PVTSSF_status"), emptyList(), listOf(ViewSort("PVTF_due", descending = true))), views[1])
+        assertEquals(listOf("PVTSSF_status"), views[0].columnFieldIds)
+        assertEquals("", views[2].filter)
         assertEquals(emptyList<String>(), views[2].visibleFieldIds)
         assertTrue(http.requests[0].query.contains("views(first: 50, orderBy: { field: POSITION"))
     }
@@ -82,6 +87,28 @@ class ProjectsApiTest {
         assertEquals("Write docs", items[2].content.title)
         assertEquals(Json.parseToJsonElement("""{"projectId":"PVT_1","after":null}"""), http.requests[0].variables)
         assertTrue(http.requests[0].query.contains("orderBy: { field: POSITION"))
+    }
+
+    @Test
+    fun `items filtered by a view's filter`() = runBlocking {
+        val http = FakeHttpExecutor { ok(fixture("projectItems.json")) }
+        val api = ProjectsApi(testClient(http))
+        api.items("PVT_1", " assignee:@me ")
+        api.items("PVT_1", " ")
+        assertEquals("assignee:@me", http.requests[0].variables["query"]!!.jsonPrimitive.content)
+        assertNull("a blank filter isn't sent", http.requests[1].variables["query"])
+    }
+
+    @Test
+    fun `saving a view sends its filter and columns, and its layout when given`() = runBlocking {
+        val http = FakeHttpExecutor { ok("""{"data":{"updateProjectV2View":{"projectV2View":{"id":"PVTV_1"}}}}""") }
+        val api = ProjectsApi(testClient(http))
+        api.updateView("PVTV_1", ViewLayout.BOARD, "label:bug", listOf("F_title", "F_due"))
+        api.updateView("PVTV_1", null, "", emptyList())
+        assertEquals(Json.parseToJsonElement("""{"viewId":"PVTV_1","layout":"BOARD_LAYOUT","filter":"label:bug","visibleFieldIds":["F_title","F_due"]}"""),
+            http.requests[0].variables)
+        assertEquals(Json.parseToJsonElement("""{"viewId":"PVTV_1","filter":"","visibleFieldIds":[]}"""), http.requests[1].variables)
+        assertTrue(http.requests[0].query.startsWith("mutation UpdateProjectView"))
     }
 
     @Test

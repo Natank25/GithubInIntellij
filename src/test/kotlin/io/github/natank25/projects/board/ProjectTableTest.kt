@@ -12,8 +12,7 @@ import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectIteration
 import io.github.natank25.api.model.ProjectOption
-import io.github.natank25.api.model.ProjectView
-import io.github.natank25.api.model.ViewLayout
+import io.github.natank25.api.model.ViewSort
 import io.github.natank25.ui.DateTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,18 +54,32 @@ class ProjectTableTest {
     private val c = ProjectItem("C", ItemContent.DraftItem("gamma"))
 
     @Test
-    fun `columns come from the IDE's choice, else GitHub's first table view, else every field it can show`() {
-        assertEquals(listOf(title, status, labels, estimate, due, areas, sprint, notes), ProjectTable.columns(fields, emptyList(), null))
-        val views = listOf(
-            ProjectView("V1", 1, "Board", ViewLayout.BOARD, listOf("F_status")),
-            ProjectView("V2", 2, "Table", ViewLayout.TABLE, listOf("F_due", "F_title", "F_rev", "gone", "F_status")),
-        )
-        assertEquals("title first, unknown and unshowable fields dropped", listOf(title, due, status), ProjectTable.columns(fields, views, null))
-        assertEquals(listOf(title, notes, estimate), ProjectTable.columns(fields, views, listOf("F_notes", "F_est", "F_notes")))
-        assertEquals(listOf(title), ProjectTable.columns(fields, views, emptyList()))
+    fun `columns come from the view's visible fields, else every field the table can show`() {
+        assertEquals(listOf(title, status, labels, estimate, due, areas, sprint, notes), ProjectTable.columns(fields, emptyList()))
+        assertEquals("title first, unknown and unshowable fields dropped", listOf(title, due, status),
+            ProjectTable.columns(fields, listOf("F_due", "F_title", "F_rev", "gone", "F_status", "F_due")))
         assertEquals("a project without a title field still has one", listOf(ProjectTable.FALLBACK_TITLE, status),
-            ProjectTable.columns(listOf(status), emptyList(), null))
+            ProjectTable.columns(listOf(status), emptyList()))
         assertFalse(ProjectTable.isShowable(reviewers))
+        assertEquals(listOf("F_title", "F_due"), ProjectTable.withTitle(fields, listOf("F_due", "F_title")))
+    }
+
+    @Test
+    fun `groups in the field's order, items without a value last`() {
+        val groups = ProjectTable.groups(listOf(c, a, b), status, dates)
+        assertEquals(listOf("todo", "done", null), groups.map { it.key })
+        assertEquals(listOf("Todo", "Done", null), groups.map { it.title })
+        assertEquals(OptionColor.GREEN, groups[1].option?.color)
+        assertEquals(listOf(listOf("B"), listOf("A"), listOf("C")), groups.map { g -> g.items.map { it.id } })
+        assertEquals(listOf("2.5", "3", null), ProjectTable.groups(listOf(c, a, b), estimate, dates).map { it.title })
+    }
+
+    @Test
+    fun `sorting by a view's sort, both ways, empty values last`() {
+        assertEquals(listOf("A", "B", "C"), ProjectTable.sorted(listOf(c, b, a), fields, ViewSort("F_est", descending = true)).map { it.id })
+        assertEquals(listOf("B", "A", "C"), ProjectTable.sorted(listOf(c, b, a), fields, ViewSort("F_est", descending = false)).map { it.id })
+        assertEquals(listOf("C", "B", "A"), ProjectTable.sorted(listOf(c, b, a), fields, null).map { it.id })
+        assertEquals("an unknown field leaves the order", listOf("C", "B", "A"), ProjectTable.sorted(listOf(c, b, a), fields, ViewSort("gone", false)).map { it.id })
     }
 
     @Test

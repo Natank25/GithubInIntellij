@@ -1,0 +1,7 @@
+mutation UpdateProjectView($viewId: ID!, $layout: ProjectV2ViewLayout, $filter: String, $visibleFieldIds: [ID!]) {
+  updateProjectV2View(input: {
+    viewId: $viewId, layout: $layout, filter: $filter, configuration: { visibleFieldIds: $visibleFieldIds }
+  }) {
+    projectV2View { id }
+  }
+}

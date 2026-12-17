@@ -1,5 +1,6 @@
 package io.github.natank25.projects.board
 
+import com.intellij.icons.AllIcons
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.actionSystem.ActionGroup
 import com.intellij.openapi.actionSystem.ActionUpdateThread
@@ -37,9 +38,16 @@ import javax.swing.ListSelectionModel
 import javax.swing.SwingUtilities
 import javax.swing.table.TableCellRenderer
 
+/** A row of the table: a group's header, or an item. */
+internal sealed interface TableRow {
+    data class Group(val group: ItemGroup, val field: ProjectField, val collapsed: Boolean) : TableRow
+    data class Item(val item: ProjectItem) : TableRow
+}
+
 /**
- * The project's items as a table: one column per field ([ProjectTable.columns]), sortable by clicking a header,
- * columns shown and hidden from the header's menu, reordered by dragging and resized. Order and widths are
+ * The current view's items as a table: one column per field ([ProjectTable.columns]), rows grouped by the view's
+ * group-by field (click a group to fold it), sorted by clicking a header (ascending, descending, none). Columns are
+ * shown and hidden from the header's menu and reordered by dragging; those are view changes. Widths are the IDE's,
  * remembered per project.
  */
 internal class ProjectTableView(
@@ -48,10 +56,11 @@ internal class ProjectTableView(
     private val onSelect: (ProjectItem?) -> Unit,
     private val onOpen: (ProjectItem) -> Unit,
     private val onColumnsChanged: (List<String>?) -> Unit,
+    private val onSort: (String) -> Unit,
     rowPopup: ActionGroup,
     popupPlace: String,
 ) {
-    private val table = TableView<ProjectItem>(ListTableModel<ProjectItem>(arrayOf(), mutableListOf())).apply {
+    private val table = TableView<TableRow>(ListTableModel<TableRow>(arrayOf(), mutableListOf())).apply {
         setSelectionMode(ListSelectionModel.SINGLE_SELECTION)
         autoResizeMode = JTable.AUTO_RESIZE_OFF
         tableHeader.reorderingAllowed = true
@@ -61,12 +70,17 @@ internal class ProjectTableView(
 
     private var projectId: String? = null
     private var shown: List<ProjectField> = emptyList()
+    private var shownKey: Any? = null
     private var state: BoardState? = null
+    private var selectedItemId: String? = null
     private var updating = false
+
+    /** Folded groups, by group key ("" for the items without a value), until the tab closes. */
+    private val collapsed = mutableSetOf<String>()
 
     init {
         table.selectionModel.addListSelectionListener { e ->
-            if (!e.valueIsAdjusting && !updating) onSelect(table.selectedObject)
+            if (!e.valueIsAdjusting && !updating) onSelect(selectedItem())
         }
         table.addMouseListener(object : MouseAdapter() {
             override fun mousePressed(e: MouseEvent) {
@@ -76,19 +90,34 @@ internal class ProjectTableView(
             }
 
             override fun mouseClicked(e: MouseEvent) {
-                if (e.clickCount == 2 && SwingUtilities.isLeftMouseButton(e)) table.selectedObject?.let(onOpen)
+                if (!SwingUtilities.isLeftMouseButton(e)) return
+                when (val row = table.selectedObject) {
+                    is TableRow.Group -> toggle(row)
+                    is TableRow.Item -> if (e.clickCount == 2) onOpen(row.item)
+                    null -> Unit
+                }
             }
         })
         table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), OPEN)
         table.actionMap.put(OPEN, object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) {
-                table.selectedObject?.let(onOpen)
+                when (val row = table.selectedObject) {
+                    is TableRow.Group -> toggle(row)
+                    is TableRow.Item -> onOpen(row.item)
+                    null -> Unit
+                }
             }
         })
-        // Order and widths are read when the drag or resize ends, so the columns aren't rebuilt under the mouse.
         table.tableHeader.addMouseListener(object : MouseAdapter() {
+            // Order and widths are read when the drag or resize ends, so the columns aren't rebuilt under the mouse.
             override fun mouseReleased(e: MouseEvent) {
                 if (SwingUtilities.isLeftMouseButton(e)) columnsDragged()
+            }
+
+            override fun mouseClicked(e: MouseEvent) {
+                if (!SwingUtilities.isLeftMouseButton(e) || e.clickCount != 1) return
+                val column = table.tableHeader.columnAtPoint(e.point).takeIf { it >= 0 } ?: return
+                onSort(shown[table.columnModel.getColumn(column).modelIndex].id)
             }
         })
         PopupHandler.installPopupMenu(table, rowPopup, popupPlace)
@@ -97,25 +126,47 @@ internal class ProjectTableView(
 
     fun update(state: BoardState, selectedItemId: String?) {
         this.state = state
+        this.selectedItemId = selectedItemId
         updating = true
         try {
             val columns = state.tableColumns
-            if (columns != shown || state.project?.id != projectId) {
+            val sort = state.settings?.sort
+            val rows = rows(state)
+            val key = Triple(state.project?.id, columns, sort)
+            if (key != shownKey) {
+                if (state.project?.id != projectId) collapsed.clear()
                 projectId = state.project?.id
                 shown = columns
-                table.setModelAndUpdateColumns(ListTableModel(columns.map(::FieldColumn).toTypedArray(), state.visibleItems.toMutableList(), 0)
-                    .apply { isSortable = true })
+                shownKey = key
+                table.setModelAndUpdateColumns(ListTableModel(columns.map { FieldColumn(it, sort?.takeIf { s -> s.fieldId == it.id }?.descending) }
+                    .toTypedArray(), rows.toMutableList(), 0))
                 applyWidths()
-            } else if (table.listTableModel.items != state.visibleItems) {
-                table.listTableModel.items = state.visibleItems.toMutableList()
+            } else if (table.listTableModel.items != rows) {
+                table.listTableModel.items = rows.toMutableList()
             }
-            val row = table.listTableModel.items.indexOfFirst { it.id == selectedItemId }
-            if (row >= 0) table.convertRowIndexToView(row).takeIf { it >= 0 }?.let { table.setRowSelectionInterval(it, it) }
-            else table.clearSelection()
+            val row = rows.indexOfFirst { it is TableRow.Item && it.item.id == selectedItemId }
+            if (row >= 0) table.setRowSelectionInterval(row, row) else table.clearSelection()
         } finally {
             updating = false
         }
     }
+
+    private fun rows(state: BoardState): List<TableRow> {
+        val items = state.visibleItems
+        val field = state.groupByField ?: return items.map { TableRow.Item(it) }
+        return ProjectTable.groups(items, field, DateFormats.texts).flatMap { group ->
+            val folded = group.key.orEmpty() in collapsed
+            listOf(TableRow.Group(group, field, folded)) + if (folded) emptyList() else group.items.map { TableRow.Item(it) }
+        }
+    }
+
+    private fun toggle(row: TableRow.Group) {
+        val key = row.group.key.orEmpty()
+        if (!collapsed.remove(key)) collapsed += key
+        state?.let { update(it, selectedItemId) }
+    }
+
+    private fun selectedItem(): ProjectItem? = (table.selectedObject as? TableRow.Item)?.item
 
     private fun columnsDragged() {
         saveWidths()
@@ -126,8 +177,8 @@ internal class ProjectTableView(
             onColumnsChanged(ids)
         } else {
             // Only the title moved; it stays first.
-            shown = emptyList()
-            state?.let { update(it, table.selectedObject?.id) }
+            shownKey = null
+            state?.let { update(it, selectedItemId) }
         }
     }
 
@@ -153,16 +204,31 @@ internal class ProjectTableView(
         properties.setList(widthKey(), (old + now).map { (id, width) -> "$id=$width" })
     }
 
-    private inner class FieldColumn(private val field: ProjectField) : ColumnInfo<ProjectItem, ProjectItem>(field.name) {
+    /** [descending]: null when the view isn't sorted by this column. */
+    private inner class FieldColumn(private val field: ProjectField, descending: Boolean?) :
+        ColumnInfo<TableRow, TableRow>(field.name + when (descending) { null -> ""; false -> " ↑"; true -> " ↓" }) {
         private val renderer = FieldRenderer(field)
-        override fun valueOf(item: ProjectItem) = item
-        override fun getComparator(): Comparator<ProjectItem> = ProjectTable.comparator(field)
-        override fun getRenderer(item: ProjectItem?): TableCellRenderer = renderer
+        override fun valueOf(row: TableRow) = row
+        override fun getRenderer(row: TableRow?): TableCellRenderer = renderer
     }
 
     private inner class FieldRenderer(private val field: ProjectField) : ColoredTableCellRenderer() {
         override fun customizeCellRenderer(table: JTable, value: Any?, selected: Boolean, hasFocus: Boolean, row: Int, column: Int) {
-            val item = value as? ProjectItem ?: return
+            when (value) {
+                is TableRow.Group -> if (ProjectTable.isTitle(field)) group(value)
+                is TableRow.Item -> item(value.item)
+                else -> Unit
+            }
+        }
+
+        private fun group(row: TableRow.Group) {
+            icon = if (row.collapsed) AllIcons.General.ArrowRight else AllIcons.General.ArrowDown
+            row.group.option?.let { append("● ", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, it.color.toColor())) }
+            append(row.group.title ?: MyMessageBundle.message("board.column.none", row.field.name), SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
+            append("  ${row.group.items.size}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+        }
+
+        private fun item(item: ProjectItem) {
             when {
                 ProjectTable.isTitle(field) -> {
                     icon = item.icon()
@@ -207,7 +273,9 @@ internal class ProjectTableView(
             val reset = object : DumbAwareAction(MyMessageBundle.message("board.table.reset")) {
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 override fun update(e: AnActionEvent) {
-                    e.presentation.isEnabled = this@ProjectTableView.state?.chosenColumns != null
+                    val s = this@ProjectTableView.state
+                    val viewId = s?.viewId
+                    e.presentation.isEnabled = viewId != null && s.settings?.columns != s.saved[viewId]?.columns
                 }
 
                 override fun actionPerformed(e: AnActionEvent) = onColumnsChanged(null)

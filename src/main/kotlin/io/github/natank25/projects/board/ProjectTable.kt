@@ -4,11 +4,14 @@ import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ItemContent
 import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
-import io.github.natank25.api.model.ProjectView
-import io.github.natank25.api.model.ViewLayout
+import io.github.natank25.api.model.ProjectOption
+import io.github.natank25.api.model.ViewSort
 import io.github.natank25.ui.DateTexts
 import java.math.BigDecimal
 import java.time.Instant
+
+/** A group of the table's rows: [title] null for the items without a value; [option] when grouped by a single-select field. */
+data class ItemGroup(val key: String?, val title: String?, val option: ProjectOption?, val items: List<ProjectItem>)
 
 /** How the project tab shows the items. */
 enum class ProjectLayout { BOARD, TABLE }
@@ -33,15 +36,47 @@ object ProjectTable {
     }
 
     /**
-     * The columns: the ones chosen in the IDE ([remembered] field ids), else the first table view's visible fields,
-     * else every field the table can show. The title is always first; ids of fields that no longer exist are dropped.
+     * The columns for a view's visible field ids [ids]; without any, every field the table can show. The title is
+     * always first; ids of fields that no longer exist, or that the table can't show, are dropped.
      */
-    fun columns(fields: List<ProjectField>, views: List<ProjectView>, remembered: List<String>?): List<ProjectField> {
+    fun columns(fields: List<ProjectField>, ids: List<String>): List<ProjectField> {
         val available = available(fields)
+        if (ids.isEmpty()) return available
         val byId = available.associateBy { it.id }
-        val ids = remembered ?: views.firstOrNull { it.layout == ViewLayout.TABLE }?.visibleFieldIds ?: return available
         val title = available.first()
         return listOf(title) + ids.mapNotNull { byId[it] }.filter { it != title }.distinct()
+    }
+
+    /** [ids] as GitHub stores a view's visible fields: the title's id first when the project has one. */
+    fun withTitle(fields: List<ProjectField>, ids: List<String>): List<String> {
+        val title = fields.firstOrNull(::isTitle)?.id ?: return ids.distinct()
+        return (listOf(title) + ids).distinct()
+    }
+
+    /** [items] sorted by [sort] (stable; items without a value last in both directions), or as they are without one. */
+    fun sorted(items: List<ProjectItem>, fields: List<ProjectField>, sort: ViewSort?): List<ProjectItem> {
+        val field = sort?.let { s -> fields.firstOrNull { it.id == s.fieldId } } ?: return items
+        return items.sortedWith(comparator(field, sort.descending))
+    }
+
+    /**
+     * The table's groups by [field], in the field's order (options as listed, iterations by start, other values by
+     * their text), the items without a value last; each keeps its items' order.
+     */
+    fun groups(items: List<ProjectItem>, field: ProjectField, dates: DateTexts): List<ItemGroup> {
+        val byKey = LinkedHashMap<Any?, MutableList<ProjectItem>>()
+        for (item in items) byKey.getOrPut(groupKey(item, field, dates)) { mutableListOf() }.add(item)
+        val order = comparator(field)
+        return byKey.entries.sortedWith { a, b -> order.compare(a.value.first(), b.value.first()) }.map { (key, members) ->
+            val option = (field as? ProjectField.SingleSelect)?.options?.firstOrNull { it.id == key }
+            ItemGroup(key?.toString(), if (key == null) null else option?.name ?: text(members.first(), field, dates), option, members)
+        }
+    }
+
+    private fun groupKey(item: ProjectItem, field: ProjectField, dates: DateTexts): Any? = when (val value = item.values[field.id]) {
+        is FieldValue.SingleSelect -> value.optionId.takeIf { id -> (field as? ProjectField.SingleSelect)?.options?.any { it.id == id } == true }
+        is FieldValue.Iteration -> value.iterationId
+        else -> text(item, field, dates).ifEmpty { null }
     }
 
     /** The cell's text: values as GitHub shows them; GitHub's own fields from the item's content. */
@@ -58,10 +93,12 @@ object ProjectTable {
         }
     }
 
-    /** Ascending order for [field]'s column; items without a value come last. */
-    fun comparator(field: ProjectField): Comparator<ProjectItem> = keyed { item ->
+    /** [field]'s order, [descending] or not; items without a value come last either way. */
+    fun comparator(field: ProjectField, descending: Boolean = false): Comparator<ProjectItem> = keyed(descending) { key(it, field) }
+
+    private fun key(item: ProjectItem, field: ProjectField): Comparable<*>? {
         val value = item.values[field.id]
-        when (field) {
+        return when (field) {
             is ProjectField.Text -> (value as? FieldValue.Text)?.text?.lowercase()
             is ProjectField.Number -> (value as? FieldValue.Number)?.number
             is ProjectField.Date -> (value as? FieldValue.Date)?.date
@@ -106,13 +143,14 @@ object ProjectTable {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun keyed(key: (ProjectItem) -> Comparable<*>?): Comparator<ProjectItem> = Comparator { a, b ->
+    private fun keyed(descending: Boolean, key: (ProjectItem) -> Comparable<*>?): Comparator<ProjectItem> = Comparator { a, b ->
         val x = key(a) as Comparable<Any>?
         val y = key(b) as Comparable<Any>?
         when {
             x == null && y == null -> 0
             x == null -> 1
             y == null -> -1
+            descending -> y.compareTo(x)
             else -> x.compareTo(y)
         }
     }

@@ -91,6 +91,16 @@ browser.
 
 ## G3: GitHub's views
 
+Written (2026-12-17) on the `g3` branch, waiting for a manual check in `runIde`. Differences from the plan below:
+- "Only this repository" stays a local filter instead of a `repo:` qualifier, which wasn't confirmed against GitHub.
+- Save isn't optimistic: the view shows "Saving…" and keeps its changes if GitHub refuses (a notification says why).
+- A board view's `groupByFields` (swimlanes on the website) are not shown; only its column field is used.
+- Sorting moved from the table's row sorter into the view model, so the board's columns follow the view's sort
+  too; a header click cycles ascending, descending, none, and the header shows an arrow.
+- Saved settings GitHub can't store (board column field, grouping, sort) replace GitHub's as a whole for that
+  view once saved in the IDE (`LocalViewSettings`).
+- Column widths stay per project, as in G2; the G2 per-project layout and column choice are gone (now per view).
+
 - API: `views(first: 50)` with `id`, `number`, `name`, `layout`, `filter`, `fields` (visible, in order),
   `groupByFields`, `verticalGroupByFields`, `sortByFields { direction field }`, each field as its id;
   `items(query:)` takes the filter; `updateProjectV2View` for Save. Models: `ProjectView` and `ViewSettings`

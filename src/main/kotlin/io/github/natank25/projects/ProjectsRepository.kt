@@ -13,6 +13,7 @@ import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectSummary
 import io.github.natank25.api.model.ProjectView
+import io.github.natank25.api.model.ViewLayout
 import io.github.natank25.auth.GitHubAuthService
 import io.github.natank25.issues.TtlCache
 import java.util.concurrent.ConcurrentHashMap
@@ -41,7 +42,13 @@ class ProjectsRepository(private val project: Project) {
         return views.getOrLoad(projectId) { api(server).views(projectId) }
     }
 
-    suspend fun items(server: GitHubServer, projectId: String): List<ProjectItem> = api(server).items(projectId)
+    suspend fun items(server: GitHubServer, projectId: String, query: String?): List<ProjectItem> = api(server).items(projectId, query)
+
+    /** Saves a view on GitHub; the cached views are dropped so the next load reads it back. */
+    suspend fun updateView(server: GitHubServer, projectId: String, viewId: String, layout: ViewLayout?, filter: String, visibleFieldIds: List<String>) {
+        api(server).updateView(viewId, layout, filter, visibleFieldIds)
+        views.invalidate(projectId)
+    }
 
     suspend fun setValue(server: GitHubServer, projectId: String, itemId: String, fieldId: String, value: FieldValue?) =
         api(server).setValue(projectId, itemId, fieldId, value)
@@ -50,18 +57,13 @@ class ProjectsRepository(private val project: Project) {
     fun rememberedProject(repo: RepoCoordinates): String? = properties.getValue("$KEY.project.${repo.toKey()}")
     fun rememberProject(repo: RepoCoordinates, projectId: String) = properties.setValue("$KEY.project.${repo.toKey()}", projectId)
 
-    /** The field last used as columns for [projectId]. */
-    fun rememberedField(projectId: String): String? = properties.getValue("$KEY.field.$projectId")
-    fun rememberField(projectId: String, fieldId: String) = properties.setValue("$KEY.field.$projectId", fieldId)
+    /** The view last shown for [projectId]. */
+    fun rememberedView(projectId: String): String? = properties.getValue("$KEY.view.$projectId")
+    fun rememberView(projectId: String, viewId: String) = properties.setValue("$KEY.view.$projectId", viewId)
 
-    /** "BOARD" or "TABLE": how [projectId] was last shown. */
-    fun rememberedLayout(projectId: String): String? = properties.getValue("$KEY.layout.$projectId")
-    fun rememberLayout(projectId: String, layout: String) = properties.setValue("$KEY.layout.$projectId", layout)
-
-    /** The table's columns for [projectId] (field ids, in order) once changed in the IDE; null: GitHub's view's. */
-    fun rememberedColumns(projectId: String): List<String>? = properties.getList("$KEY.columns.$projectId")
-    fun rememberColumns(projectId: String, fieldIds: List<String>?) =
-        if (fieldIds == null) properties.unsetValue("$KEY.columns.$projectId") else properties.setList("$KEY.columns.$projectId", fieldIds)
+    /** A view's settings that GitHub can't save (board columns, grouping, sorting), as saved in the IDE. */
+    fun localViewSettings(viewId: String): String? = properties.getValue("$KEY.local.$viewId")
+    fun rememberLocalViewSettings(viewId: String, encoded: String) = properties.setValue("$KEY.local.$viewId", encoded)
 
     private val properties get() = PropertiesComponent.getInstance(project)
 

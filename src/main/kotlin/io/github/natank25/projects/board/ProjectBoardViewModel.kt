@@ -10,12 +10,14 @@ import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
 import io.github.natank25.api.model.ProjectView
 import io.github.natank25.api.model.SingleSelectField
+import io.github.natank25.api.model.ViewSort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -24,22 +26,24 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
-/** Where the board gets its data and remembers its choices; [ProjectsRepository][io.github.natank25.projects.ProjectsRepository] in the IDE. */
+/** Where the project tab gets its data and remembers its choices; [ProjectsRepository][io.github.natank25.projects.ProjectsRepository] in the IDE. */
 interface BoardSource {
     suspend fun projects(refresh: Boolean): List<ProjectSummary>
     suspend fun fields(projectId: String, refresh: Boolean): List<ProjectField>
     suspend fun views(projectId: String, refresh: Boolean): List<ProjectView>
-    suspend fun items(projectId: String): List<ProjectItem>
+    /** The items matching [query] (a view's filter; null or blank: all of them). */
+    suspend fun items(projectId: String, query: String?): List<ProjectItem>
     suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?)
+    suspend fun updateView(projectId: String, viewId: String, update: ViewUpdate)
     fun rememberedProject(): String?
     fun rememberProject(projectId: String)
-    fun rememberedField(projectId: String): String?
-    fun rememberField(projectId: String, fieldId: String)
-    fun rememberedLayout(projectId: String): ProjectLayout?
-    fun rememberLayout(projectId: String, layout: ProjectLayout)
-    fun rememberedColumns(projectId: String): List<String>?
-    fun rememberColumns(projectId: String, fieldIds: List<String>?)
+    fun rememberedView(projectId: String): String?
+    fun rememberView(projectId: String, viewId: String)
+    fun localSettings(viewId: String): LocalViewSettings?
+    fun rememberLocalSettings(viewId: String, settings: LocalViewSettings)
 }
 
 /** A column: one option of the field, or the items without one ([option] null). */
@@ -50,28 +54,56 @@ data class BoardState(
     val project: ProjectSummary? = null,
     /** Every field of the project, in its order. */
     val fields: List<ProjectField> = emptyList(),
-    /** The single-select field whose options are the columns. */
-    val field: SingleSelectField? = null,
-    val items: List<ProjectItem> = emptyList(),
-    /** The project's saved views on GitHub; the table starts from the first table view's columns. */
+    /** The project's views, in GitHub's order (one local view when it has none). */
     val views: List<ProjectView> = emptyList(),
-    val layout: ProjectLayout = ProjectLayout.BOARD,
-    /** The table's columns as chosen in the IDE (field ids); null: from GitHub's view. */
-    val chosenColumns: List<String>? = null,
+    val viewId: String? = null,
+    /** Each view's settings as saved (on GitHub, and in the IDE for what GitHub can't store). */
+    val saved: Map<String, ViewSettings> = emptyMap(),
+    /** Changed settings not saved yet, by view; kept until the tab closes. */
+    val edits: Map<String, ViewSettings> = emptyMap(),
+    /** The items matching the current view's filter, in the project's order. */
+    val items: List<ProjectItem> = emptyList(),
     val loading: Boolean = false,
+    val saving: Boolean = false,
     val error: GitHubApiError? = null,
-    val query: String = "",
+    /** GitHub refused the current filter (or loading its items failed); shown under the filter. */
+    val filterError: GitHubApiError? = null,
     /** "owner/name": show only items of this repository. Null shows all items. */
     val onlyRepository: String? = null,
 ) {
+    val view: ProjectView? get() = views.firstOrNull { it.id == viewId }
+
+    val settings: ViewSettings? get() = viewId?.let { edits[it] ?: saved[it] }
+
+    fun isModified(viewId: String): Boolean = edits[viewId]?.let { it != saved[viewId] } == true
+
+    val modified: Boolean get() = viewId?.let(::isModified) == true
+
+    /** Whether Save can write the changes: the view is on GitHub. */
+    val canSave: Boolean get() = modified && viewId != ProjectViews.LOCAL_VIEW_ID && !saving
+
+    val layout: ProjectLayout get() = settings?.layout ?: ProjectLayout.BOARD
+
     /** The fields that can be the board's columns. */
     val columnFields: List<SingleSelectField> get() = fields.filterIsInstance<SingleSelectField>()
 
-    /** The items the filter lets through, in the project's order. */
-    val visibleItems: List<ProjectItem> get() = items.filter(::matches)
+    /** The single-select field whose options are the board's columns: the view's, else [defaultColumnField]. */
+    val field: SingleSelectField?
+        get() = columnFields.firstOrNull { it.id == settings?.columnFieldId } ?: defaultColumnField
+
+    /** The board's columns when the view names none: Status, else the first single-select field. */
+    val defaultColumnField: SingleSelectField?
+        get() = columnFields.firstOrNull { it.name.equals(STATUS, ignoreCase = true) } ?: columnFields.firstOrNull()
+
+    /** The table's groups, if the view has them. */
+    val groupByField: ProjectField?
+        get() = settings?.groupByFieldId?.let { id -> fields.firstOrNull { it.id == id && ProjectTable.isShowable(it) && !ProjectTable.isTitle(it) } }
+
+    /** The items shown, in the view's sort (the project's order without one). */
+    val visibleItems: List<ProjectItem> get() = ProjectTable.sorted(items.filter(::matches), fields, settings?.sort)
 
     /** The table's columns, title first. */
-    val tableColumns: List<ProjectField> get() = ProjectTable.columns(fields, views, chosenColumns)
+    val tableColumns: List<ProjectField> get() = ProjectTable.columns(fields, settings?.columns.orEmpty())
 
     /** The items without an option first (only when there are some), then one column per option. */
     val columns: List<BoardColumn>
@@ -87,25 +119,12 @@ data class BoardState(
     private fun matches(item: ProjectItem): Boolean {
         // Drafts have no repository; they stay visible.
         val repository = repositoryOf(item)
-        if (onlyRepository != null && repository != null && !repository.equals(onlyRepository, ignoreCase = true)) return false
-        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return true
-        val text = buildString {
-            append(item.content.title.lowercase())
-            numberOf(item)?.let { append(" #").append(it) }
-            when (val content = item.content) {
-                is ItemContent.IssueItem -> {
-                    content.issue.labels.forEach { append(' ').append(it.name.lowercase()) }
-                    content.issue.assignees.forEach { append(" @").append(it.login.lowercase()) }
-                }
-                is ItemContent.PullRequestItem -> content.author?.let { append(" @").append(it.login.lowercase()) }
-                is ItemContent.DraftItem -> Unit
-            }
-        }
-        return words.all { it in text }
+        return onlyRepository == null || repository == null || repository.equals(onlyRepository, ignoreCase = true)
     }
 
     companion object {
+        private const val STATUS = "Status"
+
         fun repositoryOf(item: ProjectItem): String? = when (val content = item.content) {
             is ItemContent.IssueItem -> content.repository
             is ItemContent.PullRequestItem -> content.repository
@@ -120,8 +139,15 @@ data class BoardState(
     }
 }
 
-/** State of the project board: which project and field, the items, and moving items between columns. */
-class ProjectBoardViewModel(private val scope: CoroutineScope, private val source: BoardSource) {
+/**
+ * State of the project tab: the project, its views (each a board or a table, with its filter, columns, grouping
+ * and sort), the items matching the current view's filter, and changes to views and items.
+ */
+class ProjectBoardViewModel(
+    private val scope: CoroutineScope,
+    private val source: BoardSource,
+    private val filterDebounce: Duration = 400.milliseconds,
+) {
     private val _state = MutableStateFlow(BoardState())
     val state: StateFlow<BoardState> = _state.asStateFlow()
 
@@ -130,7 +156,16 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
     /** A move or change GitHub refused; the item already has its previous value again. */
     val moveFailures: SharedFlow<GitHubApiError> = _moveFailures.asSharedFlow()
 
+    private val _saveFailures = MutableSharedFlow<GitHubApiError>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Saving a view failed; its changes are still there. */
+    val saveFailures: SharedFlow<GitHubApiError> = _saveFailures.asSharedFlow()
+
     private var loadJob: Job? = null
+    private var itemsJob: Job? = null
+
+    /** Items already loaded for the current project, by filter (views with the same filter share them). */
+    private val itemsByFilter = HashMap<String, List<ProjectItem>>()
 
     /** Loads the projects and shows the remembered one (or the first). Also used to retry and refresh. */
     fun load(refresh: Boolean = false) = startLoad {
@@ -138,40 +173,99 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
         val project = projects.firstOrNull { it.id == (_state.value.project?.id ?: source.rememberedProject()) } ?: projects.firstOrNull()
         _state.update { it.copy(projects = projects, project = project) }
         if (project != null) loadProject(project, refresh)
-        else _state.update { it.copy(fields = emptyList(), field = null, items = emptyList()) }
+        else _state.update { it.copy(fields = emptyList(), views = emptyList(), viewId = null, items = emptyList()) }
     }
 
     fun selectProject(project: ProjectSummary) {
         if (project.id == _state.value.project?.id) return
         source.rememberProject(project.id)
-        _state.update { it.copy(project = project, fields = emptyList(), field = null, items = emptyList(), views = emptyList()) }
+        itemsByFilter.clear()
+        _state.update {
+            it.copy(project = project, fields = emptyList(), views = emptyList(), viewId = null, saved = emptyMap(), edits = emptyMap(),
+                items = emptyList(), filterError = null)
+        }
         startLoad { loadProject(project, refresh = false) }
     }
 
-    /** Shows [field]'s options as the columns; the items already carry every field's value. */
+    fun selectView(viewId: String) {
+        val state = _state.value
+        val project = state.project ?: return
+        if (viewId == state.viewId || state.views.none { it.id == viewId }) return
+        source.rememberView(project.id, viewId)
+        _state.update { it.copy(viewId = viewId) }
+        showItems(delay = Duration.ZERO)
+    }
+
+    /** The view's filter, in GitHub's syntax; the items are loaded again after a pause in typing. */
+    fun setFilter(filter: String) {
+        if (filter == _state.value.settings?.filter) return
+        edit { it.copy(filter = filter) }
+        showItems(delay = filterDebounce)
+    }
+
+    /** Board or table, for the current view. */
+    fun setLayout(layout: ProjectLayout) = edit { it.copy(layout = layout) }
+
+    /** Shows [field]'s options as the board's columns; the items already carry every field's value. */
     fun selectField(field: SingleSelectField) {
-        val project = _state.value.project ?: return
-        if (field.id == _state.value.field?.id) return
-        source.rememberField(project.id, field.id)
-        _state.update { it.copy(field = field) }
+        val state = _state.value
+        // Picking the default for a view that names no field is no change.
+        val unnamed = state.viewId?.let { state.saved[it] }?.columnFieldId == null && field == state.defaultColumnField
+        edit { it.copy(columnFieldId = if (unnamed) null else field.id) }
     }
 
-    /** Board or table, remembered per project. */
-    fun setLayout(layout: ProjectLayout) {
-        val project = _state.value.project ?: return
-        if (layout == _state.value.layout) return
-        source.rememberLayout(project.id, layout)
-        _state.update { it.copy(layout = layout) }
-    }
+    /** Groups the table's rows by [fieldId], or not when null. */
+    fun setGroupBy(fieldId: String?) = edit { it.copy(groupByFieldId = fieldId) }
 
-    /** The table's columns (field ids, in order; the title stays first), remembered per project; null goes back to GitHub's view. */
+    fun setSort(sort: ViewSort?) = edit { it.copy(sort = sort) }
+
+    /** A click on [fieldId]'s header: ascending, descending, then unsorted. */
+    fun toggleSort(fieldId: String) = edit { it.copy(sort = ProjectViews.nextSort(it.sort, fieldId)) }
+
+    /** The table's columns (field ids, in order; the title stays first); null goes back to the saved ones. */
     fun setTableColumns(fieldIds: List<String>?) {
-        val project = _state.value.project ?: return
-        source.rememberColumns(project.id, fieldIds)
-        _state.update { it.copy(chosenColumns = fieldIds) }
+        val state = _state.value
+        val saved = state.viewId?.let { state.saved[it] } ?: return
+        edit { it.copy(columns = if (fieldIds == null) saved.columns else ProjectTable.withTitle(state.fields, fieldIds)) }
     }
 
-    fun setQuery(query: String) = _state.update { it.copy(query = query) }
+    /** Back to the view's saved settings. */
+    fun discard() {
+        val state = _state.value
+        val viewId = state.viewId ?: return
+        val filterChanged = state.edits[viewId]?.filter != state.saved[viewId]?.filter
+        _state.update { it.copy(edits = it.edits - viewId) }
+        if (filterChanged) showItems(delay = Duration.ZERO)
+    }
+
+    /** Saves the view: filter, layout and columns on GitHub, the rest in the IDE. Changes stay if it fails. */
+    fun save() {
+        val state = _state.value
+        val project = state.project ?: return
+        val view = state.view ?: return
+        val current = state.settings ?: return
+        val saved = state.saved[view.id] ?: return
+        if (!state.canSave) return
+        _state.update { it.copy(saving = true) }
+        scope.launch {
+            try {
+                val update = ProjectViews.update(saved, current)
+                if (update != null) source.updateView(project.id, view.id, update)
+                source.rememberLocalSettings(view.id, current.local)
+                _state.update { s ->
+                    s.copy(
+                        views = if (update == null) s.views else s.views.map { if (it.id == view.id) ProjectViews.applied(it, update) else it },
+                        saved = s.saved + (view.id to current),
+                        edits = if (s.edits[view.id] == current) s.edits - view.id else s.edits,
+                        saving = false,
+                    )
+                }
+            } catch (e: GitHubApiException) {
+                _state.update { it.copy(saving = false) }
+                _saveFailures.emit(e.error)
+            }
+        }
+    }
 
     fun setOnlyRepository(repository: String?) = _state.update { it.copy(onlyRepository = repository) }
 
@@ -199,33 +293,77 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
         }
     }
 
-    private fun setItemValue(itemId: String, fieldId: String, value: FieldValue?) = _state.update { s ->
-        s.copy(items = s.items.map { if (it.id == itemId) it.withValue(fieldId, value) else it })
+    /** The item changes in every loaded filter's list; it stays in a filter it no longer matches until the next load. */
+    private fun setItemValue(itemId: String, fieldId: String, value: FieldValue?) {
+        fun List<ProjectItem>.changed() = map { if (it.id == itemId) it.withValue(fieldId, value) else it }
+        itemsByFilter.replaceAll { _, items -> items.changed() }
+        _state.update { s -> s.copy(items = s.items.changed()) }
+    }
+
+    /** Changes the current view's settings; a change back to the saved ones is no change. */
+    private fun edit(change: (ViewSettings) -> ViewSettings) = _state.update { s ->
+        val viewId = s.viewId ?: return@update s
+        val changed = change(s.settings ?: return@update s)
+        s.copy(edits = if (changed == s.saved[viewId]) s.edits - viewId else s.edits + (viewId to changed))
+    }
+
+    /** Shows the items of the current view's filter: at once when loaded, else after [delay]. */
+    private fun showItems(delay: Duration) {
+        itemsJob?.cancel()
+        val project = _state.value.project ?: return
+        val filter = _state.value.settings?.filter?.trim().orEmpty()
+        itemsByFilter[filter]?.let { items ->
+            _state.update { it.copy(items = items, filterError = null) }
+            return
+        }
+        itemsJob = scope.launch {
+            delay(delay)
+            _state.update { it.copy(loading = true) }
+            try {
+                loadItems(project, filter)
+                _state.update { it.copy(loading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GitHubApiException) {
+                _state.update { it.copy(loading = false, items = emptyList(), filterError = e.error) }
+            }
+        }
+    }
+
+    private suspend fun loadItems(project: ProjectSummary, filter: String) {
+        val items = source.items(project.id, filter.ifEmpty { null })
+        itemsByFilter[filter] = items
+        if (_state.value.project?.id == project.id && _state.value.settings?.filter?.trim().orEmpty() == filter) {
+            _state.update { it.copy(items = items, filterError = null) }
+        }
     }
 
     private suspend fun loadProject(project: ProjectSummary, refresh: Boolean) {
-        val (fields, views) = coroutineScope {
+        val (fields, githubViews) = coroutineScope {
             val fields = async { source.fields(project.id, refresh) }
             val views = async { source.views(project.id, refresh) }
             fields.await() to views.await()
         }
-        val choices = fields.filterIsInstance<SingleSelectField>()
-        val field = choices.firstOrNull { it.id == (_state.value.field?.id ?: source.rememberedField(project.id)) }
-            ?: choices.firstOrNull { it.name.equals(STATUS, ignoreCase = true) }
-            ?: choices.firstOrNull()
-        _state.update {
-            it.copy(
-                fields = fields, field = field, views = views,
-                layout = source.rememberedLayout(project.id) ?: ProjectLayout.BOARD,
-                chosenColumns = source.rememberedColumns(project.id),
-            )
+        val views = githubViews.ifEmpty { listOf(ProjectViews.localView()) }
+        val saved = views.associate { it.id to ViewSettings.of(it, source.localSettings(it.id)) }
+        val viewId = views.firstOrNull { it.id == (_state.value.viewId ?: source.rememberedView(project.id)) }?.id ?: views.first().id
+        // Every load reads the items again (refresh, retry, an issue changed elsewhere).
+        itemsByFilter.clear()
+        _state.update { s ->
+            s.copy(fields = fields, views = views, viewId = viewId, saved = saved, edits = s.edits.filterKeys { it in saved })
         }
-        val items = source.items(project.id)
-        _state.update { it.copy(items = items) }
+        val filter = _state.value.settings?.filter?.trim().orEmpty()
+        try {
+            loadItems(project, filter)
+        } catch (e: GitHubApiException) {
+            if (filter.isEmpty()) throw e
+            _state.update { it.copy(items = emptyList(), filterError = e.error) }
+        }
     }
 
     private fun startLoad(block: suspend () -> Unit) {
         loadJob?.cancel()
+        itemsJob?.cancel()
         loadJob = scope.launch {
             _state.update { it.copy(loading = true, error = null) }
             try {
@@ -237,9 +375,5 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
                 _state.update { it.copy(loading = false, error = e.error) }
             }
         }
-    }
-
-    private companion object {
-        const val STATUS = "Status"
     }
 }

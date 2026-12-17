@@ -6,9 +6,11 @@
 
 ### Added
 
-- Project tab: a table layout ("Layout: Board / Table", remembered per project) with one column per field, title
-  first. The columns start as GitHub's first table view shows them; show or hide them from the header's menu, drag
-  to reorder, resize, and "Reset Columns to GitHub's View". Click a header to sort; the filter applies too.
+- Project tab: GitHub's saved views as tabs, in GitHub's order. Each view is a board (with its own columns field)
+  or a table (one column per field, title first, with the view's columns, grouping and sorting); a roadmap view is
+  shown as a table. The view's filter, in GitHub's syntax, decides which items load. Changing the layout, filter,
+  columns (header menu, dragging), grouping or sorting (click a header) marks the view as changed: "Save" writes the
+  filter, layout and columns to GitHub and keeps the rest in the IDE, "Discard" goes back.
 - "New Pull Request…" (pull request list toolbar, Git branch popup, Git menu) opens a tab for the checked-out
   branch: base branch (the default one first), title and description pre-filled from the single commit or the
   branch name, the repository's pull request template and "Closes #N" for the branch's issue, draft, reviewers,

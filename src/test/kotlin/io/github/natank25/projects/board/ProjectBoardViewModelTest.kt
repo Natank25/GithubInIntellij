@@ -3,8 +3,8 @@ package io.github.natank25.projects.board
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.model.Actor
-import io.github.natank25.api.model.Issue
 import io.github.natank25.api.model.FieldValue
+import io.github.natank25.api.model.Issue
 import io.github.natank25.api.model.IssueState
 import io.github.natank25.api.model.ItemContent
 import io.github.natank25.api.model.Label
@@ -14,23 +14,28 @@ import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
 import io.github.natank25.api.model.ProjectView
-import io.github.natank25.api.model.ViewLayout
 import io.github.natank25.api.model.SingleSelectField
+import io.github.natank25.api.model.ViewLayout
+import io.github.natank25.api.model.ViewSort
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import kotlin.time.Duration
 
 class ProjectBoardViewModelTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -41,8 +46,15 @@ class ProjectBoardViewModelTest {
     private val roadmap = ProjectSummary("P1", 1, "Roadmap", "https://github.com/users/octo/projects/1")
     private val personal = ProjectSummary("P2", 2, "Personal", "https://github.com/users/octo/projects/2")
     private fun option(id: String, name: String) = ProjectOption(id, name, OptionColor.GRAY, null)
+    private val title = ProjectField.BuiltIn("F_title", "Title", "TITLE")
     private val status = SingleSelectField("F_status", "Status", listOf(option("todo", "Todo"), option("doing", "In Progress"), option("done", "Done")))
     private val priority = SingleSelectField("F_prio", "Priority", listOf(option("p1", "P1")))
+    private val notes = ProjectField.Text("F_notes", "Notes")
+
+    private val boardView = ProjectView("V_board", 1, "Board", ViewLayout.BOARD, listOf("F_title", "F_status"))
+    private val tableView = ProjectView("V_table", 2, "Mine", ViewLayout.TABLE, listOf("F_title", "F_notes"), filter = "assignee:@me",
+        groupByFieldIds = listOf("F_status"), sortBy = listOf(ViewSort("F_notes", descending = true)))
+    private val priorityBoard = ProjectView("V_prio", 3, "By priority", ViewLayout.BOARD, emptyList(), columnFieldIds = listOf("F_prio"))
 
     private fun issue(number: Int, title: String, repository: String = "octo/hello", label: String? = null, assignee: String? = null) =
         ItemContent.IssueItem(
@@ -57,111 +69,242 @@ class ProjectBoardViewModelTest {
             repository,
         )
 
-    private val notes = ProjectField.Text("F_notes", "Notes")
-
-    private fun item(id: String, status: String?, content: ItemContent, priority: String? = null) = ProjectItem(id, content,
-        listOfNotNull(status?.let { "F_status" to FieldValue.SingleSelect(it) }, priority?.let { "F_prio" to FieldValue.SingleSelect(it) }).toMap())
+    private fun item(id: String, status: String?, content: ItemContent, priority: String? = null, notes: String? = null) = ProjectItem(id, content,
+        listOfNotNull(
+            status?.let { "F_status" to FieldValue.SingleSelect(it) },
+            priority?.let { "F_prio" to FieldValue.SingleSelect(it) },
+            notes?.let { "F_notes" to FieldValue.Text(it) },
+        ).toMap())
 
     private val items = listOf(
-        item("A", "todo", issue(1, "Crash on start", label = "bug"), priority = "p1"),
-        item("B", "doing", issue(2, "Add dark theme", assignee = "mona")),
+        item("A", "todo", issue(1, "Crash on start", label = "bug"), priority = "p1", notes = "a"),
+        item("B", "doing", issue(2, "Add dark theme", assignee = "mona"), notes = "b"),
         item("C", null, ItemContent.DraftItem("Write docs")),
         item("D", "done", issue(3, "Other repository task", repository = "octo/other")),
         item("E", "deleted-option", issue(4, "Option was removed")),
     )
+    /** What GitHub returns for "assignee:@me": a subset, in the project's order. */
+    private val mine = listOf(items[0], items[1])
 
     private inner class FakeSource : BoardSource {
         var remembered: String? = null
-        val rememberedFields = mutableMapOf<String, String>()
+        val rememberedViews = mutableMapOf<String, String>()
+        val local = mutableMapOf<String, LocalViewSettings>()
         val moves = mutableListOf<Triple<String, String, FieldValue?>>()
         var failMoves: GitHubApiError? = null
         var moveGate: CompletableDeferred<Unit>? = null
-        var itemsRequests = mutableListOf<String>()
+        val itemsRequests = mutableListOf<Pair<String, String?>>()
+        var views = listOf(boardView, tableView, priorityBoard)
+        val updates = mutableListOf<Pair<String, ViewUpdate>>()
+        var failUpdate: GitHubApiError? = null
+        var badFilter: String? = null
 
         override suspend fun projects(refresh: Boolean) = listOf(roadmap, personal)
         override suspend fun fields(projectId: String, refresh: Boolean): List<ProjectField> =
-            if (projectId == "P1") listOf(notes, priority, status) else emptyList()
-        override suspend fun items(projectId: String): List<ProjectItem> {
-            itemsRequests += projectId
-            return if (projectId == "P1") items else emptyList()
+            if (projectId == "P1") listOf(title, notes, priority, status) else emptyList()
+        override suspend fun views(projectId: String, refresh: Boolean) = if (projectId == "P1") views else emptyList()
+        override suspend fun items(projectId: String, query: String?): List<ProjectItem> {
+            itemsRequests += projectId to query
+            if (query != null && query == badFilter) throw GitHubApiException(GitHubApiError.GraphQL(listOf("bad filter")))
+            if (projectId != "P1") return emptyList()
+            return if (query == "assignee:@me") mine else items
         }
         override suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?) {
             moveGate?.await()
             moves += Triple(itemId, fieldId, value)
             failMoves?.let { throw GitHubApiException(it) }
         }
+        override suspend fun updateView(projectId: String, viewId: String, update: ViewUpdate) {
+            failUpdate?.let { throw GitHubApiException(it) }
+            updates += viewId to update
+        }
         override fun rememberedProject() = remembered
         override fun rememberProject(projectId: String) { remembered = projectId }
-        override fun rememberedField(projectId: String) = rememberedFields[projectId]
-        override fun rememberField(projectId: String, fieldId: String) { rememberedFields[projectId] = fieldId }
-        val layouts = mutableMapOf<String, ProjectLayout>()
-        val columns = mutableMapOf<String, List<String>?>()
-        var views = listOf(ProjectView("V1", 1, "Table", ViewLayout.TABLE, listOf("F_title", "F_notes")))
-        override suspend fun views(projectId: String, refresh: Boolean) = if (projectId == "P1") views else emptyList()
-        override fun rememberedLayout(projectId: String) = layouts[projectId]
-        override fun rememberLayout(projectId: String, layout: ProjectLayout) { layouts[projectId] = layout }
-        override fun rememberedColumns(projectId: String) = columns[projectId]
-        override fun rememberColumns(projectId: String, fieldIds: List<String>?) { columns[projectId] = fieldIds }
+        override fun rememberedView(projectId: String) = rememberedViews[projectId]
+        override fun rememberView(projectId: String, viewId: String) { rememberedViews[projectId] = viewId }
+        override fun localSettings(viewId: String) = local[viewId]
+        override fun rememberLocalSettings(viewId: String, settings: LocalViewSettings) { local[viewId] = settings }
     }
 
     private fun loaded(source: FakeSource = FakeSource()): Pair<ProjectBoardViewModel, FakeSource> = runBlocking {
-        val model = ProjectBoardViewModel(scope, source)
+        val model = ProjectBoardViewModel(scope, source, filterDebounce = Duration.ZERO)
         model.load()
         withTimeout(5_000) { model.state.first { !it.loading && it.items.isNotEmpty() } }
         model to source
     }
 
+    private fun ProjectBoardViewModel.waitFor(check: (BoardState) -> Boolean): BoardState =
+        runBlocking { withTimeout(5_000) { state.first { !it.loading && check(it) } } }
+
     private fun BoardState.columnIds() = columns.map { column -> (column.option?.name ?: "none") to column.items.map { it.id } }
 
     @Test
-    fun `first project and its Status field, items without a known option first`() {
+    fun `first project and its first view, a board by Status`() {
         val (model, source) = loaded()
         val state = model.state.value
         assertEquals(roadmap, state.project)
+        assertEquals(listOf("V_board", "V_table", "V_prio"), state.views.map { it.id })
+        assertEquals(boardView, state.view)
+        assertEquals(ProjectLayout.BOARD, state.layout)
         assertEquals(status, state.field)
-        assertEquals(listOf(priority, status), state.columnFields)
-        assertEquals(listOf("P1"), source.itemsRequests)
+        assertEquals(listOf("P1" to null), source.itemsRequests)
         assertEquals(
             listOf("none" to listOf("C", "E"), "Todo" to listOf("A"), "In Progress" to listOf("B"), "Done" to listOf("D")),
             state.columnIds(),
         )
+        assertFalse(state.modified)
     }
 
     @Test
-    fun `remembered project and field are used`(): Unit = runBlocking {
-        val source = FakeSource().apply { remembered = "P1"; rememberedFields["P1"] = "F_prio" }
-        val model = ProjectBoardViewModel(scope, source)
-        model.load()
-        val state = withTimeout(5_000) { model.state.first { !it.loading && it.field != null } }
-        assertEquals(priority, state.field)
-        assertEquals(listOf("P1"), source.itemsRequests)
-    }
-
-    @Test
-    fun `table layout and columns, remembered per project`() {
+    fun `a table view loads its filter's items, with its columns, grouping and sort`() {
         val (model, source) = loaded()
-        assertEquals(ProjectLayout.BOARD, model.state.value.layout)
-        assertEquals("GitHub's table view", listOf("Title", "Notes"), model.state.value.tableColumns.map { it.name })
-        model.setLayout(ProjectLayout.TABLE)
-        model.setTableColumns(listOf("F_prio", "F_notes"))
-        assertEquals(ProjectLayout.TABLE, source.layouts["P1"])
-        assertEquals(listOf("Title", "Priority", "Notes"), model.state.value.tableColumns.map { it.name })
-        model.setQuery("dark")
-        assertEquals("the filter applies to the table", listOf("B"), model.state.value.visibleItems.map { it.id })
-        model.setTableColumns(null)
-        assertEquals(listOf("Title", "Notes"), model.state.value.tableColumns.map { it.name })
-        val (again, _) = loaded(source)
-        assertEquals(ProjectLayout.TABLE, again.state.value.layout)
+        model.selectView("V_table")
+        val state = model.waitFor { it.viewId == "V_table" && it.items == mine }
+        assertEquals("P1" to "assignee:@me", source.itemsRequests.last())
+        assertEquals("V_table", source.rememberedViews["P1"])
+        assertEquals(ProjectLayout.TABLE, state.layout)
+        assertEquals(listOf(title, notes), state.tableColumns)
+        assertEquals(status, state.groupByField)
+        assertEquals("sorted by notes, descending", listOf("B", "A"), state.visibleItems.map { it.id })
     }
 
     @Test
-    fun `switching the field regroups without reloading`() {
+    fun `a board view uses its own columns field`() {
+        val (model, _) = loaded()
+        model.selectView("V_prio")
+        val state = model.waitFor { it.viewId == "V_prio" }
+        assertEquals(priority, state.field)
+        assertEquals(listOf("none" to listOf("B", "C", "D", "E"), "P1" to listOf("A")), state.columnIds())
+    }
+
+    @Test
+    fun `views with a loaded filter don't load again`() {
+        val (model, source) = loaded()
+        model.selectView("V_prio")
+        model.waitFor { it.viewId == "V_prio" }
+        assertEquals(listOf("P1" to null), source.itemsRequests)
+    }
+
+    @Test
+    fun `remembered project and view are used`() {
+        val source = FakeSource().apply { remembered = "P1"; rememberedViews["P1"] = "V_table" }
+        val (model, _) = loaded(source)
+        assertEquals("V_table", model.state.value.viewId)
+        assertEquals(listOf("P1" to "assignee:@me"), source.itemsRequests)
+    }
+
+    @Test
+    fun `changes mark the view as modified until they are undone or discarded`() {
+        val (model, source) = loaded()
+        model.setLayout(ProjectLayout.TABLE)
+        model.selectField(priority)
+        assertTrue(model.state.value.modified)
+        assertTrue(model.state.value.canSave)
+        model.setLayout(ProjectLayout.BOARD)
+        model.selectField(status)
+        assertFalse("back to the saved settings", model.state.value.modified)
+        model.setFilter("label:bug")
+        model.waitFor { it.items == items && source.itemsRequests.last() == ("P1" to "label:bug") }
+        assertTrue(model.state.value.modified)
+        model.selectView("V_table")
+        model.waitFor { it.viewId == "V_table" }
+        assertTrue("other views keep their changes", model.state.value.isModified("V_board"))
+        model.selectView("V_board")
+        model.waitFor { it.viewId == "V_board" }
+        assertEquals("label:bug", model.state.value.settings?.filter)
+        model.discard()
+        val state = model.waitFor { !it.modified }
+        assertEquals("", state.settings?.filter)
+    }
+
+    @Test
+    fun `saving sends what GitHub stores and keeps the rest in the IDE`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        model.setFilter("label:bug")
+        model.setTableColumns(listOf("F_notes", "F_status"))
+        model.setLayout(ProjectLayout.TABLE)
+        model.setGroupBy("F_prio")
+        model.toggleSort("F_notes")
+        model.save()
+        val state = model.waitFor { !it.saving && !it.modified }
+        assertEquals(listOf("V_board" to ViewUpdate(ViewLayout.TABLE, "label:bug", listOf("F_title", "F_notes", "F_status"))), source.updates)
+        assertEquals(LocalViewSettings(null, "F_prio", ViewSort("F_notes", false)), source.local["V_board"])
+        assertEquals(ViewLayout.TABLE, state.view?.layout)
+        assertEquals("label:bug", state.view?.filter)
+    }
+
+    @Test
+    fun `saving only what GitHub can't store doesn't call GitHub`(): Unit = runBlocking {
         val (model, source) = loaded()
         model.selectField(priority)
+        model.save()
+        model.waitFor { !it.saving && !it.modified }
+        assertEquals(emptyList<Any>(), source.updates)
+        assertEquals("F_prio", source.local["V_board"]?.columnFieldId)
+    }
+
+    @Test
+    fun `a failed save keeps the changes and is reported`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        source.failUpdate = GitHubApiError.MissingScopes(listOf("project"))
+        val failure = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { model.saveFailures.first() } }
+        model.setLayout(ProjectLayout.TABLE)
+        model.save()
+        assertEquals(GitHubApiError.MissingScopes(listOf("project")), failure.await())
+        val state = model.waitFor { !it.saving }
+        assertTrue(state.modified)
+        assertNull(source.local["V_board"])
+    }
+
+    @Test
+    fun `settings saved in the IDE replace GitHub's columns field, grouping and sort`() {
+        val source = FakeSource().apply { local["V_table"] = LocalViewSettings(null, null, null); rememberedViews["P1"] = "V_table" }
+        val (model, _) = loaded(source)
         val state = model.state.value
-        assertEquals(listOf("none" to listOf("B", "C", "D", "E"), "P1" to listOf("A")), state.columnIds())
-        assertEquals(listOf("P1"), source.itemsRequests)
-        assertEquals("F_prio", source.rememberedFields["P1"])
+        assertNull(state.groupByField)
+        assertEquals("the project's order", listOf("A", "B"), state.visibleItems.map { it.id })
+    }
+
+    @Test
+    fun `a filter GitHub refuses is shown under the filter`() {
+        val (model, source) = loaded()
+        source.badFilter = "is:"
+        model.setFilter("is:")
+        val state = model.waitFor { it.filterError != null }
+        assertEquals(GitHubApiError.GraphQL(listOf("bad filter")), state.filterError)
+        assertEquals(emptyList<ProjectItem>(), state.items)
+        assertNull("the tab still works", state.error)
+        model.setFilter("")
+        model.waitFor { it.filterError == null && it.items == items }
+    }
+
+    @Test
+    fun `a project without views gets one local view, which can't be saved`() {
+        val source = FakeSource().apply { views = emptyList() }
+        val (model, _) = loaded(source)
+        val state = model.state.value
+        assertEquals(listOf(ProjectViews.LOCAL_VIEW_ID), state.views.map { it.id })
+        assertEquals(ProjectLayout.TABLE, state.layout)
+        model.setLayout(ProjectLayout.BOARD)
+        assertTrue(model.state.value.modified)
+        assertFalse(model.state.value.canSave)
+    }
+
+    @Test
+    fun `the table columns go back to the view's with null`() {
+        val (model, _) = loaded()
+        model.setTableColumns(listOf("F_prio"))
+        assertEquals(listOf(title, priority), model.state.value.tableColumns)
+        model.setTableColumns(null)
+        assertFalse(model.state.value.modified)
+    }
+
+    @Test
+    fun `only this repository`() {
+        val (model, _) = loaded()
+        model.setOnlyRepository("octo/hello")
+        // Drafts have no repository and stay; the other repository's item goes.
+        assertEquals(listOf("A", "B", "C", "E"), model.state.value.visibleItems.map { it.id })
     }
 
     @Test
@@ -169,36 +312,12 @@ class ProjectBoardViewModelTest {
         val (model, source) = loaded()
         model.setValue("A", "F_notes", FieldValue.Text("on Linux"))
         assertEquals(FieldValue.Text("on Linux"), model.state.value.items.first { it.id == "A" }.values["F_notes"])
-        withTimeout(5_000) { while (source.moves.isEmpty()) kotlinx.coroutines.delay(10) }
+        withTimeout(5_000) { while (source.moves.isEmpty()) delay(10) }
         assertEquals(Triple("A", "F_notes", FieldValue.Text("on Linux")), source.moves.single())
         source.failMoves = GitHubApiError.MissingScopes(listOf("project"))
         model.setValue("A", "F_notes", null)
         withTimeout(5_000) { model.state.first { s -> s.items.first { it.id == "A" }.values["F_notes"] == FieldValue.Text("on Linux") } }
         assertEquals("the other fields are untouched", "p1", model.state.value.items.first { it.id == "A" }.optionId("F_prio"))
-    }
-
-    @Test
-    fun `filtering by text, label, user and repository`() {
-        val (model, _) = loaded()
-        model.setQuery("crash")
-        assertEquals(listOf("A"), model.state.value.columns.flatMap { c -> c.items.map { it.id } })
-        model.setQuery("#2")
-        assertEquals(listOf("B"), model.state.value.columns.flatMap { c -> c.items.map { it.id } })
-        model.setQuery("bug")
-        assertEquals(listOf("A"), model.state.value.columns.flatMap { c -> c.items.map { it.id } })
-        model.setQuery("@mona")
-        assertEquals(listOf("B"), model.state.value.columns.flatMap { c -> c.items.map { it.id } })
-        model.setQuery("")
-        model.setOnlyRepository("octo/hello")
-        // Drafts have no repository and stay; the other repository's item goes.
-        assertEquals(listOf("C", "E", "A", "B"), model.state.value.columns.flatMap { c -> c.items.map { it.id } })
-    }
-
-    @Test
-    fun `no-option column is hidden when empty`() {
-        val (model, _) = loaded()
-        model.setQuery("dark")
-        assertEquals(listOf("Todo", "In Progress", "Done"), model.state.value.columns.map { it.option?.name })
     }
 
     @Test
@@ -209,10 +328,10 @@ class ProjectBoardViewModelTest {
         model.move("A", "done")
         assertEquals("done", model.state.value.items.first { it.id == "A" }.optionId("F_status"))
         gate.complete(Unit)
-        withTimeout(5_000) { while (source.moves.isEmpty()) kotlinx.coroutines.delay(10) }
+        withTimeout(5_000) { while (source.moves.isEmpty()) delay(10) }
         assertEquals(listOf(Triple("A", "F_status", FieldValue.SingleSelect("done"))), source.moves)
         model.move("A", null)
-        withTimeout(5_000) { while (source.moves.size < 2) kotlinx.coroutines.delay(10) }
+        withTimeout(5_000) { while (source.moves.size < 2) delay(10) }
         assertNull(model.state.value.items.first { it.id == "A" }.optionId("F_status"))
     }
 
@@ -237,12 +356,12 @@ class ProjectBoardViewModelTest {
     }
 
     @Test
-    fun `choosing a project remembers it and loads its fields`(): Unit = runBlocking {
+    fun `choosing a project remembers it and loads its views`(): Unit = runBlocking {
         val (model, source) = loaded()
         model.selectProject(personal)
         val state = withTimeout(5_000) { model.state.first { !it.loading && it.project == personal } }
         assertEquals("P2", source.remembered)
-        assertNull(state.field)
+        assertEquals(listOf(ProjectViews.LOCAL_VIEW_ID), state.views.map { it.id })
         assertEquals(emptyList<BoardColumn>(), state.columns)
     }
 

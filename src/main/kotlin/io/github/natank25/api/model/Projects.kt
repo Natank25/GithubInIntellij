@@ -56,8 +56,25 @@ sealed interface FieldValue {
 
 enum class ViewLayout { BOARD, TABLE, ROADMAP, UNKNOWN }
 
-/** One of the project's saved views on GitHub; [visibleFieldIds] are its columns, in its order. */
-data class ProjectView(val id: String, val number: Int, val name: String, val layout: ViewLayout, val visibleFieldIds: List<String>)
+/** A view's sort: by the field [fieldId], [descending] or not. */
+data class ViewSort(val fieldId: String, val descending: Boolean)
+
+/**
+ * One of the project's saved views on GitHub: [visibleFieldIds] are its columns in its order, [filter] is in the
+ * website's filter syntax, [groupByFieldIds] group a table's rows and [columnFieldIds] are a board's columns
+ * (GitHub's `verticalGroupByFields`).
+ */
+data class ProjectView(
+    val id: String,
+    val number: Int,
+    val name: String,
+    val layout: ViewLayout,
+    val visibleFieldIds: List<String>,
+    val filter: String = "",
+    val groupByFieldIds: List<String> = emptyList(),
+    val columnFieldIds: List<String> = emptyList(),
+    val sortBy: List<ViewSort> = emptyList(),
+)
 
 /** An item of the project: its content and its values, by field id (a field without a value is missing). */
 data class ProjectItem(val id: String, val content: ItemContent, val values: Map<String, FieldValue> = emptyMap()) {

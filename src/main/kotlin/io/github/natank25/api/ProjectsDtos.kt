@@ -9,6 +9,7 @@ import io.github.natank25.api.model.ProjectIteration
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
 import io.github.natank25.api.model.ProjectView
+import io.github.natank25.api.model.ViewSort
 import io.github.natank25.api.model.ViewLayout
 import io.github.natank25.api.model.PullRequestState
 import kotlinx.serialization.Serializable
@@ -80,12 +81,19 @@ internal data class FieldIdDto(val id: String? = null)
 internal data class ViewConfigurationDto(val visibleFields: ConnectionDto<FieldIdDto> = ConnectionDto())
 
 @Serializable
+internal data class SortByDto(val direction: String? = null, val field: FieldIdDto? = null)
+
+@Serializable
 internal data class ProjectViewDto(
     val id: String,
     val number: Int = 0,
     val name: String = "",
     val layout: String? = null,
+    val filter: String? = null,
     val configuration: ViewConfigurationDto? = null,
+    val groupByFields: ConnectionDto<FieldIdDto>? = null,
+    val verticalGroupByFields: ConnectionDto<FieldIdDto>? = null,
+    val sortByFields: ConnectionDto<SortByDto>? = null,
 ) {
     fun toModel() = ProjectView(
         id, number, name,
@@ -96,6 +104,10 @@ internal data class ProjectViewDto(
             else -> ViewLayout.UNKNOWN
         },
         configuration?.visibleFields?.nodes.orEmpty().mapNotNull { it.id },
+        filter.orEmpty(),
+        groupByFields?.nodes.orEmpty().mapNotNull { it.id },
+        verticalGroupByFields?.nodes.orEmpty().mapNotNull { it.id },
+        sortByFields?.nodes.orEmpty().mapNotNull { sort -> sort.field?.id?.let { ViewSort(it, sort.direction == "DESC") } },
     )
 }
 
@@ -135,6 +147,9 @@ internal data class DraftContentDto(val title: String)
 
 @Serializable
 internal data class ProjectItemPayload(val projectV2Item: JsonObject? = null)
+
+@Serializable
+internal data class UpdateViewData(val updateProjectV2View: JsonObject? = null)
 
 @Serializable
 internal data class SetItemValueData(val updateProjectV2ItemFieldValue: ProjectItemPayload? = null)

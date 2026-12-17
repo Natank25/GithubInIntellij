@@ -3,9 +3,13 @@
     "node": {
       "views": {
         "nodes": [
-          { "id": "PVTV_board", "number": 1, "name": "Board", "layout": "BOARD_LAYOUT",
+          { "id": "PVTV_board", "number": 1, "name": "Board", "layout": "BOARD_LAYOUT", "filter": "",
+            "verticalGroupByFields": { "nodes": [ { "id": "PVTSSF_status" } ] },
             "configuration": { "visibleFields": { "nodes": [ { "id": "PVTF_title" }, { "id": "PVTSSF_status" } ] } } },
-          { "id": "PVTV_table", "number": 2, "name": "Backlog", "layout": "TABLE_LAYOUT",
+          { "id": "PVTV_table", "number": 2, "name": "Backlog", "layout": "TABLE_LAYOUT", "filter": "assignee:@me -status:Done",
+            "groupByFields": { "nodes": [ { "id": "PVTSSF_status" } ] },
+            "verticalGroupByFields": { "nodes": [] },
+            "sortByFields": { "nodes": [ { "direction": "DESC", "field": { "id": "PVTF_due" } }, { "direction": "ASC", "field": {} } ] },
             "configuration": { "visibleFields": { "nodes": [ { "id": "PVTF_title" }, { "id": "PVTF_due" }, {}, { "id": "PVTSSF_status" } ] } } },
           { "id": "PVTV_roadmap", "number": 3, "name": "Roadmap", "layout": "ROADMAP_LAYOUT", "configuration": null },
           { "id": "PVTV_new", "number": 4, "name": "Future", "layout": "SOMETHING_NEW" }

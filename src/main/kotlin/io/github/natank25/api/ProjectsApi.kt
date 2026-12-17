@@ -6,7 +6,10 @@ import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectSummary
 import io.github.natank25.api.model.ProjectView
+import io.github.natank25.api.model.ViewLayout
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.put
 
 /**
@@ -37,15 +40,29 @@ class ProjectsApi(private val client: GitHubGraphQLClient) {
             NodeData.serializer(ProjectViewsNode.serializer())).node?.views?.nodes?.map { it.toModel() }
             ?: throw GitHubApiException(GitHubApiError.NotFound("Project not found"))
 
-    /** Every item that isn't archived (up to 1000), in the project's order, with its values in every field. */
-    suspend fun items(projectId: String): List<ProjectItem> =
+    /**
+     * Every item that isn't archived (up to 1000), in the project's order, with its values in every field; with
+     * [query], only the items matching it (the website's filter syntax, as in a view's filter).
+     */
+    suspend fun items(projectId: String, query: String? = null): List<ProjectItem> =
         fetchAll { after ->
             client.query("projects/projectItems", buildJsonObject {
                 put("projectId", projectId)
+                if (!query.isNullOrBlank()) put("query", query.trim())
                 put("after", after)
             }, NodeData.serializer(ProjectItemsNode.serializer())).node?.items
                 ?: throw GitHubApiException(GitHubApiError.NotFound("Project not found"))
         }.mapNotNull { it.toModel() }
+
+    /** Saves a view's [filter] and [visibleFieldIds], and its [layout] when given (left as it is when null). */
+    suspend fun updateView(viewId: String, layout: ViewLayout?, filter: String, visibleFieldIds: List<String>) {
+        client.query("projects/updateProjectView", buildJsonObject {
+            put("viewId", viewId)
+            if (layout != null) put("layout", "${layout.name}_LAYOUT")
+            put("filter", filter)
+            putJsonArray("visibleFieldIds") { visibleFieldIds.forEach { add(JsonPrimitive(it)) } }
+        }, UpdateViewData.serializer())
+    }
 
     /** Sets the item's value in the field, or clears the field when [value] is null. */
     suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?) {
