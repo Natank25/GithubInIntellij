@@ -41,7 +41,7 @@ class NotificationsViewModelTest {
     private class Request(val all: Boolean, val participating: Boolean, val ifModifiedSince: String?)
 
     private inner class FakeSource : NotificationsSource {
-        val requests = mutableListOf<Request>()
+        val requests: MutableList<Request> = java.util.Collections.synchronizedList(mutableListOf())
         val calls = mutableListOf<String>()
         var fail: GitHubApiError? = null
         /** The next answers to [list]; the last one repeats. */
@@ -150,7 +150,9 @@ class NotificationsViewModelTest {
         model.markRead("1")
         model.markDone("3")
         model.refresh()
-        model.waitFor { !it.loading && source.requests.size == 2 }
+        // The state after this read can equal the one before it, so wait for the request, not for a state change
+        // (a StateFlow skips a value equal to the last one seen).
+        runBlocking { withTimeout(5_000) { while (source.requests.size < 2) delay(5) } }
         val state = model.waitFor { !it.loading }
         assertEquals(listOf("1", "2"), state.ids())
         assertEquals(false, state.threads.first { it.id == "1" }.unread)
