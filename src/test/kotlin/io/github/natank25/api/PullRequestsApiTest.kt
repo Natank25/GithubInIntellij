@@ -9,6 +9,9 @@ import io.github.natank25.api.model.MergeMethod
 import io.github.natank25.api.model.MergeRequest
 import io.github.natank25.api.model.Mergeable
 import io.github.natank25.api.model.MilestoneChange
+import io.github.natank25.api.model.NewPullRequest
+import io.github.natank25.api.model.PullRequestCreateInfo
+import io.github.natank25.api.model.PullRequestTemplate
 import io.github.natank25.api.model.ReviewState
 import io.github.natank25.api.model.ReviewerState
 import io.github.natank25.api.model.TimelineItem
@@ -283,4 +286,29 @@ class PullRequestActionsApiTest {
         assertEquals("Add dark mode", api.pullRequest(repo, 7).title)
         assertEquals(7, http.requests.single().variables["number"]!!.jsonPrimitive.content.toInt())
     }
+
+    @Test
+    fun `create info has the repository, default branch, templates and viewer`() = runBlocking {
+        val (http, api) = recording("""{"data":{"viewer":{"login":"me"},"repository":{"id":"R_1","defaultBranchRef":{"name":"main"},
+            "pullRequestTemplates":[{"filename":".github/pull_request_template.md","body":"## Summary"},{"filename":"docs/x.md","body":null}]}}}""")
+        val info = api.createInfo(repo)
+        assertEquals(PullRequestCreateInfo("R_1", "main",
+            listOf(PullRequestTemplate(".github/pull_request_template.md", "## Summary"), PullRequestTemplate("docs/x.md", "")), "me"), info)
+        assertEquals("hello", http.requests.single().variables["name"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `create sends the input and returns the new pull request`() = runBlocking {
+        val node = kotlinx.serialization.json.Json.parseToJsonElement(fixture("pullRequestDetail.json"))
+            .jsonObject["data"]!!.jsonObject["repository"]!!.jsonObject["pullRequest"]!!
+        val (http, api) = recording("""{"data":{"createPullRequest":{"pullRequest":$node}}}""")
+        val pr = api.create(NewPullRequest("R_1", "main", "me:dark-mode", "Add dark mode", "Closes #3", draft = true))
+        assertEquals(7, pr.number)
+        val input = http.requests.single().variables["input"]!!.jsonObject
+        assertEquals("me:dark-mode", input["headRefName"]!!.jsonPrimitive.content)
+        assertEquals("main", input["baseRefName"]!!.jsonPrimitive.content)
+        assertEquals("R_1", input["repositoryId"]!!.jsonPrimitive.content)
+        assertEquals("true", input["draft"]!!.jsonPrimitive.content)
+    }
 }
+

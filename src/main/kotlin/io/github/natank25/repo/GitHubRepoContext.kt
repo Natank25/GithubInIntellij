@@ -56,6 +56,10 @@ class GitHubRepoContext(project: Project, scope: CoroutineScope) :
     fun gitRemoteFor(repo: RepoCoordinates): Pair<GitRepository, GitRemote>? =
         mappings.value.firstOrNull { it.repository.toRepoCoordinates() == repo }?.let { it.gitRepository to it.gitRemote }
 
+    /** The GitHub repository [remote] of [repository] points at, if it is one. */
+    fun repositoryForRemote(repository: GitRepository, remote: GitRemote): RepoCoordinates? =
+        mappings.value.firstOrNull { it.gitRepository == repository && it.gitRemote == remote }?.repository?.toRepoCoordinates()
+
     /** The repository to show; null when the project has no GitHub remote. */
     val selected: StateFlow<RepoCoordinates?> =
         combine(repositories, selectedKey, ::pickRepository)

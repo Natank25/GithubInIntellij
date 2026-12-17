@@ -4,6 +4,8 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import io.github.natank25.api.GitHubGraphQLClient
+import io.github.natank25.api.GitHubApiError
+import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.PullRequestsApi
 import io.github.natank25.api.RepoCoordinates
@@ -11,6 +13,8 @@ import io.github.natank25.api.ReviewEvent
 import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.MergeRequest
+import io.github.natank25.api.model.NewPullRequest
+import io.github.natank25.api.model.PullRequestCreateInfo
 import io.github.natank25.api.model.Team
 import io.github.natank25.api.model.NewReviewComment
 import io.github.natank25.api.model.Page
@@ -98,6 +102,33 @@ class PullRequestsRepository(private val project: Project) {
     suspend fun deleteBranch(repo: RepoCoordinates, number: Int, refId: String) {
         api(repo.server).deleteRef(refId)
         notifyChanged(repo, number)
+    }
+
+    suspend fun createInfo(repo: RepoCoordinates): PullRequestCreateInfo = api(repo.server).createInfo(repo)
+
+    /**
+     * Creates the pull request, then asks [reviewerIds] / [teamIds] for reviews and sets [changes] (labels, assignees,
+     * milestone), which `createPullRequest` doesn't take. Returns the new pull request and the error of a step after
+     * the creation, if one failed (the pull request exists then anyway).
+     */
+    suspend fun create(
+        repo: RepoCoordinates,
+        draft: NewPullRequest,
+        reviewerIds: List<String>,
+        teamIds: List<String>,
+        changes: IssueChanges?,
+    ): Pair<PullRequest, GitHubApiError?> {
+        val api = api(repo.server)
+        val pr = api.create(draft)
+        val error = try {
+            if (reviewerIds.isNotEmpty() || teamIds.isNotEmpty()) api.requestReviews(pr.id, reviewerIds, teamIds)
+            if (changes != null) api.update(pr.id, changes)
+            null
+        } catch (e: GitHubApiException) {
+            e.error
+        }
+        notifyChanged(repo)
+        return pr to error
     }
 
     /** Teams that can be asked for reviews; empty for a user's repository. */

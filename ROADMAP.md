@@ -31,8 +31,9 @@ views, the Markdown editor, label and assignee pickers, and branch linking.
   conversations in the diff and outdated ones below the files, suggested changes shown as diffs, and writing a
   review (line comments in a pending review, single comments, submit or discard) on the platform's
   `collaborationTools`. Later: applying a suggested change.
-- **Create from the current branch:** title and body pre-filled from its commits and linked issue, with
-  "Closes #N".
+- **Create from the current branch (P4, to be checked in `runIde`):** title and body pre-filled from its commits,
+  the repository's template and linked issue, with "Closes #N"; reviewers, labels, draft; warnings and "Push…"
+  when the branch isn't on GitHub yet.
 
 ## 2. The rest of GitHub Projects
 

@@ -154,6 +154,13 @@ the switching.
 
 ## P4: create a pull request
 
+Written (2026-12-17) on the `p4` branch, waiting for a manual check in `runIde`: `pullrequests/create/`. Templates
+come from GitHub's `pullRequestTemplates` (all the places GitHub reads); with several, a picker. The head is the
+checked-out branch's upstream: a branch that isn't pushed can't be proposed, the "Push…" link opens `Vcs.Push`.
+The branch is not linked to the new pull request (`PullRequestBranchLinks`), so the status bar keeps showing its
+issue. Reviewers, labels, assignees and milestone are set after `createPullRequest`, which doesn't take them; if
+that fails, the pull request still opens and a notification says what is missing.
+
 - "New Pull Request" from the list toolbar, the Git branch popup and the status bar widget, opening a tab (not
   a modal dialog) with: base branch picker (default branch first), head branch (current), title and body
   (`MarkdownEditor`), draft toggle, reviewers, labels, assignees, milestone.

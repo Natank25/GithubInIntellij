@@ -19,10 +19,8 @@ bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git lo
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
 Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
 `docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) and P2 (the pull request tab, with
-approve / request changes) are done, P3 (actions and checkout) is in progress on the `p3` branch (P3a, the
-actions, P3b, check out and worktrees, and P3c, review mode, are written and wait for a manual check in
-`runIde`), and P5 (code review) is written and waits for a manual check in `runIde`
-(Files Changed with viewed checkmarks, conversations in the diff, outdated conversations, suggested changes,
+approve / request changes) are done; P3 (actions, check out, worktrees and review mode), P4 (creating a pull
+request) and P5 (code review) are written and wait for a manual check in `runIde` (for P5: Files Changed with viewed checkmarks, conversations in the diff, outdated conversations, suggested changes,
 writing a review). `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
 
@@ -116,6 +114,11 @@ Packages:
   `CheckoutSteps` (the git steps through `GitRunner`), `PullRequestCheckout` (runs them; checkout itself through
   `GitBrancher`; opens worktrees with `ProjectUtil.openOrImport`), `PullRequestBranchLinks` (app-level: branch to
   pull request, so `IssueBranches.currentIssue` and the status bar widget know it, in worktree windows too).
+- `pullrequests/create/`: "New Pull Request" (`GHInPlace.PullRequest.Create`, in the list toolbar, the Git
+  branch popup and the Git menu), a tab: `NewPullRequestFile` (virtual file per repository, provider, editor,
+  action), `NewPullRequestPanel`, `PullRequestPrefill` (`PullRequestPrefill` title and body rules, `PullRequestText`
+  re-filling only untouched text, `BranchGitOutput` git output parsing, `HeadState` warnings and the head name,
+  `owner:branch` for forks).
 - `pullrequests/review/`: code review. `PullRequestChangesLoader` (fetch `refs/pull/N/head` and the base branch
   when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
   fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the

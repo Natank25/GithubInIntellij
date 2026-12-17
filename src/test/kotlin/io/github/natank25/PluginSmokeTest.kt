@@ -45,4 +45,12 @@ class PluginSmokeTest : BasePlatformTestCase() {
             assertEquals(group, open, manager.getId(children.first()))
         }
     }
+
+    fun testNewPullRequestIsInTheGitMenuAndBranchPopup() {
+        val manager = com.intellij.openapi.actionSystem.ActionManager.getInstance()
+        for (group in listOf("Git.Menu", "Git.Experimental.Branch.Popup.Actions")) {
+            val children = (manager.getAction(group) as com.intellij.openapi.actionSystem.DefaultActionGroup).getChildActionsOrStubs()
+            assertTrue(group, children.any { manager.getId(it) == "GHInPlace.PullRequest.Create" })
+        }
+    }
 }

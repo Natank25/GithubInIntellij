@@ -189,3 +189,27 @@ data class NewReviewComment(
     val startSide: DiffSide?,
     val body: String,
 )
+
+/** A pull request template of the repository (`.github/pull_request_template.md` and the other places GitHub reads). */
+data class PullRequestTemplate(val filename: String, val body: String)
+
+/** What "New Pull Request" needs from the repository, and who is signed in (the author, who can't review). */
+data class PullRequestCreateInfo(
+    val repositoryId: String,
+    val defaultBranch: String?,
+    val templates: List<PullRequestTemplate>,
+    val viewerLogin: String? = null,
+)
+
+/**
+ * A pull request to create. [headRefName] is the branch on GitHub, `owner:branch` when it lives in a fork; [baseRefName]
+ * a branch of the repository it is created in.
+ */
+data class NewPullRequest(
+    val repositoryId: String,
+    val baseRefName: String,
+    val headRefName: String,
+    val title: String,
+    val body: String,
+    val draft: Boolean,
+)

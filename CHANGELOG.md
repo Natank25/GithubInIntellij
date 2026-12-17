@@ -6,6 +6,11 @@
 
 ### Added
 
+- "New Pull Request…" (pull request list toolbar, Git branch popup, Git menu) opens a tab for the checked-out
+  branch: base branch (the default one first), title and description pre-filled from the single commit or the
+  branch name, the repository's pull request template and "Closes #N" for the branch's issue, draft, reviewers,
+  labels, assignees, milestone, and the commits it will contain. It warns when the branch isn't pushed, has
+  unpushed commits or is behind its remote ("Push…" opens the push dialog), and opens the new pull request's tab
 - Pull request actions: Merge (merge commit, squash or rebase, only those the repository allows; the last one
   used is preselected; editable commit title and message; optionally deletes the branch), Ready for Review,
   Convert to Draft, Close and Reopen, in the list's right-click menu and as buttons in the pull request tab, which

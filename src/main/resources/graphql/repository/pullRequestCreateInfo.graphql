@@ -1,0 +1,8 @@
+query PullRequestCreateInfo($owner: String!, $name: String!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    id
+    defaultBranchRef { name }
+    pullRequestTemplates { filename body }
+  }
+}

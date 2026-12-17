@@ -47,6 +47,7 @@
         <fileEditorProvider implementation="io.github.natank25.issues.detail.IssueFileEditorProvider"/>
         <editorTabTitleProvider implementation="io.github.natank25.issues.detail.IssueTabTitleProvider"/>
         <fileEditorProvider implementation="io.github.natank25.pullrequests.detail.PullRequestFileEditorProvider"/>
+        <fileEditorProvider implementation="io.github.natank25.pullrequests.create.NewPullRequestFileEditorProvider"/>
         <diff.DiffExtension implementation="io.github.natank25.pullrequests.review.ReviewDiffExtension"/>
         <fileIconProvider implementation="io.github.natank25.ui.TabIconProvider"/>
         <editorTabTitleProvider implementation="io.github.natank25.pullrequests.detail.PullRequestTabTitleProvider"/>
@@ -91,6 +92,10 @@
         <action id="GHInPlace.PullRequest.Open" class="io.github.natank25.pullrequests.list.OpenPullRequestAction"/>
         <action id="GHInPlace.PullRequest.OpenInBrowser" class="io.github.natank25.pullrequests.list.OpenPullRequestInBrowserAction"/>
         <action id="GHInPlace.PullRequest.CopyLink" class="io.github.natank25.pullrequests.list.CopyPullRequestLinkAction"/>
+        <action id="GHInPlace.PullRequest.Create" class="io.github.natank25.pullrequests.create.CreatePullRequestAction">
+            <add-to-group group-id="Git.Menu"/>
+            <add-to-group group-id="Git.Experimental.Branch.Popup.Actions"/>
+        </action>
         <action id="GHInPlace.PullRequest.Checkout" class="io.github.natank25.pullrequests.edit.CheckoutPullRequestAction"/>
         <action id="GHInPlace.PullRequest.OpenInWorktree" class="io.github.natank25.pullrequests.edit.OpenPullRequestInWorktreeAction"/>
         <action id="GHInPlace.PullRequest.ToggleReviewMode" class="io.github.natank25.pullrequests.review.ToggleReviewModeAction"/>

@@ -7,7 +7,7 @@ interface GitRunner {
     /** `git <command> <args>`; [remote] marks commands that talk to the remote (they need credentials). */
     suspend fun run(command: Command, args: List<String>, remote: Boolean = false): Result
 
-    enum class Command { FETCH, CAT_FILE, MERGE_BASE, MERGE, WORKTREE, VERSION }
+    enum class Command { FETCH, CAT_FILE, MERGE_BASE, MERGE, WORKTREE, VERSION, LOG, REV_LIST }
 }
 
 /** What the "Files changed" tab shows. */

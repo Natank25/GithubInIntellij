@@ -4,6 +4,9 @@ import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.IssueComment
 import io.github.natank25.api.model.MergeMethod
 import io.github.natank25.api.model.MergeRequest
+import io.github.natank25.api.model.NewPullRequest
+import io.github.natank25.api.model.PullRequestCreateInfo
+import io.github.natank25.api.model.PullRequestTemplate
 import io.github.natank25.api.model.RepositoryMergeSettings
 import io.github.natank25.api.model.Team
 import io.github.natank25.api.model.NewReviewComment
@@ -87,6 +90,29 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
             put("number", number)
         }, RepositoryData.serializer(PullRequestSummaryRepo.serializer())).repository?.pullRequest?.toModel()
             ?: throw GitHubApiException(GitHubApiError.NotFound("Pull request #$number not found in ${repo.fullName}"))
+
+    suspend fun createInfo(repo: RepoCoordinates): PullRequestCreateInfo {
+        val data = client.query("repository/pullRequestCreateInfo", buildJsonObject {
+            put("owner", repo.owner)
+            put("name", repo.name)
+        }, CreateInfoData.serializer())
+        val dto = data.repository ?: throw GitHubApiException(GitHubApiError.NotFound("Repository ${repo.fullName} not found"))
+        return PullRequestCreateInfo(dto.id, dto.defaultBranchRef?.name,
+            dto.pullRequestTemplates.orEmpty().map { PullRequestTemplate(it.filename, it.body.orEmpty()) }, data.viewer?.login)
+    }
+
+    suspend fun create(pr: NewPullRequest): PullRequest =
+        client.query("pullRequests/createPullRequest", buildJsonObject {
+            put("input", buildJsonObject {
+                put("repositoryId", pr.repositoryId)
+                put("baseRefName", pr.baseRefName)
+                put("headRefName", pr.headRefName)
+                put("title", pr.title)
+                put("body", pr.body)
+                put("draft", pr.draft)
+            })
+        }, CreatePullRequestData.serializer()).createPullRequest?.pullRequest?.toModel()
+            ?: throw GitHubApiException(GitHubApiError.GraphQL(listOf("GitHub did not return the new pull request")))
 
     /** Whether #[number] is a pull request (true), an issue (false), or does not exist (null). */
     suspend fun isPullRequest(repo: RepoCoordinates, number: Int): Boolean? =
@@ -320,6 +346,25 @@ internal fun mergeInput(pullRequestId: String, request: MergeRequest): JsonObjec
 
 /** What a submitted review says, as GitHub's `PullRequestReviewEvent`. */
 enum class ReviewEvent { APPROVE, REQUEST_CHANGES, COMMENT }
+
+@Serializable
+internal data class CreateInfoRepo(
+    val id: String,
+    val defaultBranchRef: NameDto? = null,
+    val pullRequestTemplates: List<PullRequestTemplateDto>? = null,
+)
+
+@Serializable
+internal data class CreateInfoData(val viewer: LoginDto? = null, val repository: CreateInfoRepo? = null)
+
+@Serializable
+internal data class PullRequestTemplateDto(val filename: String, val body: String? = null)
+
+@Serializable
+internal data class CreatePullRequestPayload(val pullRequest: PullRequestDto? = null)
+
+@Serializable
+internal data class CreatePullRequestData(val createPullRequest: CreatePullRequestPayload? = null)
 
 @Serializable
 internal data class PullRequestSummaryRepo(val pullRequest: PullRequestDto? = null)

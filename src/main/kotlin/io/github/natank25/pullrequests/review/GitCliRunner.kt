@@ -29,5 +29,7 @@ class GitCliRunner(private val project: Project, private val repository: GitRepo
         GitRunner.Command.MERGE -> GitCommand.MERGE
         GitRunner.Command.WORKTREE -> GitCommand.WORKTREE
         GitRunner.Command.VERSION -> GitCommand.VERSION
+        GitRunner.Command.LOG -> GitCommand.LOG
+        GitRunner.Command.REV_LIST -> GitCommand.REV_LIST
     }
 }

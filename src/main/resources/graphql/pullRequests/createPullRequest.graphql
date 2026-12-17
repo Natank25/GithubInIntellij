@@ -1,0 +1,4 @@
+#import "fragments/pullRequestFields.graphql"
+mutation CreatePullRequest($input: CreatePullRequestInput!) {
+  createPullRequest(input: $input) { pullRequest { ...PullRequestFields } }
+}
