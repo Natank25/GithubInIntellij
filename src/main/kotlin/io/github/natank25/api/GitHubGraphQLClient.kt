@@ -52,7 +52,7 @@ class GitHubGraphQLClient(
     }
 
     private fun <T> decode(response: HttpResponse, deserializer: DeserializationStrategy<T>): T {
-        checkStatus(response)
+        HttpErrors.check(response, json)
         val root = try {
             json.parseToJsonElement(response.body).jsonObject
         } catch (e: SerializationException) {
@@ -72,24 +72,12 @@ class GitHubGraphQLClient(
         }
     }
 
-    private fun checkStatus(response: HttpResponse) {
-        val status = response.status
-        if (status in 200..299) return
-        val error = when {
-            status == 401 -> GitHubApiError.Unauthorized
-            (status == 403 || status == 429) && isRateLimited(response) -> GitHubApiError.RateLimited(resetAt(response))
-            status == 404 -> GitHubApiError.NotFound(messageOf(response))
-            else -> GitHubApiError.Http(status, messageOf(response))
-        }
-        throw GitHubApiException(error)
-    }
-
     private fun graphQLError(errors: JsonArray, response: HttpResponse): GitHubApiError {
         val objects = errors.mapNotNull { it as? JsonObject }
         val types = objects.mapNotNull { (it["type"] as? JsonPrimitive)?.contentOrNull }
         val messages = objects.mapNotNull { (it["message"] as? JsonPrimitive)?.contentOrNull }
         return when {
-            "RATE_LIMITED" in types -> GitHubApiError.RateLimited(resetAt(response))
+            "RATE_LIMITED" in types -> GitHubApiError.RateLimited(HttpErrors.resetAt(response))
             "NOT_FOUND" in types -> GitHubApiError.NotFound(messages.firstOrNull().orEmpty())
             "INSUFFICIENT_SCOPES" in types -> GitHubApiError.MissingScopes(requiredScopes(messages))
             else -> GitHubApiError.GraphQL(messages.ifEmpty { listOf("Unknown GraphQL error") })
@@ -102,23 +90,7 @@ class GitHubGraphQLClient(
         ?.groupValues?.get(1)?.split(',')?.map { it.trim().trim('\'', '"') }?.filter { it.isNotEmpty() }
         .orEmpty()
 
-    private fun isRateLimited(response: HttpResponse): Boolean =
-        response.header("x-ratelimit-remaining") == "0" ||
-            response.header("retry-after") != null ||
-            response.body.contains("rate limit", ignoreCase = true)
-
-    private fun resetAt(response: HttpResponse): Instant? {
-        response.header("retry-after")?.toLongOrNull()?.let { return Instant.now().plusSeconds(it) }
-        return response.header("x-ratelimit-reset")?.toLongOrNull()?.let(Instant::ofEpochSecond)
-    }
-
-    private fun messageOf(response: HttpResponse): String {
-        val parsed: JsonElement? = runCatching { json.parseToJsonElement(response.body) }.getOrNull()
-        val message = (parsed as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
-        return message ?: "HTTP ${response.status}"
-    }
-
-    private companion object {
+    internal companion object {
         const val USER_AGENT = "GithubInJetbrains"
         val REQUIRED_SCOPES = Regex("""following scopes: \[([^\]]*)]""")
     }

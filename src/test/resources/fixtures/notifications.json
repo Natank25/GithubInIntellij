@@ -1,0 +1,36 @@
+[
+  {
+    "id": "101",
+    "unread": true,
+    "reason": "review_requested",
+    "updated_at": "2026-12-17T09:30:00Z",
+    "last_read_at": null,
+    "subject": { "title": "Add dark theme", "url": "https://api.github.com/repos/octo/hello/pulls/12", "latest_comment_url": null, "type": "PullRequest" },
+    "repository": { "id": 1, "full_name": "octo/hello", "html_url": "https://github.com/octo/hello" },
+    "url": "https://api.github.com/notifications/threads/101"
+  },
+  {
+    "id": "102",
+    "unread": false,
+    "reason": "mention",
+    "updated_at": "2026-12-16T18:00:00Z",
+    "subject": { "title": "Crash on start", "url": "https://api.github.com/repos/octo/hello/issues/3", "type": "Issue" },
+    "repository": { "full_name": "octo/hello", "html_url": "https://github.com/octo/hello" }
+  },
+  {
+    "id": "103",
+    "unread": true,
+    "reason": "subscribed",
+    "updated_at": "2026-12-15T08:00:00Z",
+    "subject": { "title": "v2.0", "url": "https://api.github.com/repos/octo/tools/releases/555", "type": "Release" },
+    "repository": { "full_name": "octo/tools", "html_url": "https://github.com/octo/tools" }
+  },
+  {
+    "id": "104",
+    "unread": true,
+    "reason": "comment",
+    "updated_at": "2026-12-14T08:00:00Z",
+    "subject": { "title": "How to configure?", "url": null, "type": "Discussion" },
+    "repository": { "full_name": "octo/tools", "html_url": "https://github.com/octo/tools" }
+  }
+]

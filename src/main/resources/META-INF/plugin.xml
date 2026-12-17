@@ -41,6 +41,8 @@
 
         <toolWindow id="GitHub Issues" anchor="left" secondary="true" icon="/icons/toolWindowIssues.svg"
                     factoryClass="io.github.natank25.issues.list.IssuesToolWindowFactory"/>
+        <toolWindow id="GitHub Notifications" anchor="right" icon="/icons/toolWindowNotifications.svg"
+                    factoryClass="io.github.natank25.notifications.NotificationsToolWindowFactory"/>
         <toolWindow id="GitHub Pull Requests" anchor="left" secondary="true" icon="/icons/toolWindowPullRequests.svg"
                     factoryClass="io.github.natank25.pullrequests.list.PullRequestsToolWindowFactory"/>
 
@@ -64,6 +66,7 @@
         <jbProtocolCommand implementation="io.github.natank25.issues.vcs.OpenGitHubReferenceCommand"/>
         <postStartupActivity implementation="io.github.natank25.issues.vcs.IssueLinksStartupActivity"/>
         <postStartupActivity implementation="io.github.natank25.pullrequests.review.ReviewModeStartupActivity"/>
+        <postStartupActivity implementation="io.github.natank25.notifications.NotificationsStartupActivity"/>
     </extensions>
 
     <actions>

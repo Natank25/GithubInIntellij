@@ -12,6 +12,10 @@ data class GitHubServer(
     /** GraphQL endpoint, for example `https://api.github.com/graphql`. */
     val graphQLUrl: String,
 ) {
+    /** REST API root: `https://api.github.com`, or `https://host/api/v3` on GitHub Enterprise. */
+    val restUrl: String
+        get() = if (graphQLUrl.endsWith("/api/graphql")) graphQLUrl.removeSuffix("/graphql") + "/v3" else graphQLUrl.removeSuffix("/graphql")
+
     companion object {
         val GITHUB_COM = GitHubServer("github.com", "https://github.com", "https://api.github.com/graphql")
     }

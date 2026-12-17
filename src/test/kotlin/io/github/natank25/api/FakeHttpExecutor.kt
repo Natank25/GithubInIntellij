@@ -6,15 +6,20 @@ import kotlinx.serialization.json.jsonObject
 
 /** Records requests and answers them with [respond]. */
 class FakeHttpExecutor(private val respond: (Request) -> HttpResponse) : HttpExecutor {
-    class Request(val url: String, val headers: Map<String, String>, val body: JsonObject) {
+    /** [rawBody] is null for requests without one (REST GET and DELETE). */
+    class Request(val method: String, val url: String, val headers: Map<String, String>, val rawBody: String?) {
+        val body: JsonObject get() = Json.parseToJsonElement(rawBody ?: error("no body")).jsonObject
         val query: String get() = (body["query"] as kotlinx.serialization.json.JsonPrimitive).content
         val variables: JsonObject get() = body["variables"]!!.jsonObject
     }
 
     val requests = mutableListOf<Request>()
 
-    override suspend fun postJson(url: String, headers: Map<String, String>, body: String): HttpResponse {
-        val request = Request(url, headers, Json.parseToJsonElement(body).jsonObject)
+    override suspend fun postJson(url: String, headers: Map<String, String>, body: String): HttpResponse =
+        send("POST", url, headers, body)
+
+    override suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): HttpResponse {
+        val request = Request(method, url, headers, body)
         requests += request
         return respond(request)
     }
