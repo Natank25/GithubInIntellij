@@ -1,5 +1,7 @@
 package io.github.natank25.settings
 
+import com.intellij.ui.dsl.builder.selected
+import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.BoundConfigurable
@@ -63,6 +65,20 @@ class GitHubAccountConfigurable : BoundConfigurable(MyMessageBundle.message("set
         row {
             button(MyMessageBundle.message("settings.test.button")) { testConnection() }
             cell(testResult)
+        }
+        group(MyMessageBundle.message("settings.notifications.group")) {
+            val settings = service<GitHubNotificationsSettings>().state
+            lateinit var popups: com.intellij.ui.dsl.builder.Cell<javax.swing.JCheckBox>
+            row {
+                popups = checkBox(MyMessageBundle.message("settings.notifications.popups"))
+                    .bindSelected(settings::popups)
+                    .comment(MyMessageBundle.message("settings.notifications.popups.comment"))
+            }
+            row {
+                checkBox(MyMessageBundle.message("settings.notifications.only.direct"))
+                    .bindSelected(settings::popupsOnlyDirect)
+                    .enabledIf(popups.selected)
+            }
         }
         group(MyMessageBundle.message("settings.dates.group")) {
             val formats = service<DateFormats>()

@@ -6,6 +6,13 @@
 
 ### Added
 
+- GitHub notifications: a popup for each new notification (one summary when more than 3 arrive at once), with
+  Open and Mark as Read, also shown on the desktop while the IDE is in the background (when the IDE's system
+  notifications are on). Notifications already unread when the IDE starts don't pop up, and several open
+  projects show each one once. Settings > Tools > GH InPlace: turn them off, or keep them to review requests,
+  mentions, assignments and approvals; the "New GitHub notifications" group can be made sticky or silent under
+  Settings > Appearance & Behavior > Notifications.
+
 - Code review: "Apply Suggestion" on a review comment with a suggested change replaces the commented lines in the
   local file (one undo), on the pull request's checked-out branch; it finds the lines even if local edits moved
   them, and refuses if they changed.

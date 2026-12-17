@@ -35,6 +35,7 @@
         <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
 
         <notificationGroup id="GitHub Issues" displayType="BALLOON" key="notification.group.issues"/>
+        <notificationGroup id="GitHub Inbox" displayType="BALLOON" key="notification.group.inbox"/>
 
         <applicationConfigurable id="io.github.natank25.settings.account" parentId="tools"
                                  instance="io.github.natank25.settings.GitHubAccountConfigurable"

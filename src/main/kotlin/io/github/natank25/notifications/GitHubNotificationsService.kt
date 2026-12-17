@@ -1,5 +1,8 @@
 package io.github.natank25.notifications
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -33,6 +36,21 @@ class GitHubNotificationsService(private val project: Project, scope: CoroutineS
         override suspend fun markAllRead(repository: String?, before: Instant) = api().markAllRead(repository, before)
     })
 
+    private val tracker = NewNotifications()
+
+    init {
+        // Popups for what is new since the last read; a changed filter or server reads a new inbox, whose first
+        // read is only remembered.
+        scope.launch {
+            viewModel.state.map { Triple(it.loaded, it.filter.showRead to it.filter.participating, it.threads) }
+                .distinctUntilChanged()
+                .collect { (loaded, _, threads) ->
+                    if (!loaded) tracker.reset()
+                    else service<NotificationPopups>().show(project, server, tracker.update(threads))
+                }
+        }
+    }
+
     private var started = false
     private var startedOn: GitHubServer? = null
 
@@ -40,6 +58,7 @@ class GitHubNotificationsService(private val project: Project, scope: CoroutineS
     @Synchronized
     fun ensureStarted() {
         if (started && startedOn == server) return
+        if (started) tracker.reset()
         started = true
         startedOn = server
         viewModel.start()
