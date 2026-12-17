@@ -32,11 +32,13 @@ internal class ItemDetailsPanel(
     private val onChange: (ProjectItem, ProjectField, FieldValue?) -> Unit,
 ) {
     private val content = JPanel(VerticalLayout(JBUI.scale(4))).apply { border = JBUI.Borders.empty(8, 10) }
-    val component: JComponent = JBScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER)
-        .apply {
-            border = JBUI.Borders.customLineLeft(JBColor.border())
-            preferredSize = Dimension(JBUI.scale(WIDTH), 0)
-        }
+    /** A line on the left separates it from the board; on a plain panel, since a scroll pane's look sets its own border. */
+    val component: JComponent = BorderLayoutPanel().apply {
+        border = JBUI.Borders.compound(JBUI.Borders.emptyLeft(6), JBUI.Borders.customLineLeft(JBColor.border()))
+        addToCenter(JBScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER)
+            .apply { border = JBUI.Borders.empty() })
+        preferredSize = Dimension(JBUI.scale(WIDTH), 0)
+    }
     private var shown: Pair<ProjectItem, List<ProjectField>>? = null
 
     fun show(item: ProjectItem, fields: List<ProjectField>) {
