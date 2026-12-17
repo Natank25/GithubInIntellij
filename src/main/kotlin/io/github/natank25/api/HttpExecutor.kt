@@ -57,7 +57,8 @@ object PlatformHttpExecutor : HttpExecutor {
             .authenticator(proxy.authenticator)
             .sslContext(CertificateManager.getInstance().sslContext)
             .connectTimeout(Duration.ofSeconds(30))
-            .followRedirects(HttpClient.Redirect.NORMAL)
+            // GitHubRestClient follows redirects, so a token never goes to another host.
+            .followRedirects(HttpClient.Redirect.NEVER)
             .build()
     }
 

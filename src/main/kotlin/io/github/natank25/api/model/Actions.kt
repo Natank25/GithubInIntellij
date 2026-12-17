@@ -1,0 +1,73 @@
+package io.github.natank25.api.model
+
+import java.time.Duration
+import java.time.Instant
+
+/** A run's, job's or step's state, from GitHub's `status` and, once completed, `conclusion`. */
+enum class RunState {
+    QUEUED, WAITING, IN_PROGRESS, SUCCESS, FAILURE, CANCELLED, SKIPPED, NEUTRAL;
+
+    val finished: Boolean get() = this != QUEUED && this != WAITING && this != IN_PROGRESS
+
+    companion object {
+        fun of(status: String?, conclusion: String?): RunState = when (status) {
+            "queued", "requested", "pending" -> QUEUED
+            "waiting", "action_required" -> WAITING
+            "in_progress" -> IN_PROGRESS
+            else -> when (conclusion) {
+                "success" -> SUCCESS
+                "failure", "timed_out", "startup_failure" -> FAILURE
+                "cancelled" -> CANCELLED
+                "skipped" -> SKIPPED
+                "action_required" -> WAITING
+                null -> if (status == "completed") NEUTRAL else QUEUED
+                else -> NEUTRAL
+            }
+        }
+
+        /** "45s", "2m 14s", "1h 3m"; null without a start. */
+        fun duration(start: Instant?, end: Instant?): String? {
+            start ?: return null
+            end ?: return null
+            val seconds = Duration.between(start, end).seconds.coerceAtLeast(0)
+            return when {
+                seconds < 60 -> "${seconds}s"
+                seconds < 3600 -> "${seconds / 60}m ${seconds % 60}s"
+                else -> "${seconds / 3600}h ${(seconds % 3600) / 60}m"
+            }
+        }
+    }
+}
+
+/**
+ * A workflow run. [title] is the run's own (the commit message or pull request title); [workflow] the workflow's
+ * name; [branch] may be null (tags, some events).
+ */
+data class WorkflowRun(
+    val id: Long,
+    val workflow: String,
+    val title: String,
+    val number: Int,
+    val attempt: Int,
+    val event: String,
+    val state: RunState,
+    val branch: String?,
+    val sha: String,
+    val url: String,
+    val actor: String?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+    val startedAt: Instant?,
+)
+
+data class WorkflowStep(val number: Int, val name: String, val state: RunState, val startedAt: Instant?, val completedAt: Instant?)
+
+data class WorkflowJob(
+    val id: Long,
+    val name: String,
+    val state: RunState,
+    val startedAt: Instant?,
+    val completedAt: Instant?,
+    val url: String,
+    val steps: List<WorkflowStep>,
+)

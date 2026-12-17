@@ -6,6 +6,9 @@
 
 ### Added
 
+- "GitHub Actions" tool window: the workflow runs of the checked-out branch (or of every branch), with their jobs
+  and steps, updated while they run. Re-run all or failed jobs, cancel a run, open it in the browser, and show a
+  job's log in an editor tab.
 - "GitHub Notifications" tool window: the GitHub inbox (unread, or all; participating only; one repository),
   read in the background, with a dot on the tool window button while some are unread. Issues and pull requests
   open in their tab, the rest in the browser; Mark as Read, Mark as Done, Unsubscribe, Mark All as Read.

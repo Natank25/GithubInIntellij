@@ -5,6 +5,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
+import java.net.URI
 import java.net.URLEncoder
 
 /**
@@ -33,13 +34,25 @@ class GitHubRestClient(
             "X-GitHub-Api-Version" to API_VERSION,
             "User-Agent" to GitHubGraphQLClient.USER_AGENT,
         ) + headers
-        val response = try {
-            http.send(method, url, allHeaders, body?.toString())
-        } catch (e: IOException) {
-            throw GitHubApiException(GitHubApiError.Network(e.message ?: e.javaClass.simpleName), e)
+        var response = send(method, url, allHeaders, body?.toString())
+        // Redirects are followed here: a log's is to another host, which must not get the token.
+        var target = URI.create(url)
+        repeat(MAX_REDIRECTS) {
+            val location = response.header("location")?.takeIf { response.status in REDIRECTS } ?: return@repeat
+            val next = target.resolve(location)
+            val headers = if (next.host.equals(target.host, ignoreCase = true)) allHeaders else allHeaders - "Authorization"
+            val keepMethod = response.status == 307 || response.status == 308
+            response = send(if (keepMethod) method else "GET", next.toString(), headers, if (keepMethod) body?.toString() else null)
+            target = next
         }
         if (response.status != NOT_MODIFIED) HttpErrors.check(response, json)
         return response
+    }
+
+    private suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): HttpResponse = try {
+        http.send(method, url, headers, body)
+    } catch (e: IOException) {
+        throw GitHubApiException(GitHubApiError.Network(e.message ?: e.javaClass.simpleName), e)
     }
 
     /** The response's JSON body read with [deserializer]. */
@@ -53,6 +66,8 @@ class GitHubRestClient(
 
     companion object {
         const val NOT_MODIFIED = 304
+        private const val MAX_REDIRECTS = 3
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
         const val API_VERSION = "2022-11-28"
     }
 }

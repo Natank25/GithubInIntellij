@@ -1,0 +1,17 @@
+{
+  "total_count": 2,
+  "workflow_runs": [
+    {
+      "id": 9001, "name": "Build", "display_title": "Add dark theme", "run_number": 42, "run_attempt": 2,
+      "event": "push", "status": "in_progress", "conclusion": null, "head_branch": "dark-theme", "head_sha": "abc123",
+      "html_url": "https://github.com/octo/hello/actions/runs/9001", "actor": { "login": "mona" },
+      "created_at": "2026-12-17T09:00:00Z", "updated_at": "2026-12-17T09:02:00Z", "run_started_at": "2026-12-17T09:00:05Z"
+    },
+    {
+      "id": 9000, "name": "Build", "display_title": "Fix crash", "run_number": 41, "run_attempt": 1,
+      "event": "pull_request", "status": "completed", "conclusion": "timed_out", "head_branch": null, "head_sha": "def456",
+      "html_url": "https://github.com/octo/hello/actions/runs/9000", "actor": null,
+      "created_at": "2026-12-16T09:00:00Z", "updated_at": "2026-12-16T09:10:00Z"
+    }
+  ]
+}

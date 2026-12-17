@@ -7,7 +7,8 @@ GitHub plugin:
 - **Issues:** browse, filter, create, edit, comment, link to branches and commits, track
 - **GitHub Projects (v2):** boards and tables, item fields, status changes from the IDE
 - **Notifications:** the GitHub inbox in a tool window, with an unread dot (plan: `docs/plans/notifications.md`)
-- More later (Actions, Discussions)
+- **Actions:** workflow runs of the current branch, jobs, logs, re-run and cancel (plan: `docs/plans/actions.md`)
+- More later (Discussions)
 
 The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload; the
 template's Marketplace release workflow was deleted on purpose, don't restore it). Its display name is "GH InPlace"; Marketplace
@@ -156,6 +157,11 @@ Packages:
   issue and pull request search), and `projects/AddToProjectAction` (`GHInPlace.Project.AddItem`, publishes
   `ProjectItemsChangedListener.TOPIC`). Reordering: `ProjectOrder` (a drop's `afterId`, the project's order after
   a move; no Swing), used by the board's columns and the table's rows when the view has no sort.
+- `actions/`: the "GitHub Actions" tool window. `ActionsApi` (in `api/`, REST; models in `api/model/Actions`,
+  `RunState` from status and conclusion), `ActionsViewModel` (branch or all branches, selected run's jobs, reads
+  every 10 s while something runs, else every minute; re-run, cancel), `JobLogs` (log text cleaned), `ActionsPanel`
+  and `ActionsToolWindowFactory`. `GitHubRestClient` follows redirects itself so a log's redirect to another host
+  gets no token.
 - `notifications/`: the "GitHub Notifications" tool window. `NotificationsApi` (in `api/`, REST),
   `NotificationsViewModel` (filters, polling with `If-Modified-Since`, read / done / unsubscribe / all read, local
   changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's

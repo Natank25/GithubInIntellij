@@ -1,0 +1,389 @@
+package io.github.natank25.actions
+
+import com.intellij.icons.AllIcons
+import com.intellij.ide.BrowserUtil
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.application.EDT
+import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.fileTypes.PlainTextFileType
+import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.Splitter
+import com.intellij.testFramework.LightVirtualFile
+import com.intellij.ui.AnimatedIcon
+import com.intellij.ui.CollectionListModel
+import com.intellij.ui.ColoredListCellRenderer
+import com.intellij.ui.ColoredTreeCellRenderer
+import com.intellij.ui.OnePixelSplitter
+import com.intellij.ui.PopupHandler
+import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.components.JBCheckBox
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBList
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.treeStructure.Tree
+import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.NamedColorUtil
+import com.intellij.util.ui.components.BorderLayoutPanel
+import com.intellij.util.ui.tree.TreeUtil
+import git4idea.repo.GitRepository
+import git4idea.repo.GitRepositoryChangeListener
+import io.github.natank25.MyMessageBundle
+import io.github.natank25.api.ActionsApi
+import io.github.natank25.api.GitHubApiException
+import io.github.natank25.api.GitHubRestClient
+import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.api.model.RunState
+import io.github.natank25.api.model.WorkflowJob
+import io.github.natank25.api.model.WorkflowRun
+import io.github.natank25.api.model.WorkflowStep
+import io.github.natank25.auth.GitHubAuthService
+import io.github.natank25.repo.GitHubRepoContext
+import io.github.natank25.ui.DateFormats
+import io.github.natank25.ui.notifyFailure
+import io.github.natank25.ui.plainForSwing
+import io.github.natank25.ui.toUserMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.awt.FlowLayout
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.time.Instant
+import javax.swing.Icon
+import javax.swing.JList
+import javax.swing.JPanel
+import javax.swing.JTree
+import javax.swing.ListSelectionModel
+import javax.swing.tree.DefaultMutableTreeNode
+import javax.swing.tree.DefaultTreeModel
+
+/**
+ * The "GitHub Actions" tool window: the selected repository's workflow runs, of the checked-out branch or of
+ * every branch, and the selected run's jobs and steps.
+ */
+class ActionsPanel(private val project: Project, private val scope: CoroutineScope) : BorderLayoutPanel() {
+    private var repo: RepoCoordinates? = null
+    private var viewModel: ActionsViewModel? = null
+    private var viewModelScope: CoroutineScope? = null
+    private var api: ActionsApi? = null
+
+    private val runsModel = CollectionListModel<WorkflowRun>()
+    val list = JBList(runsModel).apply {
+        selectionMode = ListSelectionModel.SINGLE_SELECTION
+        cellRenderer = RunRenderer()
+        putClientProperty(AnimatedIcon.ANIMATION_IN_RENDERER_ALLOWED, true)
+    }
+    private val jobsRoot = DefaultMutableTreeNode()
+    private val jobsTree = Tree(DefaultTreeModel(jobsRoot)).apply {
+        isRootVisible = false
+        showsRootHandles = true
+        cellRenderer = JobRenderer()
+        putClientProperty(AnimatedIcon.ANIMATION_IN_RENDERER_ALLOWED, true)
+        emptyText.text = MyMessageBundle.message("actions.jobs.select")
+    }
+    private val allBranches = JBCheckBox(MyMessageBundle.message("actions.all.branches"))
+    private val branchLabel = JBLabel().apply { foreground = NamedColorUtil.getInactiveTextColor() }
+    private val errorLabel = JBLabel().apply {
+        foreground = NamedColorUtil.getErrorForeground()
+        border = JBUI.Borders.empty(0, 8, 4, 8)
+    }
+    private var updating = false
+    private var jobsKey: Any? = null
+
+    init {
+        val toolbar = ActionManager.getInstance().createActionToolbar(PLACE, runActions(), true).apply { targetComponent = this@ActionsPanel }
+        addToTop(BorderLayoutPanel().apply {
+            addToLeft(toolbar.component)
+            addToCenter(JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(4))).apply {
+                add(allBranches)
+                add(branchLabel)
+            })
+            addToBottom(errorLabel)
+        })
+        val splitter = OnePixelSplitter(false, 0.55f).apply {
+            firstComponent = JBScrollPane(list).apply { border = JBUI.Borders.empty() }
+            secondComponent = JBScrollPane(jobsTree).apply { border = JBUI.Borders.empty() }
+        }
+        addToCenter(splitter)
+
+        allBranches.addActionListener { if (!updating) viewModel?.setAllBranches(allBranches.isSelected) }
+        list.addListSelectionListener { e -> if (!e.valueIsAdjusting && !updating) viewModel?.select(list.selectedValue?.id) }
+        list.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.clickCount == 2 && e.button == MouseEvent.BUTTON1) list.selectedValue?.let { BrowserUtil.browse(it.url) }
+            }
+        })
+        jobsTree.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.clickCount == 2 && e.button == MouseEvent.BUTTON1) selectedJob()?.let(::showLog)
+            }
+        })
+        jobsTree.addKeyListener(object : KeyAdapter() {
+            override fun keyPressed(e: KeyEvent) {
+                if (e.keyCode == KeyEvent.VK_ENTER) selectedJob()?.let(::showLog)
+            }
+        })
+        PopupHandler.installPopupMenu(list, runActions(), PLACE)
+        PopupHandler.installPopupMenu(jobsTree, jobActions(), PLACE)
+
+        scope.launch(Dispatchers.EDT) { project.service<GitHubRepoContext>().selected.collect(::showRepository) }
+        project.messageBus.connect(scope).subscribe(GitRepository.GIT_REPO_CHANGE, GitRepositoryChangeListener {
+            scope.launch(Dispatchers.EDT) { updateBranch() }
+        })
+    }
+
+    private fun showRepository(newRepo: RepoCoordinates?) {
+        viewModelScope?.cancel()
+        viewModel = null
+        repo = newRepo
+        runsModel.removeAll()
+        showJobs(null)
+        if (newRepo == null) {
+            list.emptyText.text = MyMessageBundle.message("list.no.repository")
+            branchLabel.text = ""
+            return
+        }
+        val childScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
+        val actionsApi = ActionsApi(GitHubRestClient(newRepo.server, token = { project.service<GitHubAuthService>().token(newRepo.server) }))
+        val model = ActionsViewModel(childScope, object : ActionsSource {
+            override suspend fun runs(branch: String?) = actionsApi.runs(newRepo, branch)
+            override suspend fun jobs(runId: Long) = actionsApi.jobs(newRepo, runId)
+            override suspend fun rerun(runId: Long, failedOnly: Boolean) = actionsApi.rerun(newRepo, runId, failedOnly)
+            override suspend fun cancel(runId: Long) = actionsApi.cancel(newRepo, runId)
+        })
+        api = actionsApi
+        viewModelScope = childScope
+        viewModel = model
+        childScope.launch(Dispatchers.EDT) { model.state.collect(::render) }
+        childScope.launch(Dispatchers.EDT) {
+            model.failures.collect { failure ->
+                val key = when (failure.action) {
+                    RunAction.RERUN -> "actions.rerun.failed"
+                    RunAction.RERUN_FAILED -> "actions.rerun.failed"
+                    RunAction.CANCEL -> "actions.cancel.failed"
+                }
+                notifyFailure(project, MyMessageBundle.message(key), failure.error)
+            }
+        }
+        childScope.launch(Dispatchers.EDT) {
+            updateBranch()
+            model.refresh()
+        }
+    }
+
+    /** The checked-out branch's name on GitHub: its upstream's, else its own. */
+    private suspend fun updateBranch() {
+        val repo = repo ?: return
+        val branch = withContext(Dispatchers.Default) {
+            val gitRepo = project.service<GitHubRepoContext>().gitRepositoryFor(repo) ?: return@withContext null
+            val local = gitRepo.currentBranchName ?: return@withContext null
+            gitRepo.getBranchTrackInfo(local)?.remoteBranch?.nameForRemoteOperations ?: local
+        }
+        if (this.repo == repo) viewModel?.setBranch(branch)
+    }
+
+    private fun render(state: ActionsState) {
+        updating = true
+        try {
+            allBranches.isSelected = state.allBranches
+            branchLabel.text = when {
+                state.allBranches -> ""
+                state.branch != null -> MyMessageBundle.message("actions.branch", plainForSwing(state.branch))
+                else -> MyMessageBundle.message("actions.no.branch")
+            }
+            if (runsModel.items != state.runs) {
+                runsModel.replaceAll(state.runs)
+            }
+            val index = state.runs.indexOfFirst { it.id == state.selectedRunId }
+            if (index >= 0) list.selectedIndex = index else list.clearSelection()
+            list.repaint()
+            list.setPaintBusy(state.loading)
+            list.emptyText.text = when {
+                state.error != null -> state.error.toUserMessage()
+                !state.loaded -> MyMessageBundle.message("actions.loading")
+                !state.allBranches && state.branch == null -> MyMessageBundle.message("actions.no.branch")
+                else -> MyMessageBundle.message("actions.empty")
+            }
+            errorLabel.text = state.error?.takeIf { state.runs.isNotEmpty() }?.toUserMessage().orEmpty()
+            errorLabel.isVisible = errorLabel.text.isNotEmpty()
+            jobsTree.emptyText.text = when {
+                state.selectedRunId == null -> MyMessageBundle.message("actions.jobs.select")
+                state.jobsError != null -> state.jobsError.toUserMessage()
+                state.jobs == null -> MyMessageBundle.message("actions.loading")
+                else -> MyMessageBundle.message("actions.jobs.empty")
+            }
+            showJobs(state.jobs)
+        } finally {
+            updating = false
+        }
+    }
+
+    /** Rebuilds the tree when the jobs changed, keeping the selection; unfinished and failed jobs are expanded. */
+    private fun showJobs(jobs: List<WorkflowJob>?) {
+        if (jobs == jobsKey) {
+            jobsTree.repaint()
+            return
+        }
+        jobsKey = jobs
+        val selected = (selectedNode()?.userObject as? WorkflowJob)?.id
+        jobsRoot.removeAllChildren()
+        jobs.orEmpty().forEach { job ->
+            jobsRoot.add(DefaultMutableTreeNode(job).apply { job.steps.forEach { add(DefaultMutableTreeNode(it, false)) } })
+        }
+        (jobsTree.model as DefaultTreeModel).reload()
+        jobsRoot.children().toList().filterIsInstance<DefaultMutableTreeNode>().forEach { node ->
+            val job = node.userObject as WorkflowJob
+            if (!job.state.finished || job.state == RunState.FAILURE) jobsTree.expandPath(TreeUtil.getPathFromRoot(node))
+            if (job.id == selected) jobsTree.selectionPath = TreeUtil.getPathFromRoot(node)
+        }
+    }
+
+    private fun selectedNode(): DefaultMutableTreeNode? = jobsTree.selectionPath?.lastPathComponent as? DefaultMutableTreeNode
+
+    /** The selected job, or the job of the selected step. */
+    private fun selectedJob(): WorkflowJob? {
+        val node = selectedNode() ?: return null
+        return (node.userObject as? WorkflowJob) ?: ((node.parent as? DefaultMutableTreeNode)?.userObject as? WorkflowJob)
+    }
+
+    private var logJob: Job? = null
+
+    /** The job's log in a read-only editor tab. */
+    private fun showLog(job: WorkflowJob) {
+        val repo = repo ?: return
+        val api = api ?: return
+        logJob?.cancel()
+        logJob = scope.launch(Dispatchers.EDT) {
+            jobsTree.setPaintBusy(true)
+            try {
+                val text = withContext(Dispatchers.Default) { JobLogs.clean(api.jobLog(repo, job.id)) }
+                val file = LightVirtualFile(MyMessageBundle.message("actions.log.file", job.name.replace('/', '-')), PlainTextFileType.INSTANCE, text)
+                file.isWritable = false
+                OpenFileDescriptor(project, file).navigate(true)
+            } catch (e: GitHubApiException) {
+                notifyFailure(project, MyMessageBundle.message("actions.log.failed", job.name), e.error)
+            } finally {
+                jobsTree.setPaintBusy(false)
+            }
+        }
+    }
+
+    private fun runActions() = DefaultActionGroup().apply {
+        add(object : DumbAwareAction(MyMessageBundle.message("actions.refresh"), null, AllIcons.Actions.Refresh) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = viewModel != null
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                viewModel?.refresh()
+            }
+        })
+        addSeparator()
+        add(runAction("actions.rerun", AllIcons.Actions.Rerun, { it.state.finished }) { viewModel?.rerun(it.id, failedOnly = false) })
+        add(runAction("actions.rerun.failed.jobs", AllIcons.RunConfigurations.RerunFailedTests,
+            { it.state == RunState.FAILURE || it.state == RunState.CANCELLED }) { viewModel?.rerun(it.id, failedOnly = true) })
+        add(runAction("actions.cancel", AllIcons.Actions.Suspend, { !it.state.finished }) { viewModel?.cancel(it.id) })
+        addSeparator()
+        add(runAction("actions.browser", AllIcons.General.Web, { true }) { BrowserUtil.browse(it.url) })
+    }
+
+    private fun runAction(key: String, icon: Icon, enabled: (WorkflowRun) -> Boolean, perform: (WorkflowRun) -> Unit) =
+        object : DumbAwareAction(MyMessageBundle.message(key), null, icon) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = list.selectedValue?.let(enabled) == true
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                list.selectedValue?.let(perform)
+            }
+        }
+
+    private fun jobActions() = DefaultActionGroup().apply {
+        add(object : DumbAwareAction(MyMessageBundle.message("actions.log"), null, AllIcons.Actions.ShowAsTree) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = selectedJob()?.state?.finished == true
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                selectedJob()?.let(::showLog)
+            }
+        })
+        add(object : DumbAwareAction(MyMessageBundle.message("actions.browser"), null, AllIcons.General.Web) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = selectedJob()?.url?.isNotEmpty() == true
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                selectedJob()?.url?.let(BrowserUtil::browse)
+            }
+        })
+    }
+
+    /** State icon, title, then the workflow and number, branch, event, actor, time and duration in grey. */
+    private class RunRenderer : ColoredListCellRenderer<WorkflowRun>() {
+        override fun customizeCellRenderer(list: JList<out WorkflowRun>, value: WorkflowRun?, index: Int, selected: Boolean, hasFocus: Boolean) {
+            value ?: return
+            icon = stateIcon(value.state)
+            border = JBUI.Borders.empty(3, 4)
+            append(plainForSwing(value.title))
+            val attempt = if (value.attempt > 1) MyMessageBundle.message("actions.attempt", value.attempt) else ""
+            val parts = listOfNotNull(
+                "${plainForSwing(value.workflow)} #${value.number}$attempt",
+                value.branch?.let(::plainForSwing),
+                value.event,
+                value.actor?.let(::plainForSwing),
+                DateFormats.texts.prettyDateTime(value.createdAt),
+                RunState.duration(value.startedAt, if (value.state.finished) value.updatedAt else Instant.now()),
+            )
+            append("   " + parts.joinToString(" · "), SimpleTextAttributes.GRAYED_ATTRIBUTES)
+            toolTipText = stateText(value.state)
+        }
+    }
+
+    private class JobRenderer : ColoredTreeCellRenderer() {
+        override fun customizeCellRenderer(tree: JTree, value: Any?, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean) {
+            when (val item = (value as? DefaultMutableTreeNode)?.userObject) {
+                is WorkflowJob -> {
+                    icon = stateIcon(item.state)
+                    append(plainForSwing(item.name))
+                    RunState.duration(item.startedAt, item.completedAt ?: if (item.state.finished) null else Instant.now())
+                        ?.let { append("   $it", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
+                }
+                is WorkflowStep -> {
+                    icon = stateIcon(item.state)
+                    append(plainForSwing(item.name), if (item.state == RunState.SKIPPED) SimpleTextAttributes.GRAYED_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
+                    RunState.duration(item.startedAt, item.completedAt)?.let { append("   $it", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val PLACE = "GHInPlace.Actions"
+
+        fun stateIcon(state: RunState): Icon = when (state) {
+            RunState.QUEUED -> AllIcons.RunConfigurations.TestNotRan
+            RunState.WAITING -> AllIcons.RunConfigurations.TestPaused
+            RunState.IN_PROGRESS -> AnimatedIcon.Default.INSTANCE
+            RunState.SUCCESS -> AllIcons.RunConfigurations.TestPassed
+            RunState.FAILURE -> AllIcons.RunConfigurations.TestFailed
+            RunState.CANCELLED -> AllIcons.RunConfigurations.TestTerminated
+            RunState.SKIPPED -> AllIcons.RunConfigurations.TestSkipped
+            RunState.NEUTRAL -> AllIcons.RunConfigurations.TestUnknown
+        }
+
+        fun stateText(state: RunState): String = MyMessageBundle.message("actions.state.${state.name.lowercase()}")
+    }
+}

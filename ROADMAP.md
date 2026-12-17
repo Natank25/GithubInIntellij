@@ -20,10 +20,11 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   current branch.
 - **Notifications** ([plan](docs/plans/notifications.md)): the GitHub inbox in a tool window, read in the
   background, with an unread dot on its button; open, read, done, unsubscribe, all read.
+- **Actions runs** ([plan](docs/plans/actions.md)): a tool window with the current branch's workflow runs, their
+  jobs and steps, logs, re-run and cancel.
 
 ## 1. Smaller additions (next)
 
-- **Actions runs:** workflow runs for the current branch, with re-run.
 - **Saved filters** for the issue list.
 - **"Current Issue" tool window:** the issue linked to the checked-out branch (follows branch switches): title,
   state, labels, assignees, the body with task checkboxes you can tick, and comments, in a compact view reusing
