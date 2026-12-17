@@ -1,0 +1,129 @@
+{
+  "data": {
+    "reviewRequests": {
+      "issueCount": 73,
+      "nodes": [
+        {
+          "id": "PR_open_fork",
+          "number": 7,
+          "title": "Add dark mode",
+          "state": "OPEN",
+          "isDraft": true,
+          "url": "https://github.com/octo/hello/pull/7",
+          "createdAt": "2026-11-01T10:00:00Z",
+          "updatedAt": "2026-11-03T10:00:00Z",
+          "closedAt": null,
+          "mergedAt": null,
+          "baseRefName": "main",
+          "headRefName": "dark-mode",
+          "isCrossRepository": true,
+          "headRepositoryOwner": {
+            "login": "contributor"
+          },
+          "author": {
+            "login": "contributor",
+            "avatarUrl": "https://avatars.example.invalid/c",
+            "url": "https://github.com/contributor"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "id": "L_1",
+                "name": "ui",
+                "color": "1d76db",
+                "description": null
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": []
+          },
+          "milestone": null,
+          "comments": {
+            "totalCount": 3
+          },
+          "reviewDecision": "REVIEW_REQUIRED",
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "EXPECTED"
+                  }
+                }
+              }
+            ]
+          },
+          "__typename": "PullRequest",
+          "repository": {
+            "name": "hello",
+            "owner": {
+              "login": "octo"
+            }
+          }
+        },
+        {}
+      ]
+    },
+    "authored": {
+      "issueCount": 0,
+      "nodes": []
+    },
+    "assigned": {
+      "issueCount": 1,
+      "nodes": [
+        {
+          "id": "I_kwDOAbc123",
+          "number": 17,
+          "title": "Crash when opening settings",
+          "state": "OPEN",
+          "stateReason": null,
+          "url": "https://github.com/octo/hello/issues/17",
+          "createdAt": "2026-11-02T09:15:00Z",
+          "updatedAt": "2026-12-01T18:40:12Z",
+          "closedAt": null,
+          "author": {
+            "login": "octocat",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1?v=4",
+            "url": "https://github.com/octocat"
+          },
+          "labels": {
+            "nodes": [
+              {
+                "id": "LA_1",
+                "name": "bug",
+                "color": "d73a4a",
+                "description": "Something isn't working"
+              }
+            ]
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "hubot",
+                "avatarUrl": "https://avatars.githubusercontent.com/u/2?v=4",
+                "url": "https://github.com/hubot"
+              }
+            ]
+          },
+          "milestone": {
+            "id": "MI_1",
+            "number": 3,
+            "title": "v1.0",
+            "dueOn": "2027-01-15T00:00:00Z"
+          },
+          "comments": {
+            "totalCount": 5
+          },
+          "__typename": "Issue",
+          "repository": {
+            "name": "tools",
+            "owner": {
+              "login": "mona"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

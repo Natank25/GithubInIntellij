@@ -1,0 +1,16 @@
+#import "fragments/issueFields.graphql"
+#import "fragments/pullRequestFields.graphql"
+query MyWork($reviewQuery: String!, $authoredQuery: String!, $assignedQuery: String!, $first: Int!) {
+  reviewRequests: search(type: ISSUE, query: $reviewQuery, first: $first) { ...MyWorkResults }
+  authored: search(type: ISSUE, query: $authoredQuery, first: $first) { ...MyWorkResults }
+  assigned: search(type: ISSUE, query: $assignedQuery, first: $first) { ...MyWorkResults }
+}
+
+fragment MyWorkResults on SearchResultItemConnection {
+  issueCount
+  nodes {
+    __typename
+    ... on Issue { ...IssueFields repository { name owner { login } } }
+    ... on PullRequest { ...PullRequestFields repository { name owner { login } } }
+  }
+}

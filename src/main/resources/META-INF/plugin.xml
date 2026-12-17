@@ -46,6 +46,8 @@
                     factoryClass="io.github.natank25.actions.ActionsToolWindowFactory"/>
         <toolWindow id="GitHub Notifications" anchor="right" icon="/icons/toolWindowNotifications.svg"
                     factoryClass="io.github.natank25.notifications.NotificationsToolWindowFactory"/>
+        <toolWindow id="GitHub My Work" anchor="left" secondary="true" icon="/icons/toolWindowMyWork.svg"
+                    factoryClass="io.github.natank25.mywork.MyWorkToolWindowFactory"/>
         <toolWindow id="GitHub Pull Requests" anchor="left" secondary="true" icon="/icons/toolWindowPullRequests.svg"
                     factoryClass="io.github.natank25.pullrequests.list.PullRequestsToolWindowFactory"/>
 

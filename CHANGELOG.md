@@ -6,6 +6,11 @@
 
 ### Added
 
+- "GitHub My Work" tool window: the pull requests waiting for your review, your open pull requests and the issues
+  assigned to you, in every repository on the server, with each one's repository, review state and checks.
+  Double-click opens the tab; the right-click menu is the issue or pull request list's. Refreshed after changes
+  made in the IDE and every few minutes while shown.
+
 - Pull requests in blame: "Annotate with Git Blame" gets a "Pull Request" column with the pull request that brought
   each line in (`#N`, title and state in the tooltip); a click, or "Open Pull Request #N" in the blame's menu,
   opens it in its tab. Merge and squash commits show theirs at once; GitHub is asked for the rest.

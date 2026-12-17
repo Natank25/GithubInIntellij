@@ -8,6 +8,7 @@ GitHub plugin:
 - **GitHub Projects (v2):** boards and tables, item fields, status changes from the IDE
 - **Notifications:** the GitHub inbox in a tool window, with an unread dot (plan: `docs/plans/notifications.md`)
 - **Actions:** workflow runs of the current branch, jobs, logs, re-run and cancel (plan: `docs/plans/actions.md`)
+- **My Work:** review requests, my pull requests and my assigned issues across repositories (plan: `docs/plans/my-work.md`)
 - **CI annotations:** check runs' errors and warnings on their lines in the editor (plan: `docs/plans/ci-annotations.md`)
 - More later (Discussions)
 
@@ -172,6 +173,10 @@ Packages:
   issue and pull request search), and `projects/AddToProjectAction` (`GHInPlace.Project.AddItem`, publishes
   `ProjectItemsChangedListener.TOPIC`). Reordering: `ProjectOrder` (a drop's `afterId`, the project's order after
   a move; no Swing), used by the board's columns and the table's rows when the view has no sort.
+- `mywork/`: the "GitHub My Work" tool window (plan: `docs/plans/my-work.md`): `MyWorkApi` (in `api/`, three
+  searches in one request; models `WorkItem`, `WorkSection`, `MyWork` in `api/model/MyWork`), `MyWorkViewModel`,
+  `MyWorkPanel` (a tree of sections; menus and data keys of the issue and pull request lists),
+  `MyWorkToolWindowFactory`.
 - `actions/`: the "GitHub Actions" tool window. `ActionsApi` (in `api/`, REST; models in `api/model/Actions`,
   `RunState` from status and conclusion), `ActionsViewModel` (branch or all branches, selected run's jobs, reads
   every 10 s while something runs, else every minute; re-run, cancel), `JobLogs` (log text cleaned), `ActionsPanel`
