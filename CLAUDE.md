@@ -19,7 +19,9 @@ bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git lo
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
 Status, cards moved by drag and drop). Pull requests, in milestones P1 to P5 planned in
 `docs/plans/pull-requests.md`, are done: the "GitHub Pull Requests" tool window (P1), the pull request tab (P2),
-actions, check out, worktrees and review mode (P3), creating a pull request (P4) and code review (P5).
+actions, check out, worktrees and review mode (P3), creating a pull request (P4) and code review (P5). The rest
+of GitHub Projects (table, field editing, adding items, reordering) is planned in milestones G1 to G5 in
+`docs/plans/projects.md`.
 `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
 
