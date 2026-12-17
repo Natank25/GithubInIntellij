@@ -1,5 +1,16 @@
 package io.github.natank25.issues.current
 
+import io.github.natank25.ui.MarkdownEditor
+import io.github.natank25.issues.notes.IssueNotes
+import com.intellij.util.ui.NamedColorUtil
+import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.JBFont
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.OnePixelSplitter
+import com.intellij.openapi.project.DumbAwareToggleAction
+import com.intellij.openapi.editor.event.DocumentListener
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.icons.AllIcons
 import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.Disposable
@@ -61,6 +72,11 @@ class CurrentIssuePanel(private val project: Project, private val scope: Corouti
     private var detail: IssueDetailPanel? = null
     private var detailScope: CoroutineScope? = null
     private var detailDisposable: Disposable? = null
+    private var splitter: OnePixelSplitter? = null
+
+    private var notesShown: Boolean
+        get() = PropertiesComponent.getInstance().getBoolean(NOTES_SHOWN_KEY, true)
+        set(value) = PropertiesComponent.getInstance().setValue(NOTES_SHOWN_KEY, value, true)
 
     val preferredFocus: JComponent get() = detail?.preferredFocus ?: this
 
@@ -120,15 +136,42 @@ class CurrentIssuePanel(private val project: Project, private val scope: Corouti
         detail = panel
         detailScope = childScope
         detailDisposable = disposable
+        val split = OnePixelSplitter(true, NOTES_PROPORTION_KEY, 0.7f).apply {
+            firstComponent = panel
+            secondComponent = notesPanel(repo, number, disposable)
+            secondComponent.isVisible = notesShown
+        }
+        splitter = split
         body.removeAll()
-        body.addToCenter(panel)
+        body.addToCenter(split)
         body.revalidate()
         body.repaint()
+    }
+
+    /** The user's own notes on the issue, saved as they type (on this computer only). */
+    private fun notesPanel(repo: RepoCoordinates, number: Int, disposable: Disposable): JComponent {
+        val notes = service<IssueNotes>()
+        val editor = MarkdownEditor(project, disposable, notes.get(repo, number), "notes-$number.md").apply {
+            placeholder = MyMessageBundle.message("current.issue.notes.placeholder")
+            addDocumentListener(object : DocumentListener {
+                override fun documentChanged(event: DocumentEvent) = notes.set(repo, number, text)
+            })
+        }
+        return BorderLayoutPanel().apply {
+            addToTop(JBLabel(MyMessageBundle.message("current.issue.notes.title")).apply {
+                font = JBFont.small().asBold()
+                foreground = NamedColorUtil.getInactiveTextColor()
+                border = JBUI.Borders.empty(6, 8, 4, 8)
+                toolTipText = MyMessageBundle.message("current.issue.notes.tooltip")
+            })
+            addToCenter(editor.component)
+        }
     }
 
     private fun clearIssue() {
         if (shown == null) return
         shown = null
+        splitter = null
         detail = null
         detailScope?.cancel()
         detailScope = null
@@ -188,6 +231,19 @@ class CurrentIssuePanel(private val project: Project, private val scope: Corouti
                 shown?.let { (repo, number) -> BrowserUtil.browse("${repo.webUrl}/issues/$number") }
             }
         })
+        add(object : DumbAwareToggleAction(MyMessageBundle.message("current.issue.notes.show"), null, AllIcons.Actions.Edit) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                super.update(e)
+                e.presentation.isEnabled = shown != null
+            }
+            override fun isSelected(e: AnActionEvent) = notesShown
+            override fun setSelected(e: AnActionEvent, state: Boolean) {
+                notesShown = state
+                splitter?.secondComponent?.isVisible = state
+                splitter?.revalidate()
+            }
+        })
         ActionManager.getInstance().getAction("GHInPlace.Issue.Close")?.let(::add)
         addSeparator()
         add(object : DumbAwareAction(MyMessageBundle.message("current.issue.link.other"), null, AllIcons.General.Add) {
@@ -219,5 +275,7 @@ class CurrentIssuePanel(private val project: Project, private val scope: Corouti
 
     companion object {
         private const val PLACE = "GHInPlace.CurrentIssue"
+        private const val NOTES_SHOWN_KEY = "io.github.natank25.currentIssue.notesShown"
+        private const val NOTES_PROPORTION_KEY = "io.github.natank25.currentIssue.notesProportion"
     }
 }

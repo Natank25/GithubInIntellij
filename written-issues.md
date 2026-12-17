@@ -7,5 +7,4 @@ Do not modify this file unless the issue is fixed.
 
 - No visual separator in the issue tab between the details and the issue body.
   And no possibility to collapse the issue details or even resize it.
-- Cannot link multiple issues in one branch.
 - "Add to project" is unclear 
