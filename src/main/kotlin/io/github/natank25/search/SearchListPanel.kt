@@ -1,5 +1,6 @@
 package io.github.natank25.search
 
+import io.github.natank25.ui.RightClickSelection
 import io.github.natank25.ui.LiveRefresh
 import com.intellij.openapi.actionSystem.ActionGroup
 import com.intellij.openapi.actionSystem.ActionManager
@@ -111,6 +112,7 @@ abstract class SearchListPanel<F, T : Any, B : JComponent>(
                 if (e.keyCode == KeyEvent.VK_ENTER) list.selectedValue?.let(::open)
             }
         })
+        RightClickSelection.install(list)
         (ActionManager.getInstance().getAction(popupGroupId) as? ActionGroup)?.let { PopupHandler.installPopupMenu(list, it, popupGroupId) }
     }
 

@@ -1,5 +1,6 @@
 package io.github.natank25.notifications
 
+import io.github.natank25.ui.RightClickSelection
 import com.intellij.icons.AllIcons
 import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.actionSystem.ActionManager
@@ -105,6 +106,7 @@ class NotificationsPanel(private val project: Project, scope: CoroutineScope) : 
                 if (e.keyCode == KeyEvent.VK_ENTER) list.selectedValue?.let(::open)
             }
         })
+        RightClickSelection.install(list)
         PopupHandler.installPopupMenu(list, popupGroup(), PLACE)
 
         scope.launch(Dispatchers.EDT) { viewModel.state.collect(::render) }

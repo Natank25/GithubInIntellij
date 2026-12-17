@@ -1,5 +1,6 @@
 package io.github.natank25.actions
 
+import io.github.natank25.ui.RightClickSelection
 import com.intellij.icons.AllIcons
 import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.actionSystem.ActionManager
@@ -135,6 +136,8 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
                 if (e.keyCode == KeyEvent.VK_ENTER) selectedJob()?.let(::showLog)
             }
         })
+        RightClickSelection.install(list)
+        RightClickSelection.install(jobsTree)
         PopupHandler.installPopupMenu(list, runActions(), PLACE)
         PopupHandler.installPopupMenu(jobsTree, jobActions(), PLACE)
 

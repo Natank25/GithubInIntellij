@@ -170,6 +170,9 @@
 
 ### Fixed
 
+- A right-click in the issue, pull request, notification and Actions lists selects the row under the mouse, so
+  its menu ("Link to Branch", Close, Open...) acts on that row and not on the one selected before.
+
 - Issue titles starting with `<html>` were rendered as HTML in the issue list
 - Markdown previews and issue bodies show headings, bold, italics, list markers, link colours, strikethrough and
   `<details>`; single newlines become line breaks as on GitHub.
