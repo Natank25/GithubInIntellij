@@ -6,6 +6,7 @@
 
 ### Added
 
+- "Open" at the top of the issue and pull request lists' right-click menus, opening the item in its tab
 - Writing a review in the diff viewer, with the bundled GitHub plugin's review UI: the "+" in the gutter (drag
   over several lines for a range) opens a comment that starts a review, joins your pending review, or is posted
   at once on its own. Pending comments are tagged, and "Submit Review…" in Files Changed sends the review as

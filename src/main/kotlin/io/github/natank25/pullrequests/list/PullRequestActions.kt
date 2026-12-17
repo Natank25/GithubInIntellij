@@ -8,6 +8,8 @@ import com.intellij.openapi.actionSystem.DataKey
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.DumbAwareAction
 import io.github.natank25.api.model.PullRequest
+import io.github.natank25.issues.list.IssueDataKeys
+import io.github.natank25.pullrequests.detail.PullRequestEditorOpener
 import java.awt.datatransfer.StringSelection
 
 object PullRequestDataKeys {
@@ -29,6 +31,20 @@ abstract class SelectedPullRequestAction : DumbAwareAction() {
     }
 
     protected abstract fun perform(e: AnActionEvent, pullRequest: PullRequest)
+}
+
+/** Opens the selected pull request in its editor tab, as a double-click or Enter in the list does. */
+class OpenPullRequestAction : SelectedPullRequestAction() {
+    override fun update(e: AnActionEvent) {
+        e.presentation.isEnabledAndVisible = e.project != null && e.getData(PullRequestDataKeys.PULL_REQUEST) != null &&
+            e.getData(IssueDataKeys.REPO) != null
+    }
+
+    override fun perform(e: AnActionEvent, pullRequest: PullRequest) {
+        val project = e.project ?: return
+        val repo = e.getData(IssueDataKeys.REPO) ?: return
+        PullRequestEditorOpener.open(project, repo, pullRequest.number)
+    }
 }
 
 class OpenPullRequestInBrowserAction : SelectedPullRequestAction() {

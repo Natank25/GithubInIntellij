@@ -9,6 +9,7 @@ import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.DumbAwareAction
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.Issue
+import io.github.natank25.issues.detail.IssueEditorOpener
 import java.awt.datatransfer.StringSelection
 
 object IssueDataKeys {
@@ -34,6 +35,20 @@ abstract class SelectedIssueAction : DumbAwareAction() {
     }
 
     protected abstract fun perform(e: AnActionEvent, issue: Issue)
+}
+
+/** Opens the selected issue in its editor tab, as a double-click or Enter in the list does. */
+class OpenIssueAction : SelectedIssueAction() {
+    override fun update(e: AnActionEvent) {
+        e.presentation.isEnabledAndVisible = e.project != null && e.getData(IssueDataKeys.ISSUE) != null &&
+            e.getData(IssueDataKeys.REPO) != null
+    }
+
+    override fun perform(e: AnActionEvent, issue: Issue) {
+        val project = e.project ?: return
+        val repo = e.getData(IssueDataKeys.REPO) ?: return
+        IssueEditorOpener.open(project, repo, issue.number)
+    }
 }
 
 class OpenIssueInBrowserAction : SelectedIssueAction() {

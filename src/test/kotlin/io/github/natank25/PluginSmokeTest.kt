@@ -37,4 +37,12 @@ class PluginSmokeTest : BasePlatformTestCase() {
             assertNotNull(it, manager.getAction(it))
         }
     }
+
+    fun testListMenusStartWithOpen() {
+        val manager = com.intellij.openapi.actionSystem.ActionManager.getInstance()
+        for ((group, open) in listOf("GHInPlace.IssueList.Popup" to "GHInPlace.Issue.Open", "GHInPlace.PullRequestList.Popup" to "GHInPlace.PullRequest.Open")) {
+            val children = (manager.getAction(group) as com.intellij.openapi.actionSystem.DefaultActionGroup).getChildActionsOrStubs()
+            assertEquals(group, open, manager.getId(children.first()))
+        }
+    }
 }

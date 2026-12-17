@@ -64,6 +64,7 @@
     </extensions>
 
     <actions>
+        <action id="GHInPlace.Issue.Open" class="io.github.natank25.issues.list.OpenIssueAction"/>
         <action id="GHInPlace.Issue.OpenInBrowser" class="io.github.natank25.issues.list.OpenIssueInBrowserAction"/>
         <action id="GHInPlace.Issue.CopyLink" class="io.github.natank25.issues.list.CopyIssueLinkAction"/>
         <action id="GHInPlace.Issue.Create" class="io.github.natank25.issues.edit.CreateIssueAction"/>
@@ -73,6 +74,7 @@
         <action id="GHInPlace.Project.OpenBoard" class="io.github.natank25.projects.board.OpenProjectBoardAction"/>
         <action id="GHInPlace.Issue.CreateBranch" class="io.github.natank25.issues.vcs.CreateBranchForIssueAction"/>
         <group id="GHInPlace.IssueList.Popup">
+            <reference ref="GHInPlace.Issue.Open"/>
             <reference ref="GHInPlace.Issue.OpenInBrowser"/>
             <reference ref="GHInPlace.Issue.CopyLink"/>
             <separator/>
@@ -84,9 +86,11 @@
             <separator/>
             <reference ref="GHInPlace.Issue.Create"/>
         </group>
+        <action id="GHInPlace.PullRequest.Open" class="io.github.natank25.pullrequests.list.OpenPullRequestAction"/>
         <action id="GHInPlace.PullRequest.OpenInBrowser" class="io.github.natank25.pullrequests.list.OpenPullRequestInBrowserAction"/>
         <action id="GHInPlace.PullRequest.CopyLink" class="io.github.natank25.pullrequests.list.CopyPullRequestLinkAction"/>
         <group id="GHInPlace.PullRequestList.Popup">
+            <reference ref="GHInPlace.PullRequest.Open"/>
             <reference ref="GHInPlace.PullRequest.OpenInBrowser"/>
             <reference ref="GHInPlace.PullRequest.CopyLink"/>
         </group>
