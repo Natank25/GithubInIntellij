@@ -81,6 +81,8 @@ Packages:
   states; subclasses call `start()`), `SearchQualifiers` (`PersonFilter`, `MilestoneFilter`, `SearchSort`, quoting),
   `FilterCombo` / `FilterChoices` (filter drop-downs).
 - `issues/list/`: the issues tool window. `IssueFilter` + `SearchQueryBuilder` (filter to GitHub search syntax),
+  `SavedFilters` (named filters and the list's start filter; no Swing), `SavedFilterCodec`, `SavedFiltersService`
+  (app-level storage),
   `IssueListViewModel`, and the Swing parts: `IssueListPanel`, `IssueFilterBar`, `IssueCellRenderer`,
   `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
 - `issues/detail/`: one issue per editor tab. `IssueVirtualFile` (get it from the `IssueFiles` service so each

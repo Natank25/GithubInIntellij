@@ -6,6 +6,9 @@
 
 ### Added
 
+- Issue list: saved filters. "Saved Filters" in the toolbar applies one (a check marks the applied filter), saves
+  the current filter under a name, renames and deletes them, and chooses which one the list opens with. They are
+  kept IDE-wide.
 - "GitHub Actions" tool window: the workflow runs of the checked-out branch (or of every branch), with their jobs
   and steps, updated while they run. Re-run all or failed jobs, cancel a run, open it in the browser, and show a
   job's log in an editor tab.
