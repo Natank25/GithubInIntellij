@@ -6,7 +6,9 @@ import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CustomShortcutSet
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.KeyboardShortcut
 import com.intellij.openapi.actionSystem.ToggleAction
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.service
@@ -41,6 +43,9 @@ import java.awt.FlowLayout
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
+import java.awt.Toolkit
+import java.awt.event.KeyEvent
+import javax.swing.KeyStroke
 import javax.swing.Icon
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -196,6 +201,12 @@ class IssueGraphPanel(
             override fun setSelected(e: AnActionEvent, state: Boolean) = viewModel.setOptions { set(it, state) }
         }
 
+    /** Ctrl (Cmd on macOS) with each of [keys], while the graph has the focus. */
+    private fun AnAction.withShortcuts(vararg keys: Int): AnAction = apply {
+        val shortcuts = keys.map { KeyboardShortcut(KeyStroke.getKeyStroke(it, Toolkit.getDefaultToolkit().menuShortcutKeyMaskEx), null) }
+        registerCustomShortcutSet(CustomShortcutSet(*shortcuts.toTypedArray()), canvas)
+    }
+
     private fun focusToggle(): AnAction = object : ToggleAction(MyMessageBundle.message("issue.graph.focus"), null, AllIcons.General.Locate), DumbAware {
         override fun getActionUpdateThread() = ActionUpdateThread.EDT
         override fun update(e: AnActionEvent) {
@@ -221,9 +232,13 @@ class IssueGraphPanel(
         addSeparator()
         add(action("issue.graph.expand", AllIcons.Actions.Expandall, visible = { !graphTab() }) { tree.expandAll() })
         add(action("issue.graph.collapse", AllIcons.Actions.Collapseall, visible = { !graphTab() }) { tree.collapseAll() })
-        add(action("issue.graph.zoom.in", AllIcons.Graph.ZoomIn, visible = ::graphTab) { canvas.setZoom(canvas.zoom * 1.25) })
-        add(action("issue.graph.zoom.out", AllIcons.Graph.ZoomOut, visible = ::graphTab) { canvas.setZoom(canvas.zoom / 1.25) })
-        add(action("issue.graph.zoom.actual", AllIcons.Graph.ActualZoom, visible = ::graphTab) { canvas.setZoom(1.0) })
+        // Keys too, for touchpad gesture tools on Linux, where pinches don't reach the IDE: map a pinch to Ctrl+= and Ctrl+-.
+        add(action("issue.graph.zoom.in", AllIcons.Graph.ZoomIn, visible = ::graphTab) { canvas.setZoom(canvas.zoom * 1.25) }
+            .withShortcuts(KeyEvent.VK_EQUALS, KeyEvent.VK_PLUS, KeyEvent.VK_ADD))
+        add(action("issue.graph.zoom.out", AllIcons.Graph.ZoomOut, visible = ::graphTab) { canvas.setZoom(canvas.zoom / 1.25) }
+            .withShortcuts(KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT))
+        add(action("issue.graph.zoom.actual", AllIcons.Graph.ActualZoom, visible = ::graphTab) { canvas.setZoom(1.0) }
+            .withShortcuts(KeyEvent.VK_0, KeyEvent.VK_NUMPAD0))
         add(action("issue.graph.zoom.fit", AllIcons.General.FitContent, visible = ::graphTab) { canvas.setZoom(canvas.fitZoom()) })
     }
 

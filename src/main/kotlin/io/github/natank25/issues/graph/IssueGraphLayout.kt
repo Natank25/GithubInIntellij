@@ -9,12 +9,23 @@ data class LPoint(val x: Int, val y: Int)
 
 data class LBox(val x: Int, val y: Int, val width: Int, val height: Int) {
     val centerX: Int get() = x + width / 2
+    val centerY: Int get() = y + height / 2
+    val right: Int get() = x + width
     val bottom: Int get() = y + height
     fun contains(px: Int, py: Int) = px in x until x + width && py in y until y + height
 }
 
-/** An edge to draw: from the source through [points] to the target, ending in an arrow. */
-data class RoutedEdge(val edge: GraphEdge, val points: List<LPoint>)
+/** How an edge is drawn. */
+enum class Route {
+    /** A connector of the tree: straight segments through [RoutedEdge.points], with rounded corners. */
+    TREE,
+
+    /** A cubic curve: start, two control points, end. */
+    CURVE,
+}
+
+/** An edge to draw from the source to the target, ending in an arrow. */
+data class RoutedEdge(val edge: GraphEdge, val points: List<LPoint>, val route: Route = Route.TREE)
 
 data class GraphLayout(val boxes: Map<IssueKey, LBox>, val edges: List<RoutedEdge>, val width: Int, val height: Int) {
     fun nodeAt(x: Int, y: Int): IssueKey? = boxes.entries.firstOrNull { it.value.contains(x, y) }?.key
@@ -25,257 +36,247 @@ data class GraphLayout(val boxes: Map<IssueKey, LBox>, val edges: List<RoutedEdg
 }
 
 /**
- * Lays out issues in layers, parents and blocking issues above what they lead to (a Sugiyama-style layout):
- * cycles broken, longest-path layers, edges spanning layers routed through placeholders, crossings reduced by
- * barycenters, then each connected group packed in rows. No Swing.
+ * Lays out issues like an organisation chart. Sub-issues hang under their parent; an issue without a parent hangs
+ * under an issue blocking it, so blocking chains read downwards. Several sub-issues without sub-issues of their own
+ * are stacked in a column under their parent instead of spreading sideways. Each hierarchy is a block of its own;
+ * blocks are packed in rows, the biggest first. The other blocking relations are drawn as curves over the chart
+ * and don't move anything. No Swing.
  */
 object IssueGraphLayout {
     const val NODE_WIDTH = 230
     const val NODE_HEIGHT = 50
-    private const val H_GAP = 28
-    private const val V_GAP = 64
-    private const val DUMMY_WIDTH = 16
-    private const val GROUP_GAP = 60
+    private const val H_GAP = 24
+    private const val V_GAP = 48
+    private const val STACK_GAP = 10
+    /** How far stacked cards sit to the right of their connector. */
+    private const val INDENT = 30
+    private const val SPINE = 14
+    /** From this many sub-issues without sub-issues, they are stacked. */
+    private const val STACK_MIN = 3
+    private const val STACK_ROWS = 8
+    private const val BLOCK_GAP = 56
     private const val MARGIN = 24
-    private const val SWEEPS = 6
 
     fun layout(nodes: Collection<IssueKey>, edges: List<GraphEdge>): GraphLayout {
         if (nodes.isEmpty()) return GraphLayout.EMPTY
-        val nodeSet = nodes.toSet()
-        val usable = edges.filter { it.from in nodeSet && it.to in nodeSet && it.from != it.to }
-        val groups = components(nodes.sortedWith(IssueGraph.NEWEST_FIRST), usable)
-            .map { group -> layoutGroup(group, usable.filter { it.from in group }) }
+        val ordered = nodes.distinct().sortedWith(IssueGraph.NEWEST_FIRST)
+        val nodeSet = ordered.toSet()
+        val usable = edges.filter { it.from in nodeSet && it.to in nodeSet && it.from != it.to }.distinct()
+
+        // The tree: sub-issue relations first, then blocking ones for issues still without a parent; never a cycle.
+        val treeParent = HashMap<IssueKey, GraphEdge>()
+        fun createsCycle(parent: IssueKey, child: IssueKey): Boolean {
+            var current: IssueKey? = parent
+            val seen = HashSet<IssueKey>()
+            while (current != null && seen.add(current)) {
+                if (current == child) return true
+                current = treeParent[current]?.from
+            }
+            return false
+        }
+        for (kind in listOf(EdgeKind.PARENT, EdgeKind.BLOCKS)) {
+            for (edge in usable) {
+                if (edge.kind == kind && edge.to !in treeParent && !createsCycle(edge.from, edge.to)) treeParent[edge.to] = edge
+            }
+        }
+        val children = LinkedHashMap<IssueKey, MutableList<GraphEdge>>()
+        // Sub-issues in GitHub's order, then issues hanging under a blocker.
+        for (kind in listOf(EdgeKind.PARENT, EdgeKind.BLOCKS)) {
+            usable.filter { it.kind == kind && treeParent[it.to] == it }.forEach { children.getOrPut(it.from) { mutableListOf() } += it }
+        }
+
+        val blocks = ordered.filter { it !in treeParent }
+            .map { block(it, children) }
             .sortedByDescending { it.boxes.size }
-        return pack(groups)
+        val packed = pack(blocks)
+        val treeEdges = treeParent.values.toSet()
+        val curves = curves(usable.filter { it !in treeEdges }, packed.boxes)
+        return packed.copy(edges = packed.edges + curves)
     }
 
-    /** Connected groups, each in the given order of its first member. */
-    private fun components(nodes: List<IssueKey>, edges: List<GraphEdge>): List<Set<IssueKey>> {
-        val neighbours = HashMap<IssueKey, MutableList<IssueKey>>()
-        edges.forEach {
-            neighbours.getOrPut(it.from) { mutableListOf() } += it.to
-            neighbours.getOrPut(it.to) { mutableListOf() } += it.from
+    /** A laid-out subtree, at (0, 0). [anchor] is where a connector from above enters it. */
+    private class Block(val width: Int, val height: Int, val anchor: Int, val boxes: Map<IssueKey, LBox>, val edges: List<RoutedEdge>) {
+        fun moved(dx: Int, dy: Int) = Block(
+            width, height, anchor + dx,
+            boxes.mapValues { (_, b) -> b.copy(x = b.x + dx, y = b.y + dy) },
+            edges.map { e -> e.copy(points = e.points.map { LPoint(it.x + dx, it.y + dy) }) },
+        )
+    }
+
+    /** What sits in a node's children row: a child's subtree, or a column of stacked childless children. */
+    private sealed interface Part {
+        class Subtree(val edge: GraphEdge, val block: Block) : Part
+        class Column(val edges: List<GraphEdge>) : Part
+    }
+
+    private fun block(node: IssueKey, children: Map<IssueKey, List<GraphEdge>>, path: Set<IssueKey> = emptySet()): Block {
+        val kids = children[node].orEmpty().filter { it.to !in path }
+        if (kids.isEmpty()) return Block(NODE_WIDTH, NODE_HEIGHT, NODE_WIDTH / 2, mapOf(node to LBox(0, 0, NODE_WIDTH, NODE_HEIGHT)), emptyList())
+        val leaves = kids.filter { children[it.to].isNullOrEmpty() }
+        val stack = leaves.size >= STACK_MIN
+        val parts = buildList<Part> {
+            kids.filter { !stack || it !in leaves }.forEach { add(Part.Subtree(it, block(it.to, children, path + node))) }
+            if (stack) leaves.chunked(STACK_ROWS).forEach { add(Part.Column(it)) }
         }
-        val seen = HashSet<IssueKey>()
-        val groups = mutableListOf<Set<IssueKey>>()
-        for (start in nodes) {
-            if (!seen.add(start)) continue
-            val group = linkedSetOf(start)
-            val queue = ArrayDeque(listOf(start))
-            while (queue.isNotEmpty()) neighbours[queue.removeFirst()].orEmpty().forEach { if (seen.add(it)) { group += it; queue += it } }
-            groups += group
+        fun width(part: Part) = when (part) {
+            is Part.Subtree -> part.block.width
+            is Part.Column -> INDENT + NODE_WIDTH
         }
-        return groups
-    }
-
-    /** A layer element: an issue, or a placeholder an edge passes through. */
-    private sealed interface Item {
-        data class Node(val key: IssueKey) : Item
-        class Dummy : Item
-    }
-
-    private fun layoutGroup(group: Set<IssueKey>, edges: List<GraphEdge>): GraphLayout {
-        val order = group.toList()
-        val index = order.withIndex().associate { it.value to it.index }
-        // Break cycles: edges that go back in a depth-first search are laid out reversed.
-        val out = edges.groupBy { it.from }
-        val state = HashMap<IssueKey, Int>() // 1 visiting, 2 done
-        val reversed = HashSet<GraphEdge>()
-        fun dfs(start: IssueKey) {
-            val stack = ArrayDeque<Pair<IssueKey, Iterator<GraphEdge>>>()
-            state[start] = 1
-            stack.addLast(start to out[start].orEmpty().sortedBy { index[it.to] }.iterator())
-            while (stack.isNotEmpty()) {
-                val (node, iterator) = stack.last()
-                if (!iterator.hasNext()) {
-                    state[node] = 2
-                    stack.removeLast()
-                    continue
+        val rowTop = NODE_HEIGHT + V_GAP
+        val busY = NODE_HEIGHT + V_GAP / 2
+        val offsets = parts.runningFold(0) { x, part -> x + width(part) + H_GAP }.dropLast(1)
+        val anchors = parts.mapIndexed { i, part ->
+            offsets[i] + when (part) {
+                is Part.Subtree -> part.block.anchor
+                is Part.Column -> SPINE
+            }
+        }
+        // The parent above the middle of its children; alone over one column, it sits at the column's left.
+        val singleColumn = parts.size == 1 && parts[0] is Part.Column
+        var parentX = if (singleColumn) 0 else (anchors.first() + anchors.last()) / 2 - NODE_WIDTH / 2
+        var rowX = 0
+        if (parentX < 0) {
+            rowX = -parentX
+            parentX = 0
+        }
+        val parentAnchor = if (singleColumn) SPINE else parentX + NODE_WIDTH / 2
+        val boxes = HashMap<IssueKey, LBox>()
+        boxes[node] = LBox(parentX, 0, NODE_WIDTH, NODE_HEIGHT)
+        val edges = mutableListOf<RoutedEdge>()
+        var height = NODE_HEIGHT
+        for ((i, part) in parts.withIndex()) {
+            val x = rowX + offsets[i]
+            when (part) {
+                is Part.Subtree -> {
+                    val child = part.block.moved(x, rowTop)
+                    boxes += child.boxes
+                    edges += child.edges
+                    edges += RoutedEdge(part.edge, clean(listOf(
+                        LPoint(parentAnchor, NODE_HEIGHT), LPoint(parentAnchor, busY), LPoint(child.anchor, busY), LPoint(child.anchor, rowTop),
+                    )))
+                    height = max(height, rowTop + child.height)
                 }
-                val edge = iterator.next()
-                when (state[edge.to]) {
-                    1 -> reversed += edge
-                    2 -> Unit
-                    else -> {
-                        state[edge.to] = 1
-                        stack.addLast(edge.to to out[edge.to].orEmpty().sortedBy { index[it.to] }.iterator())
+                is Part.Column -> {
+                    val spine = x + SPINE
+                    part.edges.forEachIndexed { row, edge ->
+                        val y = rowTop + row * (NODE_HEIGHT + STACK_GAP)
+                        val box = LBox(x + INDENT, y, NODE_WIDTH, NODE_HEIGHT)
+                        boxes[edge.to] = box
+                        edges += RoutedEdge(edge, clean(listOf(
+                            LPoint(parentAnchor, NODE_HEIGHT), LPoint(parentAnchor, busY), LPoint(spine, busY),
+                            LPoint(spine, box.centerY), LPoint(box.x, box.centerY),
+                        )))
+                        height = max(height, box.bottom)
                     }
                 }
             }
         }
-        val hasIncoming = edges.map { it.to }.toSet()
-        order.filter { it !in hasIncoming }.forEach { if (it !in state) dfs(it) }
-        order.forEach { if (it !in state) dfs(it) }
-        val directed = edges.map { if (it in reversed) Triple(it.to, it.from, it) else Triple(it.from, it.to, it) }
-
-        // Longest-path layers, in topological order.
-        val layer = HashMap<IssueKey, Int>()
-        val incoming = directed.groupBy { it.second }
-        val outgoing = directed.groupBy { it.first }
-        val pending = order.associateWith { incoming[it].orEmpty().size }.toMutableMap()
-        val ready = ArrayDeque(order.filter { pending[it] == 0 })
-        while (ready.isNotEmpty()) {
-            val node = ready.removeFirst()
-            layer[node] = incoming[node].orEmpty().maxOfOrNull { layer.getValue(it.first) + 1 } ?: 0
-            outgoing[node].orEmpty().forEach { (_, to, _) ->
-                pending[to] = pending.getValue(to) - 1
-                if (pending[to] == 0) ready += to
-            }
-        }
-        // Pull sources down next to what they lead to, so a lone blocker doesn't sit far above.
-        for (node in order.reversed()) {
-            if (incoming[node].isNullOrEmpty() && !outgoing[node].isNullOrEmpty()) {
-                layer[node] = outgoing.getValue(node).minOf { layer.getValue(it.second) } - 1
-            }
-        }
-
-        // Layers with placeholders for long edges.
-        val layers = mutableListOf<MutableList<Item>>()
-        fun add(item: Item, at: Int) {
-            while (layers.size <= at) layers += mutableListOf<Item>()
-            layers[at] += item
-        }
-        val nodeItems = order.associateWith { Item.Node(it) }
-        order.forEach { add(nodeItems.getValue(it), layer.getValue(it)) }
-        val chains = HashMap<GraphEdge, List<Item>>()
-        val up = HashMap<Item, MutableList<Item>>()
-        val down = HashMap<Item, MutableList<Item>>()
-        for ((from, to, edge) in directed) {
-            val chain = mutableListOf<Item>(nodeItems.getValue(from))
-            for (l in layer.getValue(from) + 1 until layer.getValue(to)) {
-                val dummy = Item.Dummy()
-                add(dummy, l)
-                chain += dummy
-            }
-            chain += nodeItems.getValue(to)
-            chain.zipWithNext { a, b ->
-                down.getOrPut(a) { mutableListOf() } += b
-                up.getOrPut(b) { mutableListOf() } += a
-            }
-            chains[edge] = chain
-        }
-
-        // Fewer crossings: order each layer by its neighbours' average position, down then up.
-        val position = HashMap<Item, Double>()
-        fun number(l: List<Item>) = l.forEachIndexed { i, item -> position[item] = i.toDouble() }
-        layers.forEach(::number)
-        repeat(SWEEPS) { sweep ->
-            val downward = sweep % 2 == 0
-            val range = if (downward) 1 until layers.size else (layers.size - 2) downTo 0
-            for (l in range) {
-                val neighbours = if (downward) up else down
-                val keyed = layers[l].map { item ->
-                    val n = neighbours[item].orEmpty()
-                    item to (if (n.isEmpty()) position.getValue(item) else n.sumOf { position.getValue(it) } / n.size)
-                }
-                layers[l] = keyed.sortedBy { it.second }.map { it.first }.toMutableList()
-                number(layers[l])
-            }
-        }
-
-        // Coordinates: each item near its upper neighbours, keeping the order and the gaps.
-        fun width(item: Item) = if (item is Item.Node) NODE_WIDTH else DUMMY_WIDTH
-        val x = HashMap<Item, Double>()
-        for ((l, items) in layers.withIndex()) {
-            var right = Double.NEGATIVE_INFINITY
-            for (item in items) {
-                val n = up[item].orEmpty()
-                val desired = if (l == 0 || n.isEmpty()) right + H_GAP else n.sumOf { x.getValue(it) + width(it) / 2.0 } / n.size - width(item) / 2.0
-                val placed = if (right == Double.NEGATIVE_INFINITY) max(desired, 0.0).takeIf { desired.isFinite() } ?: 0.0 else max(desired, right + H_GAP)
-                x[item] = placed
-                right = placed + width(item)
-            }
-        }
-        // Parents above their children: centre an item over what it leads to when there is room.
-        for (l in layers.indices.reversed()) {
-            val items = layers[l]
-            for ((i, item) in items.withIndex()) {
-                val n = down[item].orEmpty()
-                if (n.isEmpty()) continue
-                val desired = n.sumOf { x.getValue(it) + width(it) / 2.0 } / n.size - width(item) / 2.0
-                val min = if (i == 0) Double.NEGATIVE_INFINITY else x.getValue(items[i - 1]) + width(items[i - 1]) + H_GAP
-                val maxX = if (i == items.lastIndex) Double.POSITIVE_INFINITY else x.getValue(items[i + 1]) - width(item) - H_GAP
-                if (min <= maxX) x[item] = desired.coerceIn(min, maxX)
-            }
-        }
-        val shift = -(x.values.minOrNull() ?: 0.0)
-        val boxes = HashMap<IssueKey, LBox>()
-        val centers = HashMap<Item, Pair<Int, Int>>() // centre x, top y
-        for ((l, items) in layers.withIndex()) {
-            val top = l * (NODE_HEIGHT + V_GAP)
-            for (item in items) {
-                val left = (x.getValue(item) + shift).roundToInt()
-                centers[item] = (left + width(item) / 2) to top
-                if (item is Item.Node) boxes[item.key] = LBox(left, top, NODE_WIDTH, NODE_HEIGHT)
-            }
-        }
-        val routed = edges.map { edge ->
-            val chain = chains.getValue(edge)
-            val points = chain.mapIndexed { i, item ->
-                val (cx, top) = centers.getValue(item)
-                when {
-                    i == 0 -> LPoint(cx, top + NODE_HEIGHT)
-                    i == chain.lastIndex -> LPoint(cx, top)
-                    else -> LPoint(cx, top + NODE_HEIGHT / 2)
-                }
-            }
-            RoutedEdge(edge, if (edge in reversed) points.reversed() else points)
-        }
-        val spread = spreadAnchors(routed, boxes)
-        val width = boxes.values.maxOf { it.x + it.width }.coerceAtLeast(centers.values.maxOf { it.first })
-        return GraphLayout(boxes, spread, width, layers.size * (NODE_HEIGHT + V_GAP) - V_GAP)
+        val width = max(parentX + NODE_WIDTH, rowX + offsets.last() + width(parts.last()))
+        return Block(width, height, parentX + NODE_WIDTH / 2, boxes, edges)
     }
 
-    /**
-     * Several arrows leaving or entering the same side of an issue get their own points along it, in the order of
-     * where they come from, so they don't meet in one point.
-     */
-    private fun spreadAnchors(edges: List<RoutedEdge>, boxes: Map<IssueKey, LBox>): List<RoutedEdge> {
-        // (edge index, is its start) by (issue, side's y)
-        val ends = HashMap<Pair<IssueKey, Int>, MutableList<Pair<Int, Boolean>>>()
-        edges.forEachIndexed { i, routed ->
-            ends.getOrPut(routed.edge.from to routed.points.first().y) { mutableListOf() } += i to true
-            ends.getOrPut(routed.edge.to to routed.points.last().y) { mutableListOf() } += i to false
+    /** Without repeated points and without points in the middle of a straight run. */
+    private fun clean(points: List<LPoint>): List<LPoint> {
+        val unique = points.fold(mutableListOf<LPoint>()) { list, p -> list.apply { if (lastOrNull() != p) add(p) } }
+        if (unique.size < 3) return unique
+        val result = mutableListOf(unique.first())
+        for (i in 1 until unique.lastIndex) {
+            val a = result.last()
+            val b = unique[i]
+            val c = unique[i + 1]
+            val straight = (a.x == b.x && b.x == c.x) || (a.y == b.y && b.y == c.y)
+            if (!straight) result += b
         }
-        val points = edges.map { it.points.toMutableList() }
-        for ((place, list) in ends) {
-            if (list.size < 2) continue
-            val box = boxes.getValue(place.first)
-            // Order by the point the arrow goes to next, then keep sub-issue arrows left of blocking ones.
-            val sorted = list.sortedWith(compareBy({ (i, start) -> points[i][if (start) 1 else points[i].size - 2].x }, { (i, _) -> edges[i].edge.kind }))
-            sorted.forEachIndexed { n, (i, start) ->
-                val x = box.x + (box.width * (0.15 + 0.7 * (n + 1) / (sorted.size + 1))).roundToInt()
-                val at = if (start) 0 else points[i].lastIndex
-                points[i][at] = points[i][at].copy(x = x)
-            }
-        }
-        return edges.mapIndexed { i, routed -> routed.copy(points = points[i]) }
+        result += unique.last()
+        return result
     }
 
-    /** Groups in rows about as wide as the whole is tall, biggest first. */
-    private fun pack(groups: List<GraphLayout>): GraphLayout {
-        val area = groups.sumOf { (it.width + GROUP_GAP).toLong() * (it.height + GROUP_GAP) }
-        val rowWidth = max(groups.maxOf { it.width }, (sqrt(area.toDouble()) * 1.6).roundToInt())
+    /** Blocks in rows about as wide as the whole is tall. */
+    private fun pack(blocks: List<Block>): GraphLayout {
+        val area = blocks.sumOf { (it.width + BLOCK_GAP).toLong() * (it.height + BLOCK_GAP) }
+        val rowWidth = max(blocks.maxOf { it.width }, (sqrt(area.toDouble()) * 1.8).roundToInt())
         val boxes = HashMap<IssueKey, LBox>()
         val edges = mutableListOf<RoutedEdge>()
         var x = 0
         var y = 0
         var rowHeight = 0
         var width = 0
-        for (group in groups) {
-            if (x > 0 && x + group.width > rowWidth) {
+        for (block in blocks) {
+            if (x > 0 && x + block.width > rowWidth) {
                 x = 0
-                y += rowHeight + GROUP_GAP
+                y += rowHeight + BLOCK_GAP
                 rowHeight = 0
             }
-            val dx = MARGIN + x
-            val dy = MARGIN + y
-            group.boxes.forEach { (key, box) -> boxes[key] = box.copy(x = box.x + dx, y = box.y + dy) }
-            group.edges.forEach { edge -> edges += edge.copy(points = edge.points.map { LPoint(it.x + dx, it.y + dy) }) }
-            x += group.width + GROUP_GAP
-            width = max(width, x - GROUP_GAP)
-            rowHeight = max(rowHeight, group.height)
+            val placed = block.moved(MARGIN + x, MARGIN + y)
+            boxes += placed.boxes
+            edges += placed.edges
+            x += block.width + BLOCK_GAP
+            width = max(width, x - BLOCK_GAP)
+            rowHeight = max(rowHeight, block.height)
         }
         return GraphLayout(boxes, edges, width + 2 * MARGIN, y + rowHeight + 2 * MARGIN)
+    }
+
+    private enum class Side { TOP, BOTTOM, LEFT, RIGHT }
+
+    /**
+     * Relations the tree doesn't show, as curves between the facing sides of the two cards; several curves on one
+     * side of a card get their own points along it.
+     */
+    private fun curves(edges: List<GraphEdge>, boxes: Map<IssueKey, LBox>): List<RoutedEdge> {
+        class End(val edge: Int, val start: Boolean, val side: Side)
+        val ends = HashMap<Pair<IssueKey, Side>, MutableList<End>>()
+        val sides = edges.mapIndexed { i, edge ->
+            val s = boxes.getValue(edge.from)
+            val t = boxes.getValue(edge.to)
+            val sameColumn = s.x < t.right && t.x < s.right
+            val apart = t.y - s.bottom > V_GAP || s.y - t.bottom > V_GAP
+            val (from, to) = when {
+                // Cards in one column with others between them: out to the right and back, around those cards.
+                sameColumn && apart -> Side.RIGHT to Side.RIGHT
+                t.y >= s.bottom -> Side.BOTTOM to Side.TOP
+                t.bottom <= s.y -> Side.TOP to Side.BOTTOM
+                t.x >= s.right -> Side.RIGHT to Side.LEFT
+                else -> Side.LEFT to Side.RIGHT
+            }
+            ends.getOrPut(edge.from to from) { mutableListOf() } += End(i, true, from)
+            ends.getOrPut(edge.to to to) { mutableListOf() } += End(i, false, to)
+            from to to
+        }
+        val points = arrayOfNulls<LPoint>(edges.size * 2)
+        for ((place, list) in ends) {
+            val box = boxes.getValue(place.first)
+            val side = place.second
+            val horizontal = side == Side.TOP || side == Side.BOTTOM
+            // Ordered by where the other card is, so the curves don't cross at the card.
+            val sorted = list.sortedBy { end ->
+                val other = boxes.getValue(if (end.start) edges[end.edge].to else edges[end.edge].from)
+                if (horizontal) other.centerX else other.centerY
+            }
+            sorted.forEachIndexed { n, end ->
+                val f = 0.2 + 0.6 * (n + 1) / (sorted.size + 1)
+                points[end.edge * 2 + if (end.start) 0 else 1] = when (side) {
+                    Side.TOP -> LPoint(box.x + (box.width * f).roundToInt(), box.y)
+                    Side.BOTTOM -> LPoint(box.x + (box.width * f).roundToInt(), box.bottom)
+                    Side.LEFT -> LPoint(box.x, box.y + (box.height * f).roundToInt())
+                    Side.RIGHT -> LPoint(box.right, box.y + (box.height * f).roundToInt())
+                }
+            }
+        }
+        return edges.mapIndexed { i, edge ->
+            val start = points[i * 2]!!
+            val end = points[i * 2 + 1]!!
+            val (fromSide, toSide) = sides[i]
+            val span = max(kotlin.math.abs(end.x - start.x), kotlin.math.abs(end.y - start.y))
+            val pull = if (fromSide == toSide) 30 + span / 6 else max(40, (span * 0.35).roundToInt())
+            RoutedEdge(edge, listOf(start, control(start, fromSide, pull), control(end, toSide, pull), end), Route.CURVE)
+        }
+    }
+
+    private fun control(point: LPoint, side: Side, pull: Int) = when (side) {
+        Side.TOP -> LPoint(point.x, point.y - pull)
+        Side.BOTTOM -> LPoint(point.x, point.y + pull)
+        Side.LEFT -> LPoint(point.x - pull, point.y)
+        Side.RIGHT -> LPoint(point.x + pull, point.y)
     }
 }

@@ -16,10 +16,11 @@ A server without these fields gets "This GitHub server has no sub-issues or issu
 
 - `IssueRelationsApi.issuesWithRelations`, models `IssueWithRelations`, `IssuesWithRelations`.
 - `issues/graph/` (no Swing): `IssueGraph` (nodes and edges, one parent per issue, sub-issues in GitHub's order;
-  roots, paths, connected issues, open blockers), `IssueGraphLayout` (layered: cycles broken by a depth-first
-  search, longest-path layers, sources pulled down next to what they lead to, placeholders for edges that skip
-  layers, barycenter sweeps against crossings, items placed under their parents, arrows spread along a card's
-  side, connected groups packed in rows), `IssueGraphView` (what the options show), `IssueGraphViewModel`.
+  roots, paths, connected issues, open blockers), `IssueGraphLayout` (an organisation chart: sub-issues hang under their parent with square connectors, an
+  issue without a parent under an issue blocking it, three or more childless sub-issues stacked in columns of 8;
+  each hierarchy a block, blocks packed in rows biggest first; the other blocking relations are curves between the
+  facing sides of the cards, around the cards between them in a column, lighter until one of their issues is
+  selected), `IssueGraphView` (what the options show), `IssueGraphViewModel`.
 - Swing: `IssueHierarchyTree` (state icon, progress "2 of 5 done", "blocked by #4" in red; speed search;
   expansion kept across reloads), `IssueGraphCanvas` (cards with a state stripe, progress and "blocked"; solid
   grey sub-issue arrows, dashed red blocking arrows; selection highlights an issue's arrows and dims the rest;
@@ -33,3 +34,20 @@ A server without these fields gets "This GitHub server has no sub-issues or issu
   sub-issues, else in the graph. Reloads quietly after issue changes and with the live refresh.
 - Tests: the API (paging, limit), `IssueGraph`, `IssueGraphView`, `IssueGraphLayout` (order of layers, no
   overlaps, cycles, anchors), the view model, the editor provider, painting the canvas and the tree.
+
+## Zooming with a trackpad
+
+- macOS: a pinch goes through the platform's gesture support to the scroll pane's `JBViewport`, which reads the
+  canvas's `Magnificator` (public `com.intellij.ui.components`), shows a live preview while the fingers move,
+  then calls `IssueGraphCanvas.magnify` and scrolls so the point under the fingers stays put.
+- Windows: precision touchpads send a pinch as Ctrl+wheel, which the canvas already zooms on.
+- Linux: the JetBrains Runtime reads no pinch gestures, neither on Wayland (no `zwp_pointer_gestures_v1`) nor on
+  X11, so none reach the IDE. The graph has Ctrl+= / Ctrl+- / Ctrl+0 (zoom in, out, actual size) so that gesture
+  tools such as Touchégg or libinput-gestures can map a pinch to them.
+
+## Layout, second version (2026-12-18)
+
+The first, Sugiyama-style layout (layers for both relations, crossings reduced by barycenters) turned a real
+repository into one wide tangle: epics with many sub-issues spread them over one long row, and blocking relations
+tied every hierarchy into one block with arrows across the whole width. The chart layout above keeps each
+hierarchy compact and readable, and lets blocking relations not move anything.

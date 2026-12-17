@@ -7,8 +7,9 @@
 ### Added
 
 - Issue hierarchy and graph: a tab per repository with a tree of issues and their sub-issues, nested as deep as
-  they go, and a graph of every issue's relations (sub-issue and blocking arrows) that can be zoomed, moved and
-  narrowed to one issue's relations. Open it from the Issues tool window, an issue's right-click menu, or "Show
+  they go, and a graph of every issue's relations, laid out like an organisation chart (sub-issues under their parent, blocking
+  relations as dashed red arrows) that can be zoomed, moved and
+  narrowed to one issue's relations. Zoom with a trackpad pinch (macOS, Windows), Ctrl+wheel, or Ctrl+= / Ctrl+-. Open it from the Issues tool window, an issue's right-click menu, or "Show
   hierarchy and graph" in the issue tab.
 
 - "GitHub Releases" tool window: the repository's releases with their notes; "Draft New Release…" suggests the next

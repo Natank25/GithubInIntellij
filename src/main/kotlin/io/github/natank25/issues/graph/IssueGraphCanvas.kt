@@ -1,7 +1,9 @@
 package io.github.natank25.issues.graph
 
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.ui.ClientProperty
 import com.intellij.ui.JBColor
+import com.intellij.ui.components.Magnificator
 import com.intellij.ui.scale.JBUIScale
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
@@ -33,7 +35,6 @@ import javax.swing.JViewport
 import javax.swing.SwingUtilities
 import javax.swing.ToolTipManager
 import kotlin.math.pow
-import kotlin.math.sign
 
 /**
  * Draws a [GraphLayout]: issues as cards, sub-issue links as solid arrows, blocking links as dashed red arrows.
@@ -55,6 +56,10 @@ class IssueGraphCanvas(
 
     init {
         isOpaque = true
+        isFocusable = true
+        // A trackpad pinch on macOS: the platform finds this through the scroll pane's viewport, shows a live preview
+        // while the fingers move, then zooms here and scrolls to keep the point under the fingers in place.
+        ClientProperty.put(this, Magnificator.CLIENT_PROPERTY_KEY, Magnificator { scale, at -> magnify(scale, at) })
         ToolTipManager.sharedInstance().registerComponent(this)
         val mouse = object : MouseAdapter() {
             private var dragStart: Point? = null
@@ -123,6 +128,19 @@ class IssueGraphCanvas(
     }
 
     fun setZoom(value: Double) = zoomAround(value, null)
+
+    /**
+     * Multiplies the zoom by [scale] without scrolling (the platform's pinch handling scrolls) and returns where
+     * [at], a point of this component, is after zooming.
+     */
+    internal fun magnify(scale: Double, at: Point): Point {
+        val before = zoom
+        zoom = (zoom * scale).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        revalidate()
+        repaint()
+        val ratio = zoom / before
+        return Point((at.x * ratio).toInt(), (at.y * ratio).toInt())
+    }
 
     /** The zoom that shows the whole graph in [viewport], at most 100 %. */
     fun fitZoom(): Double {
@@ -226,36 +244,65 @@ class IssueGraphCanvas(
         val points = routed.points
         if (points.size < 2) return
         val blocks = routed.edge.kind == EdgeKind.BLOCKS
-        val dx = 0
         val path = Path2D.Double()
-        path.moveTo((points[0].x + dx).toDouble(), points[0].y.toDouble())
-        for (i in 1 until points.size) {
-            val a = points[i - 1]
-            val b = points[i]
-            val mid = (a.y + b.y) / 2.0
-            path.curveTo((a.x + dx).toDouble(), mid, (b.x + dx).toDouble(), mid, (b.x + dx).toDouble(), b.y.toDouble())
+        path.moveTo(points[0].x.toDouble(), points[0].y.toDouble())
+        if (routed.route == Route.CURVE && points.size == 4) {
+            path.curveTo(points[1].x.toDouble(), points[1].y.toDouble(), points[2].x.toDouble(), points[2].y.toDouble(),
+                points[3].x.toDouble(), points[3].y.toDouble())
+        } else {
+            // Straight runs with rounded corners.
+            for (i in 1 until points.size) {
+                val b = points[i]
+                if (i == points.lastIndex) {
+                    path.lineTo(b.x.toDouble(), b.y.toDouble())
+                    break
+                }
+                val a = points[i - 1]
+                val c = points[i + 1]
+                val r = minOf(CORNER, distance(a, b) / 2, distance(b, c) / 2)
+                val before = toward(b, a, r)
+                val after = toward(b, c, r)
+                path.lineTo(before.first, before.second)
+                path.quadTo(b.x.toDouble(), b.y.toDouble(), after.first, after.second)
+            }
         }
-        val color = if (blocks) BLOCK_COLOR else PARENT_COLOR
         val old = g.composite
-        if (dimmed) g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.35f)
-        g.color = color
+        // Curves cross the chart, so they stay lighter unless they belong to the selected issue.
+        val alpha = when {
+            dimmed -> 0.3f
+            routed.route == Route.CURVE && !bold -> 0.75f
+            else -> 1f
+        }
+        if (alpha < 1f) g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
+        g.color = if (blocks) BLOCK_COLOR else PARENT_COLOR
         val width = if (bold) 2.4f else 1.4f
         g.stroke = if (blocks) BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, floatArrayOf(6f, 4f), 0f)
         else BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
         g.draw(path)
-        val end = points.last()
-        val direction = sign((end.y - points[points.size - 2].y).toDouble()).takeIf { it != 0.0 } ?: 1.0
-        val tipX = (end.x + dx).toDouble()
-        val tipY = end.y.toDouble()
+        val tip = points.last()
+        val from = points[points.size - 2]
+        val length = distance(from, tip).takeIf { it > 0 } ?: 1.0
+        val ux = (tip.x - from.x) / length
+        val uy = (tip.y - from.y) / length
+        val baseX = tip.x - ux * ARROW * 1.6
+        val baseY = tip.y - uy * ARROW * 1.6
         val arrow = Path2D.Double().apply {
-            moveTo(tipX, tipY)
-            lineTo(tipX - ARROW, tipY - direction * ARROW * 1.6)
-            lineTo(tipX + ARROW, tipY - direction * ARROW * 1.6)
+            moveTo(tip.x.toDouble(), tip.y.toDouble())
+            lineTo(baseX - uy * ARROW, baseY + ux * ARROW)
+            lineTo(baseX + uy * ARROW, baseY - ux * ARROW)
             closePath()
         }
         g.stroke = BasicStroke(1f)
         g.fill(arrow)
         g.composite = old
+    }
+
+    private fun distance(a: LPoint, b: LPoint) = Math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble())
+
+    /** The point [r] away from [from] toward [to]. */
+    private fun toward(from: LPoint, to: LPoint, r: Double): Pair<Double, Double> {
+        val d = distance(from, to).takeIf { it > 0 } ?: return from.x.toDouble() to from.y.toDouble()
+        return from.x + (to.x - from.x) * r / d to from.y + (to.y - from.y) * r / d
     }
 
     private fun paintNode(g: Graphics2D, graph: IssueGraph, node: GraphNode, box: LBox, selected: Boolean, dimmed: Boolean) {
@@ -331,6 +378,7 @@ class IssueGraphCanvas(
         private const val ARC = 10.0
         private const val STRIPE = 4
         private const val ARROW = 4.5
+        private const val CORNER = 8.0
 
         val PARENT_COLOR: Color = JBColor(0x8C8F99, 0x7E828C)
         val BLOCK_COLOR: Color = JBColor(0xD1242F, 0xF85149)

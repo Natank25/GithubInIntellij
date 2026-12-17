@@ -95,7 +95,7 @@ Packages:
   lack them), `TimelineViews`, `CommentComposer`.
 - `issues/graph/`: the issue hierarchy and graph tab (plan: `docs/plans/issue-graph.md`), one per repository
   (`IssueGraphFiles`, `IssueGraphEditorProvider`, opened with `IssueGraphOpener` or `GHInPlace.Issue.ShowGraph`).
-  `IssueGraph` (nodes and relations), `IssueGraphLayout` (layered layout) and `IssueGraphViewModel` have no
+  `IssueGraph` (nodes and relations), `IssueGraphLayout` (an organisation chart: hierarchies as blocks, other blocking relations as curves) and `IssueGraphViewModel` have no
   Swing; `IssueHierarchyTree`, `IssueGraphCanvas` (painted, zoom and pan) and `IssueGraphPanel` are the UI. Data
   from `IssueRelationsApi.issuesWithRelations`.
 - `issues/current/`: the "Current Issue" tool window: `CurrentIssuePanel` (follows `IssueBranches.currentIssue`, shows

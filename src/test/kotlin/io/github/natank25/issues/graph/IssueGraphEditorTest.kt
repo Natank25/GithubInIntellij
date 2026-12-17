@@ -51,4 +51,14 @@ class IssueGraphEditorTest : BasePlatformTestCase() {
         assertEquals(IssueGraphTest.key(3), tree.selectedKey())
         assertEquals(3, tree.rowCount)
     }
+
+    fun testAPinchZoomsAroundThePointUnderTheFingers() {
+        val canvas = IssueGraphCanvas(IssueGraphTest.repo, onSelect = {}, onOpen = {}) { _, _, _, _ -> }
+        val magnificator = com.intellij.ui.ClientProperty.get(canvas, com.intellij.ui.components.Magnificator.CLIENT_PROPERTY_KEY)!!
+        assertEquals(java.awt.Point(200, 100), magnificator.magnify(2.0, java.awt.Point(100, 50)))
+        assertEquals(2.0, canvas.zoom)
+        // Capped at the largest zoom: the point moves only as far as the zoom did.
+        assertEquals(java.awt.Point(125, 62), magnificator.magnify(10.0, java.awt.Point(100, 50)))
+        assertEquals(IssueGraphCanvas.MAX_ZOOM, canvas.zoom)
+    }
 }
