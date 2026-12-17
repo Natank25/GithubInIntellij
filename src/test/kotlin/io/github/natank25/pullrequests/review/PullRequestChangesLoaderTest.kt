@@ -23,6 +23,7 @@ class PullRequestChangesLoaderTest {
                 Command.FETCH -> if (fetchError != null) GitRunner.Result(false, emptyList(), fetchError)
                     else GitRunner.Result(true, emptyList(), "").also { commits += fetched }
                 Command.MERGE_BASE -> GitRunner.Result(true, listOf("m".repeat(40)), "")
+                else -> error("unexpected $command")
             }
         }
     }

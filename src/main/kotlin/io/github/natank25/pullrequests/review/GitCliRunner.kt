@@ -26,5 +26,8 @@ class GitCliRunner(private val project: Project, private val repository: GitRepo
         GitRunner.Command.FETCH -> GitCommand.FETCH
         GitRunner.Command.CAT_FILE -> GitCommand.CAT_FILE
         GitRunner.Command.MERGE_BASE -> GitCommand.MERGE_BASE
+        GitRunner.Command.MERGE -> GitCommand.MERGE
+        GitRunner.Command.WORKTREE -> GitCommand.WORKTREE
+        GitRunner.Command.VERSION -> GitCommand.VERSION
     }
 }

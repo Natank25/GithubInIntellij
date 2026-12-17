@@ -10,6 +10,12 @@
   used is preselected; editable commit title and message; optionally deletes the branch), Ready for Review,
   Convert to Draft, Close and Reopen, in the list's right-click menu and as buttons in the pull request tab, which
   also offers Update Branch (merge or rebase) when the branch is behind and Delete Branch once merged or closed
+- "Check Out" a pull request (list menu and tab): fetches it, then checks out its branch (tracking it when it is
+  in this repository; a fork's becomes `pr/N`, pattern in Settings > Tools > GH InPlace > Issues), reusing and
+  fast-forwarding a local branch that already has it
+- "Open in Worktree": the same branch in a new Git worktree, opened in a new window; reuses the worktree if
+  there is one
+- The status bar shows "PR #N title" on a branch checked out for a pull request; a click opens its tab
 - The pull request tab's sidebar edits reviewers (users and the organization's teams), assignees, labels and the
   milestone
 - "Open" at the top of the issue and pull request lists' right-click menus, opening the item in its tab

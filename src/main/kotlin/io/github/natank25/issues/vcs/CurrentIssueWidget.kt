@@ -11,6 +11,9 @@ import io.github.natank25.api.GitHubApiException
 import io.github.natank25.issues.IssuesChangedListener
 import io.github.natank25.issues.IssuesRepository
 import io.github.natank25.issues.detail.IssueEditorOpener
+import io.github.natank25.pullrequests.PullRequestsChangedListener
+import io.github.natank25.pullrequests.PullRequestsRepository
+import io.github.natank25.pullrequests.detail.PullRequestEditorOpener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +33,10 @@ class CurrentIssueWidgetFactory : StatusBarWidgetFactory {
     override fun createWidget(project: Project, scope: CoroutineScope): StatusBarWidget = CurrentIssueWidget(project, scope)
 }
 
-/** "#17 Crash when opening settings" in the status bar while the branch of issue 17 is checked out. */
+/**
+ * "#17 Crash when opening settings" in the status bar while the branch of issue 17 is checked out, "PR #12 ..." on a
+ * branch checked out for pull request 12. A click opens its tab.
+ */
 class CurrentIssueWidget(private val project: Project, scope: CoroutineScope) : StatusBarWidget, StatusBarWidget.TextPresentation {
     @Volatile private var text = ""
     @Volatile private var tooltip: String? = null
@@ -40,15 +46,19 @@ class CurrentIssueWidget(private val project: Project, scope: CoroutineScope) : 
 
     init {
         project.messageBus.connect(scope).subscribe(IssuesChangedListener.TOPIC, IssuesChangedListener { _, _ -> changes.update { it + 1 } })
+        project.messageBus.connect(scope).subscribe(PullRequestsChangedListener.TOPIC, PullRequestsChangedListener { _, _ -> changes.update { it + 1 } })
         scope.launch {
             combine(project.service<IssueBranches>().currentIssue, changes) { issue, _ -> issue }.collectLatest { issue ->
                 current = issue
-                show(issue?.let { "#${it.number}" }.orEmpty(), issue?.let { MyMessageBundle.message("issue.widget.tooltip", it.number, it.branch) })
+                val prefix = if (issue?.isPullRequest == true) MyMessageBundle.message("pr.widget.prefix") else ""
+                val tooltipKey = if (issue?.isPullRequest == true) "pr.widget.tooltip" else "issue.widget.tooltip"
+                show(issue?.let { "$prefix#${it.number}" }.orEmpty(), issue?.let { MyMessageBundle.message(tooltipKey, it.number, it.branch) })
                 if (issue == null) return@collectLatest
                 try {
-                    val summary = project.service<IssuesRepository>().issueSummary(issue.repo, issue.number)
-                    val title = if (summary.title.length > MAX_TITLE) summary.title.take(MAX_TITLE) + "…" else summary.title
-                    show("#${issue.number} $title", MyMessageBundle.message("issue.widget.tooltip.title", issue.number, summary.title, issue.branch))
+                    val fullTitle = if (issue.isPullRequest) project.service<PullRequestsRepository>().pullRequestSummary(issue.repo, issue.number).title
+                        else project.service<IssuesRepository>().issueSummary(issue.repo, issue.number).title
+                    val title = if (fullTitle.length > MAX_TITLE) fullTitle.take(MAX_TITLE) + "…" else fullTitle
+                    show("$prefix#${issue.number} $title", MyMessageBundle.message("$tooltipKey.title", issue.number, fullTitle, issue.branch))
                 } catch (_: GitHubApiException) {
                     // Keep showing the number alone.
                 }
@@ -72,7 +82,9 @@ class CurrentIssueWidget(private val project: Project, scope: CoroutineScope) : 
     override fun getTooltipText() = tooltip
     override fun getAlignment() = Component.CENTER_ALIGNMENT
     override fun getClickConsumer() = Consumer<MouseEvent> {
-        current?.let { IssueEditorOpener.open(project, it.repo, it.number) }
+        current?.let {
+            if (it.isPullRequest) PullRequestEditorOpener.open(project, it.repo, it.number) else IssueEditorOpener.open(project, it.repo, it.number)
+        }
     }
 
     companion object {

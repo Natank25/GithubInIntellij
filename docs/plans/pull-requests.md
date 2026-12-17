@@ -97,6 +97,12 @@ status box. Labels, assignees and milestone go through `updatePullRequest` (one 
 teams come from the owner organization and are left out when the token can't read them. Buttons follow the
 viewer's `viewerPermission` on the base repository and `viewerCanUpdate`.
 
+P3b written (2026-12-17), waiting for a manual check in `runIde`: `pullrequests/checkout/`. An existing local
+branch is fast-forwarded only (`merge --ff-only` when checked out, `fetch . <head>:<branch>` otherwise) and kept as
+it is, with a warning, when it has commits of its own. Branch-to-PR links are app-level (`PullRequestBranchLinks`)
+so a worktree's window knows its PR; the status bar widget shows "PR #N". The fork branch pattern is on the
+Issues settings page. Not done yet: "Delete this worktree after submitting".
+
 - Mutations: `mergePullRequest` (merge, squash or rebase, editable title and message, expected head SHA so a new
   push in between is refused), `markPullRequestReadyForReview`, `convertPullRequestToDraft`, `requestReviews`
   (users from `assignableUsers`, teams if the owner is an organization), `updatePullRequestBranch`, close /

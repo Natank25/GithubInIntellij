@@ -31,6 +31,7 @@ import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.Milestone
 import io.github.natank25.api.model.MilestoneChange
 import io.github.natank25.issues.IssuesRepository
+import io.github.natank25.pullrequests.checkout.PullRequestCheckout
 import io.github.natank25.pullrequests.edit.PullRequestAvailability
 import io.github.natank25.pullrequests.edit.PullRequestOperations
 import io.github.natank25.ui.ChooserPopups
@@ -291,6 +292,15 @@ class PullRequestDetailPanel(
                 addToCenter(subtitle)
                 addToRight(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(10), 0)).apply {
                     isOpaque = false
+                    add(ActionLink(MyMessageBundle.message("action.GHInPlace.PullRequest.Checkout.text")) {
+                        PullRequestCheckout.checkOut(project, repo, detail)
+                    })
+                    PullRequestCheckout.checkWorktreeSupport(project, repo)
+                    if (PullRequestCheckout.worktreesSupported != false) {
+                        add(ActionLink(MyMessageBundle.message("action.GHInPlace.PullRequest.OpenInWorktree.text")) {
+                            PullRequestCheckout.openInWorktree(project, repo, detail)
+                        })
+                    }
                     add(ActionLink(MyMessageBundle.message("pr.detail.copy.branch")) {
                         CopyPasteManager.getInstance().setContents(StringSelection(pr.headRefName))
                     })

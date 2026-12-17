@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap
 class ClosesIssueCommitMessageProvider : CommitMessageProvider {
     override fun getCommitMessage(forChangelist: LocalChangeList, project: Project): String? {
         if (!service<GitHubIssuesSettings>().state.addClosesLine) return null
-        val issue = project.service<IssueBranches>().currentIssue.value ?: return null
+        val issue = project.service<IssueBranches>().currentIssue.value?.takeUnless { it.isPullRequest } ?: return null
         return IssueReferences.closesMessage(issue.number)
     }
 }

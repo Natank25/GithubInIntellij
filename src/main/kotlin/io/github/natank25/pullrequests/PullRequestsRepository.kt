@@ -37,6 +37,8 @@ class PullRequestsRepository(private val project: Project) {
     suspend fun pullRequestDetail(repo: RepoCoordinates, number: Int): PullRequestDetail =
         api(repo.server).pullRequestDetail(repo, number)
 
+    suspend fun pullRequestSummary(repo: RepoCoordinates, number: Int): PullRequest = api(repo.server).pullRequest(repo, number)
+
     /** Whether #[number] is a pull request (true), an issue (false), or does not exist (null). */
     suspend fun isPullRequest(repo: RepoCoordinates, number: Int): Boolean? = api(repo.server).isPullRequest(repo, number)
 

@@ -11,6 +11,7 @@ import com.intellij.openapi.project.Project
 import git4idea.repo.GitRepository
 import git4idea.repo.GitRepositoryChangeListener
 import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.pullrequests.checkout.PullRequestBranchLinks
 import io.github.natank25.repo.GitHubRepoContext
 import io.github.natank25.settings.GitHubIssuesSettings
 import kotlinx.coroutines.CoroutineScope
@@ -21,8 +22,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
-/** The issue the checked-out branch belongs to. */
-data class CurrentIssue(val repo: RepoCoordinates, val number: Int, val branch: String)
+/** The issue or, when [isPullRequest], the pull request the checked-out branch belongs to. */
+data class CurrentIssue(val repo: RepoCoordinates, val number: Int, val branch: String, val isPullRequest: Boolean = false)
 
 class IssueBranchesState : BaseState() {
     /** "repoKey|branch" to issue number, for branches created from issues. */
@@ -30,7 +31,7 @@ class IssueBranchesState : BaseState() {
 }
 
 /**
- * Which issue a branch belongs to: remembered for branches created with "Create Branch for Issue", otherwise
+ * Which issue a branch belongs to (a branch checked out for a pull request belongs to that pull request instead): remembered for branches created with "Create Branch for Issue", otherwise
  * read from the branch name with the configured pattern. [currentIssue] follows checkouts.
  */
 @Service(Service.Level.PROJECT)
@@ -60,6 +61,7 @@ class IssueBranches(private val project: Project, scope: CoroutineScope) :
 
     private fun resolveCurrent(repo: RepoCoordinates): CurrentIssue? {
         val branch = project.service<GitHubRepoContext>().gitRepositoryFor(repo)?.currentBranchName ?: return null
+        service<PullRequestBranchLinks>().pullRequestFor(repo, branch)?.let { return CurrentIssue(repo, it, branch, isPullRequest = true) }
         return issueFor(repo, branch)?.let { CurrentIssue(repo, it, branch) }
     }
 

@@ -20,7 +20,7 @@ Issues). GitHub Projects has started with a board (one column per option of a si
 Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
 `docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) and P2 (the pull request tab, with
 approve / request changes) are done, P3 (actions and checkout) is in progress on the `p3` branch (P3a, the
-actions, is written), and P5 (code review) is written and waits for a manual check in `runIde`
+actions, and P3b, check out and worktrees, are written), and P5 (code review) is written and waits for a manual check in `runIde`
 (Files Changed with viewed checkmarks, conversations in the diff, outdated conversations, suggested changes,
 writing a review). `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
@@ -108,6 +108,13 @@ Packages:
   state), `MergeDialog`, `PullRequestOperations` (merge, update and delete branch, background changes with a
   failure notification; shared by the tab and the actions) and the registered actions `GHInPlace.PullRequest.Merge`,
   `.MarkReady`, `.ConvertToDraft`, `.Close`, `.Reopen`.
+- `pullrequests/checkout/`: "Check Out" and "Open in Worktree" (actions `GHInPlace.PullRequest.Checkout`,
+  `.OpenInWorktree`, in `pullrequests/edit/`). `CheckoutPlans` (what to fetch, which local branch: the head's
+  own name tracking the remote for a same-repository branch, `pr/N` from `refs/pull/N/head` for a fork),
+  `Worktrees` (porcelain list, `add` arguments, `reviewWorktrees/` under the system folder, Git version check),
+  `CheckoutSteps` (the git steps through `GitRunner`), `PullRequestCheckout` (runs them; checkout itself through
+  `GitBrancher`; opens worktrees with `ProjectUtil.openOrImport`), `PullRequestBranchLinks` (app-level: branch to
+  pull request, so `IssueBranches.currentIssue` and the status bar widget know it, in worktree windows too).
 - `pullrequests/review/`: code review. `PullRequestChangesLoader` (fetch `refs/pull/N/head` and the base branch
   when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
   fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the

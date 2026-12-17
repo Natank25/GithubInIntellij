@@ -89,6 +89,8 @@
         <action id="GHInPlace.PullRequest.Open" class="io.github.natank25.pullrequests.list.OpenPullRequestAction"/>
         <action id="GHInPlace.PullRequest.OpenInBrowser" class="io.github.natank25.pullrequests.list.OpenPullRequestInBrowserAction"/>
         <action id="GHInPlace.PullRequest.CopyLink" class="io.github.natank25.pullrequests.list.CopyPullRequestLinkAction"/>
+        <action id="GHInPlace.PullRequest.Checkout" class="io.github.natank25.pullrequests.edit.CheckoutPullRequestAction"/>
+        <action id="GHInPlace.PullRequest.OpenInWorktree" class="io.github.natank25.pullrequests.edit.OpenPullRequestInWorktreeAction"/>
         <action id="GHInPlace.PullRequest.Merge" class="io.github.natank25.pullrequests.edit.MergePullRequestAction"/>
         <action id="GHInPlace.PullRequest.MarkReady" class="io.github.natank25.pullrequests.edit.MarkReadyForReviewAction"/>
         <action id="GHInPlace.PullRequest.ConvertToDraft" class="io.github.natank25.pullrequests.edit.ConvertToDraftAction"/>
@@ -98,6 +100,9 @@
             <reference ref="GHInPlace.PullRequest.Open"/>
             <reference ref="GHInPlace.PullRequest.OpenInBrowser"/>
             <reference ref="GHInPlace.PullRequest.CopyLink"/>
+            <separator/>
+            <reference ref="GHInPlace.PullRequest.Checkout"/>
+            <reference ref="GHInPlace.PullRequest.OpenInWorktree"/>
             <separator/>
             <reference ref="GHInPlace.PullRequest.Merge"/>
             <reference ref="GHInPlace.PullRequest.MarkReady"/>

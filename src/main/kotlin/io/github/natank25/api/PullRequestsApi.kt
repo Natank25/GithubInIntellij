@@ -79,6 +79,15 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
         )
     }
 
+    /** One pull request's list fields, e.g. for the status bar. */
+    suspend fun pullRequest(repo: RepoCoordinates, number: Int): PullRequest =
+        client.query("pullRequests/pullRequestSummary", buildJsonObject {
+            put("owner", repo.owner)
+            put("name", repo.name)
+            put("number", number)
+        }, RepositoryData.serializer(PullRequestSummaryRepo.serializer())).repository?.pullRequest?.toModel()
+            ?: throw GitHubApiException(GitHubApiError.NotFound("Pull request #$number not found in ${repo.fullName}"))
+
     /** Whether #[number] is a pull request (true), an issue (false), or does not exist (null). */
     suspend fun isPullRequest(repo: RepoCoordinates, number: Int): Boolean? =
         client.query("repository/issueOrPullRequest", buildJsonObject {
@@ -311,6 +320,9 @@ internal fun mergeInput(pullRequestId: String, request: MergeRequest): JsonObjec
 
 /** What a submitted review says, as GitHub's `PullRequestReviewEvent`. */
 enum class ReviewEvent { APPROVE, REQUEST_CHANGES, COMMENT }
+
+@Serializable
+internal data class PullRequestSummaryRepo(val pullRequest: PullRequestDto? = null)
 
 @Serializable
 internal data class IssueOrPullRequestRepo(val issueOrPullRequest: JsonObject? = null)

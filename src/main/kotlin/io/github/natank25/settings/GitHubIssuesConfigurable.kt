@@ -13,6 +13,7 @@ import com.intellij.ui.dsl.builder.panel
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.issues.vcs.BranchNameValues
 import io.github.natank25.issues.vcs.BranchNaming
+import io.github.natank25.pullrequests.checkout.CheckoutPlans
 import javax.swing.JLabel
 import javax.swing.event.DocumentEvent
 
@@ -50,7 +51,18 @@ class GitHubIssuesConfigurable : BoundConfigurable(MyMessageBundle.message("sett
             checkBox(MyMessageBundle.message("settings.issues.closes.line"))
                 .bindSelected({ settings.addClosesLine }, { settings.addClosesLine = it })
         }
+        row(MyMessageBundle.message("settings.pr.branch.pattern")) {
+            textField()
+                .bindText({ settings.pullRequestBranchPattern ?: CheckoutPlans.DEFAULT_PATTERN }, { settings.pullRequestBranchPattern = it.trim() })
+                .validationOnInput { field -> prPatternError(field.text.trim()) }
+                .validationOnApply { field -> prPatternError(field.text.trim()) }
+                .comment(MyMessageBundle.message("settings.pr.branch.pattern.comment", BranchNaming.Placeholder.NUMBER.text))
+        }
     }
+
+    private fun ValidationInfoBuilder.prPatternError(pattern: String): ValidationInfo? =
+        patternError(pattern) ?: if (BranchNaming.canReadBack(pattern)) null
+            else error(MyMessageBundle.message("settings.pr.branch.pattern.no.number", BranchNaming.Placeholder.NUMBER.text))
 
     private fun ValidationInfoBuilder.patternError(pattern: String): ValidationInfo? {
         if (pattern.isEmpty()) return error(MyMessageBundle.message("settings.issues.branch.pattern.empty"))

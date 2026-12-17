@@ -275,4 +275,12 @@ class PullRequestActionsApiTest {
         val (_, user) = recording("""{"data":{"organization":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to an Organization"}]}""")
         assertEquals(emptyList<Any>(), user.teams("someone"))
     }
+
+    @Test
+    fun `one pull request's summary, for the status bar`() = runBlocking {
+        val detail = kotlinx.serialization.json.Json.parseToJsonElement(fixture("pullRequestDetail.json"))
+        val (http, api) = recording(detail.toString())
+        assertEquals("Add dark mode", api.pullRequest(repo, 7).title)
+        assertEquals(7, http.requests.single().variables["number"]!!.jsonPrimitive.content.toInt())
+    }
 }
