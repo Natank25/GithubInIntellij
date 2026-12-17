@@ -15,8 +15,8 @@
   double-click a value (or press F2), Delete clears it; on the board, a panel next to the columns shows the selected
   card's values, click one to change it. Cards show the view's visible fields. Changes show at once and go back,
   with a notification, if GitHub refuses.
-- Project board: drag the gap between two columns to make the columns wider or narrower (double-click it for the
-  default width); remembered per project.
+- Project board: drag the gap after a column to make it wider or narrower (double-click it for the default
+  width); each column's width is remembered per project and columns field.
 - "New Pull Request…" (pull request list toolbar, Git branch popup, Git menu) opens a tab for the checked-out
   branch: base branch (the default one first), title and description pre-filled from the single commit or the
   branch name, the repository's pull request template and "Closes #N" for the branch's issue, draft, reviewers,

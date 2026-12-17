@@ -136,9 +136,8 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private val center = JPanel(cards)
     private var columnKey: List<String> = emptyList()
 
-    /** The board's column width (unscaled), the same for every column; dragged on the gaps, remembered per project. */
-    private var columnWidth = COLUMN_WIDTH
-    private var columnWidthProject: String? = null
+    /** Where the shown columns' widths are remembered: per project and columns field. */
+    private var widthsKey: String? = null
     private val columnViews = mutableListOf<ColumnView>()
     private var selectedItemId: String? = null
     private val details = ItemDetailsPanel(
@@ -377,11 +376,6 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     }
 
     private fun renderColumns(state: BoardState) {
-        if (state.project?.id != columnWidthProject) {
-            columnWidthProject = state.project?.id
-            columnWidth = properties.getInt(columnWidthKey(), COLUMN_WIDTH).coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
-            applyColumnWidth()
-        }
         val columns = state.columns
         val fieldName = state.field?.name.orEmpty()
         val key = columns.map { "${it.option?.id}|${it.option?.name}|${it.option?.color}|${it.option?.description}" } + fieldName
@@ -389,11 +383,13 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             columnKey = key
             columnsPanel.removeAll()
             columnViews.clear()
-            for ((index, column) in columns.withIndex()) {
-                val view = ColumnView(column.option, fieldName)
+            widthsKey = "$COLUMN_WIDTH_KEY.${state.project?.id}.${state.field?.id}"
+            val widths = savedWidths()
+            for (column in columns) {
+                val view = ColumnView(column.option, fieldName, widths[widthId(column.option)] ?: COLUMN_WIDTH)
                 columnViews += view
                 columnsPanel.add(view.component)
-                columnsPanel.add(ResizeHandle(index))
+                columnsPanel.add(ResizeHandle(view))
             }
             columnsPanel.revalidate()
             columnsPanel.repaint()
@@ -453,12 +449,13 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     }
 
     /** One column: header with the option's color, name and count, then the cards. */
-    private inner class ColumnView(val option: ProjectOption?, fieldName: String) {
+    /** [width]: unscaled, dragged on the gap after the column. */
+    private inner class ColumnView(val option: ProjectOption?, fieldName: String, var width: Int) {
         private val model = CollectionListModel<ProjectItem>()
         private val count = JBLabel().apply { foreground = NamedColorUtil.getInactiveTextColor() }
         private val transfer = CardTransferHandler(this)
         val list = JBList(model).apply {
-            cellRenderer = BoardCardRenderer({ repo?.fullName }, { JBUI.scale(columnWidth) }, ::cardFields)
+            cellRenderer = BoardCardRenderer({ repo?.fullName }, { JBUI.scale(width) }, ::cardFields)
             selectionMode = ListSelectionModel.SINGLE_SELECTION
             dragEnabled = true
             dropMode = DropMode.ON
@@ -514,12 +511,12 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             PopupHandler.installPopupMenu(list, popupGroup(), POPUP_PLACE)
         }
 
-        /** Takes [columnWidth]; the cards wrap their titles again. */
+        /** Takes [width]; the cards wrap their titles again. */
         fun resize() {
-            val width = JBUI.scale(columnWidth)
-            component.preferredSize = Dimension(width, JBUI.scale(200))
-            component.minimumSize = Dimension(width, 0)
-            component.maximumSize = Dimension(width, Int.MAX_VALUE)
+            val scaled = JBUI.scale(width)
+            component.preferredSize = Dimension(scaled, JBUI.scale(200))
+            component.minimumSize = Dimension(scaled, 0)
+            component.maximumSize = Dimension(scaled, Int.MAX_VALUE)
             // The list caches its cells' heights; changing a list property makes it measure them again.
             list.fixedCellHeight = 0
             list.fixedCellHeight = -1
@@ -534,19 +531,28 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         }
     }
 
-    private fun columnWidthKey() = "$COLUMN_WIDTH_KEY.$columnWidthProject"
+    /** A column's key among the saved widths: its option's id, "-" for the items without one. */
+    private fun widthId(option: ProjectOption?) = option?.id ?: "-"
 
-    private fun applyColumnWidth() {
-        columnViews.forEach { it.resize() }
+    private fun savedWidths(): Map<String, Int> = properties.getList(widthsKey ?: return emptyMap()).orEmpty().mapNotNull { entry ->
+        val id = entry.substringBeforeLast('=')
+        entry.substringAfterLast('=').toIntOrNull()?.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)?.let { id to it }
+    }.toMap()
+
+    private fun saveWidths() {
+        val key = widthsKey ?: return
+        val widths = savedWidths() + columnViews.associate { widthId(it.option) to it.width }
+        properties.setList(key, widths.filterValues { it != COLUMN_WIDTH }.map { (id, width) -> "$id=$width" })
+    }
+
+    private fun resized(view: ColumnView) {
+        view.resize()
         columnsPanel.revalidate()
         columnsPanel.repaint()
     }
 
-    /**
-     * The gap after column [index]: drag it to make every column wider or narrower (the gap follows the mouse, so
-     * the columns before it share the change), double-click it for the default width.
-     */
-    private inner class ResizeHandle(private val index: Int) : JComponent() {
+    /** The gap after [view]'s column: drag it to make that column wider or narrower, double-click it for the default width. */
+    private inner class ResizeHandle(private val view: ColumnView) : JComponent() {
         private var startX = 0
         private var startWidth = 0
 
@@ -560,27 +566,24 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             val mouse = object : MouseAdapter() {
                 override fun mousePressed(e: MouseEvent) {
                     startX = e.xOnScreen
-                    startWidth = columnWidth
+                    startWidth = view.width
                 }
 
                 override fun mouseDragged(e: MouseEvent) {
-                    val delta = JBUI.unscale(e.xOnScreen - startX) / (index + 1)
-                    val width = (startWidth + delta).coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
-                    if (width != columnWidth) {
-                        columnWidth = width
-                        applyColumnWidth()
+                    val width = (startWidth + JBUI.unscale(e.xOnScreen - startX)).coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+                    if (width != view.width) {
+                        view.width = width
+                        resized(view)
                     }
                 }
 
-                override fun mouseReleased(e: MouseEvent) {
-                    properties.setValue(columnWidthKey(), columnWidth, COLUMN_WIDTH)
-                }
+                override fun mouseReleased(e: MouseEvent) = saveWidths()
 
                 override fun mouseClicked(e: MouseEvent) {
                     if (e.clickCount != 2 || !SwingUtilities.isLeftMouseButton(e)) return
-                    columnWidth = COLUMN_WIDTH
-                    applyColumnWidth()
-                    properties.setValue(columnWidthKey(), columnWidth, COLUMN_WIDTH)
+                    view.width = COLUMN_WIDTH
+                    resized(view)
+                    saveWidths()
                 }
             }
             addMouseListener(mouse)
