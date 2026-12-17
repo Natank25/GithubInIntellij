@@ -34,8 +34,10 @@ class IssueHierarchyTree(
 
     init {
         isRootVisible = false
-        showsRootHandles = true
-        cellRenderer = Renderer()
+        // Setters, not assignments: in a JTree subclass, Kotlin writes `cellRenderer = ...` and `showsRootHandles = ...`
+        // straight to JTree's protected fields, which the tree's UI never notices.
+        setShowsRootHandles(true)
+        setCellRenderer(Renderer())
         TreeSpeedSearch.installOn(this, false) { path -> (path.lastPathComponent as? DefaultMutableTreeNode)?.let(::text) }
         addTreeSelectionListener { if (!updating) onSelect(selectedKey()) }
         addMouseListener(object : MouseAdapter() {

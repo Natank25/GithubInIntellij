@@ -50,6 +50,13 @@ class IssueGraphEditorTest : BasePlatformTestCase() {
         tree.select(IssueGraphTest.key(3), scroll = false)
         assertEquals(IssueGraphTest.key(3), tree.selectedKey())
         assertEquals(3, tree.rowCount)
+        // What the tree's UI paints with, not just the field: a Kotlin `cellRenderer = ...` in a JTree subclass sets
+        // only JTree's field, and the UI kept the platform's renderer, which shows the key's toString.
+        val field = javax.swing.plaf.basic.BasicTreeUI::class.java.getDeclaredField("currentCellRenderer").apply { isAccessible = true }
+        val renderer = field.get(tree.ui) as javax.swing.tree.TreeCellRenderer
+        val row = tree.getPathForRow(0).lastPathComponent
+        val component = renderer.getTreeCellRendererComponent(tree, row, false, true, false, 0, false) as com.intellij.ui.SimpleColoredComponent
+        assertEquals("#1  Issue 1  1 of 2 done", component.getCharSequence(false).toString())
     }
 
     fun testAPinchZoomsAroundThePointUnderTheFingers() {

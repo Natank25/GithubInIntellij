@@ -244,6 +244,10 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - **Pattern for views:** a plain view model (no Swing, constructor takes a `CoroutineScope` and suspend
   functions/interfaces for data) exposes a `StateFlow`; the Swing panel collects it on `Dispatchers.EDT`. Test the
   view model with plain JUnit, `Dispatchers.Default`, `debounce = Duration.ZERO` and `state.first { ... }`.
+- **Subclassing Swing components:** inside a subclass of `JTree`, `JList` or `JComboBox`, call the setters
+  (`setCellRenderer(...)`, `setRenderer(...)`, `setShowsRootHandles(...)`). Kotlin compiles `cellRenderer = ...` there
+  to a write to the protected Java field of the same name, which the component's UI never notices (the tree then
+  kept the platform's renderer and showed `toString()`).
 - **Avoid experimental UI APIs** such as the `listCellRenderer {}` DSL; use `ColoredListCellRenderer`. The one
   exception is `collaborationTools` in code review (see below).
 - **Disposables:** register listeners and resources with a parent `Disposable` (a service or the tool window

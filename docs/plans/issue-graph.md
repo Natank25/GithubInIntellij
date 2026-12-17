@@ -51,3 +51,10 @@ The first, Sugiyama-style layout (layers for both relations, crossings reduced b
 repository into one wide tangle: epics with many sub-issues spread them over one long row, and blocking relations
 tied every hierarchy into one block with arrows across the whole width. The chart layout above keeps each
 hierarchy compact and readable, and lets blocking relations not move anything.
+
+## Fixed: the hierarchy showed `IssueKey(...)` (2026-12-18)
+
+`IssueHierarchyTree` assigned `cellRenderer = Renderer()` in its `init`. In a `JTree` subclass, Kotlin compiles that
+to a write to `JTree`'s protected `cellRenderer` field, so `BasicTreeUI` kept the platform's `NodeRenderer` (from
+`Tree`'s constructor), which shows `toString()`. It now calls `setCellRenderer`; the test reads the renderer the UI
+paints with.
