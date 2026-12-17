@@ -24,15 +24,17 @@ What the roadmap asks for: a table view, editing the other field types, adding i
 - **Load every field value once.** Today the board asks for one field's value per item. The table needs all of
   them, editing needs them, and switching the board's field shouldn't reload. G1 replaces `fieldValueByName` with
   `fieldValues(first: 50)` and keeps all of them on the item; the board derives its columns from that.
-- **One tab, two layouts.** The project tab gets a Board / Table switch (remembered per project) over the same
-  loaded data, filter and selection, instead of a second kind of tab. Proposed; see "Open questions".
+- **One tab, two layouts** (decided 2026-12-17). The project tab gets a Board / Table switch (remembered per
+  project) over the same loaded data, filter and selection, instead of a second kind of tab.
 - **Our own field model.** `ProjectField` is a sealed type: `Text`, `Number`, `Date`, `SingleSelect` (options),
   `Iteration` (iterations with start dates and durations), and `BuiltIn` for GitHub's own columns (title, assignees,
   labels, milestone, repository, linked pull requests, reviewers, parent issue, sub-issue progress), read from the
   item's content and shown read-only in G2 and G3.
 - **GitHub's saved views are not reproduced.** The API reads views (layout, filter, visible fields, grouping,
-  sorting) but can't apply a view's filter for us. G2 offers our own column choice and sorting; reading a view's
-  visible fields as the table's default columns is a small extra, decided in G2 once the API's answer is seen.
+  sorting) but can't apply a view's filter for us. G2 offers our own column choice and sorting.
+- **The table starts from GitHub's table view** (decided 2026-12-17). When the project has a table view, the
+  table's first columns are that view's visible fields, in its order (`views { layout fields }`); our own column
+  choice, once changed, is remembered per project and wins.
 - **Same patterns as the rest of the plugin.** Plain view models with `StateFlow`s and fake sources in tests;
   optimistic changes rolled back on failure, as the board's moves already are; GitHub text through
   `plainForSwing`; no experimental UI APIs (no `collaborationTools` here).
@@ -57,8 +59,9 @@ What the roadmap asks for: a table view, editing the other field types, adding i
 
 - Board / Table switch in the project tab's toolbar.
 - `JBTable` with a `ListTableModel` and one `ColumnInfo` per field; title first, with the type icon (issue, pull
-  request, draft) and number. Columns can be shown and hidden from a header menu and resized; the choice and
-  widths are remembered per project.
+  request, draft) and number. The first columns come from the project's first table view on GitHub (its visible
+  fields, in order); without one, every field. Columns can be shown and hidden from a header menu and resized; a
+  changed choice and the widths are remembered per project.
 - Sorting by clicking a column header (text, number, date, option order, iteration start date); the board's text
   filter and "only this repository" apply to the table too.
 - Read-only in G2; double-click or Enter opens the issue or pull request tab, as on the board.
@@ -109,11 +112,6 @@ What the roadmap asks for: a table view, editing the other field types, adding i
   date values, and which built-in fields come back in `fields`. Fixtures must follow GitHub's real answer.
 - **Scopes:** the `project` scope is needed for every change; the existing `MissingScopes` message covers it.
 - **Date picker:** the platform may have no public date picker; then dates are typed.
-
-## Open questions
-
-- Board and table in one tab with a switch (proposed), or a separate table tab?
-- Should the table start from a GitHub view's visible fields when the project has a table view?
 
 ## Verification
 
