@@ -22,8 +22,9 @@ views, the Markdown editor, label and assignee pickers, and branch linking.
 - ~~**List:**~~ done (P1): a "GitHub Pull Requests" tool window with filters (mine, review requested, draft) and CI status icons.
 - ~~**PR tab:**~~ done (P2): description, timeline, reviewers, checks (each with status and a link to its logs),
   merge state, and approving or requesting changes.
-- **Actions:** merge (merge, squash or rebase), mark ready for review or draft, request reviewers, edit labels.
-- **Check out locally and review mode (P3):** check out a pull request's branch (forks too) or open it in a new
+- **Actions (P3, to be checked in `runIde`):** merge (merge, squash or rebase), mark ready for review or draft,
+  close and reopen, update and delete the branch, request reviewers, edit labels, assignees and milestone.
+- **Check out locally and review mode (P3, to be checked in `runIde`):** check out a pull request's branch (forks too) or open it in a new
   Git worktree from the list's context menu, then review it in the normal editor tabs: conversations and new
   comments on the changed files, switched on and off.
 - **Review (P5, to be checked in `runIde`):** changed files in the IDE's diff viewer with "viewed" checkmarks,
