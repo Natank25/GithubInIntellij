@@ -23,6 +23,9 @@ shortcut is Alt+Shift+U (Alt+Shift+I is the IDE's "Inspect Code" on the editor);
   through GitHub, by title or number, the open ones updated last before anything is typed; the shared
   `ui/SearchPopup`, also used by the board's "Add Item"; remembered with `IssueBranches.remember`). Without a branch: "No branch is checked out". On a
   pull request's branch: a link to the pull request's tab.
+- "Link to Branch '…'" (`GHInPlace.Issue.LinkToBranch`, `issues/vcs/LinkIssueToBranchAction`) in the issue list's
+  menu and the editor tab menu of an issue tab; hidden without a branch or on a pull request's branch, disabled
+  when already linked.
 - Opened by the status bar widget (an issue; a pull request still opens its tab), the side bar button, and
   "Show Current Issue" (`GHInPlace.Issue.ShowCurrent`, Alt+Shift+I, also in the Git menu).
 - Tests: `TaskLists` (markers, ordered lists, nested, code blocks, out of range), the renderer's task links,
