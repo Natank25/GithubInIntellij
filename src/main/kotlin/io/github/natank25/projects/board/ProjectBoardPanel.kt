@@ -67,6 +67,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import java.awt.CardLayout
+import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Rectangle
@@ -76,7 +77,6 @@ import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.DropMode
 import javax.swing.JComponent
@@ -135,6 +135,10 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private val cards = CardLayout()
     private val center = JPanel(cards)
     private var columnKey: List<String> = emptyList()
+
+    /** The board's column width (unscaled), the same for every column; dragged on the gaps, remembered per project. */
+    private var columnWidth = COLUMN_WIDTH
+    private var columnWidthProject: String? = null
     private val columnViews = mutableListOf<ColumnView>()
     private var selectedItemId: String? = null
     private val details = ItemDetailsPanel(
@@ -373,6 +377,11 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     }
 
     private fun renderColumns(state: BoardState) {
+        if (state.project?.id != columnWidthProject) {
+            columnWidthProject = state.project?.id
+            columnWidth = properties.getInt(columnWidthKey(), COLUMN_WIDTH).coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+            applyColumnWidth()
+        }
         val columns = state.columns
         val fieldName = state.field?.name.orEmpty()
         val key = columns.map { "${it.option?.id}|${it.option?.name}|${it.option?.color}|${it.option?.description}" } + fieldName
@@ -380,11 +389,11 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             columnKey = key
             columnsPanel.removeAll()
             columnViews.clear()
-            for (column in columns) {
+            for ((index, column) in columns.withIndex()) {
                 val view = ColumnView(column.option, fieldName)
                 columnViews += view
                 columnsPanel.add(view.component)
-                columnsPanel.add(Box.createHorizontalStrut(JBUI.scale(COLUMN_GAP)))
+                columnsPanel.add(ResizeHandle(index))
             }
             columnsPanel.revalidate()
             columnsPanel.repaint()
@@ -449,7 +458,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         private val count = JBLabel().apply { foreground = NamedColorUtil.getInactiveTextColor() }
         private val transfer = CardTransferHandler(this)
         val list = JBList(model).apply {
-            cellRenderer = BoardCardRenderer({ repo?.fullName }, { JBUI.scale(COLUMN_WIDTH) }, ::cardFields)
+            cellRenderer = BoardCardRenderer({ repo?.fullName }, { JBUI.scale(columnWidth) }, ::cardFields)
             selectionMode = ListSelectionModel.SINGLE_SELECTION
             dragEnabled = true
             dropMode = DropMode.ON
@@ -478,11 +487,8 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
                 })
                 addToCenter(scroll)
                 transferHandler = transfer
-                val width = JBUI.scale(COLUMN_WIDTH)
-                preferredSize = Dimension(width, JBUI.scale(200))
-                minimumSize = Dimension(width, 0)
-                maximumSize = Dimension(width, Int.MAX_VALUE)
             }
+            resize()
             list.addListSelectionListener { event ->
                 if (event.valueIsAdjusting) return@addListSelectionListener
                 val value = list.selectedValue ?: return@addListSelectionListener
@@ -508,12 +514,77 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             PopupHandler.installPopupMenu(list, popupGroup(), POPUP_PLACE)
         }
 
+        /** Takes [columnWidth]; the cards wrap their titles again. */
+        fun resize() {
+            val width = JBUI.scale(columnWidth)
+            component.preferredSize = Dimension(width, JBUI.scale(200))
+            component.minimumSize = Dimension(width, 0)
+            component.maximumSize = Dimension(width, Int.MAX_VALUE)
+            // The list caches its cells' heights; changing a list property makes it measure them again.
+            list.fixedCellHeight = 0
+            list.fixedCellHeight = -1
+        }
+
         fun update(items: List<ProjectItem>) {
             if (model.items != items) {
                 model.replaceAll(items)
                 items.indexOfFirst { it.id == selectedItemId }.takeIf { it >= 0 }?.let { list.selectedIndex = it }
             }
             count.text = items.size.toString()
+        }
+    }
+
+    private fun columnWidthKey() = "$COLUMN_WIDTH_KEY.$columnWidthProject"
+
+    private fun applyColumnWidth() {
+        columnViews.forEach { it.resize() }
+        columnsPanel.revalidate()
+        columnsPanel.repaint()
+    }
+
+    /**
+     * The gap after column [index]: drag it to make every column wider or narrower (the gap follows the mouse, so
+     * the columns before it share the change), double-click it for the default width.
+     */
+    private inner class ResizeHandle(private val index: Int) : JComponent() {
+        private var startX = 0
+        private var startWidth = 0
+
+        init {
+            val gap = JBUI.scale(COLUMN_GAP)
+            preferredSize = Dimension(gap, 0)
+            minimumSize = Dimension(gap, 0)
+            maximumSize = Dimension(gap, Int.MAX_VALUE)
+            cursor = Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR)
+            toolTipText = MyMessageBundle.message("board.column.resize.tooltip")
+            val mouse = object : MouseAdapter() {
+                override fun mousePressed(e: MouseEvent) {
+                    startX = e.xOnScreen
+                    startWidth = columnWidth
+                }
+
+                override fun mouseDragged(e: MouseEvent) {
+                    val delta = JBUI.unscale(e.xOnScreen - startX) / (index + 1)
+                    val width = (startWidth + delta).coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+                    if (width != columnWidth) {
+                        columnWidth = width
+                        applyColumnWidth()
+                    }
+                }
+
+                override fun mouseReleased(e: MouseEvent) {
+                    properties.setValue(columnWidthKey(), columnWidth, COLUMN_WIDTH)
+                }
+
+                override fun mouseClicked(e: MouseEvent) {
+                    if (e.clickCount != 2 || !SwingUtilities.isLeftMouseButton(e)) return
+                    columnWidth = COLUMN_WIDTH
+                    applyColumnWidth()
+                    properties.setValue(columnWidthKey(), columnWidth, COLUMN_WIDTH)
+                }
+            }
+            addMouseListener(mouse)
+            addMouseMotionListener(mouse)
         }
     }
 
@@ -628,6 +699,9 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         const val TABLE = "table"
         const val MESSAGE = "message"
         const val COLUMN_WIDTH = 280
+        const val MIN_COLUMN_WIDTH = 160
+        const val MAX_COLUMN_WIDTH = 640
+        const val COLUMN_WIDTH_KEY = "io.github.natank25.board.columnWidth"
         const val COLUMN_GAP = 10
         const val MAX_CARD_FIELDS = 3
         const val POPUP_PLACE = "GHInPlace.ProjectBoard.Popup"
