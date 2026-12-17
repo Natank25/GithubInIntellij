@@ -12,6 +12,11 @@
   Approve, Request Changes or Comment with a summary, or discards it. Approve / Request Changes in the pull
   request tab also submit your pending review. Resolved conversations now start hidden; the comment icon in the
   gutter shows them
+- Files Changed marks files you viewed and shows each file's open conversations; "Mark as Viewed" and "Mark as
+  Not Viewed" in the context menu, synced with GitHub
+- Outdated conversations, on lines that later commits changed, are listed under the files with the code they
+  were made on, and can be replied to and resolved there
+- Suggested changes in review comments are shown as a diff of the lines they replace
 
 - "Create Branch for Issue" asks what the branch starts from: the current commit, a local or remote branch (the
   default branch is preselected), or a commit, typed or picked from the recent commits of all branches

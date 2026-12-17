@@ -41,6 +41,8 @@ data class ReviewThreadsState(
     val threads: List<ReviewThread> = emptyList(),
     /** The viewer's review that is not submitted yet. */
     val pendingReview: PendingReview? = null,
+    /** Paths of the files the viewer marked as viewed. */
+    val viewedFiles: Set<String> = emptySet(),
     val loaded: Boolean = false,
     val error: GitHubApiError? = null,
 )
@@ -150,6 +152,23 @@ class ReviewThreads(private val project: Project, private val scope: CoroutineSc
     suspend fun submitReview(info: ReviewDiffInfo, pr: PullRequest, event: ReviewEvent, body: String): GitHubApiError? =
         change(info.repo, info.number) { repository.submitReview(info.repo, pr, event, body.trim()) }
 
+    /**
+     * Marks [paths] as viewed or not. Shown at once; put back if GitHub refuses. Does not reload: nothing else
+     * changes.
+     */
+    suspend fun setViewed(repo: RepoCoordinates, number: Int, pullRequestId: String, paths: Collection<String>, viewed: Boolean): GitHubApiError? {
+        val flow = states.computeIfAbsent(repo to number) { MutableStateFlow(ReviewThreadsState()) }
+        val before = flow.value.viewedFiles
+        flow.update { it.copy(viewedFiles = if (viewed) it.viewedFiles + paths else it.viewedFiles - paths.toSet()) }
+        return try {
+            paths.forEach { repository.setFileViewed(repo, pullRequestId, it, viewed) }
+            null
+        } catch (e: GitHubApiException) {
+            flow.update { it.copy(viewedFiles = before) }
+            e.error
+        }
+    }
+
     suspend fun discardReview(repo: RepoCoordinates, number: Int, reviewId: String): GitHubApiError? =
         change(repo, number) { repository.discardReview(repo, number, reviewId) }
 
@@ -183,12 +202,12 @@ class ReviewThreads(private val project: Project, private val scope: CoroutineSc
         val flow = states.computeIfAbsent(key) { MutableStateFlow(ReviewThreadsState()) }
         loading.computeIfAbsent(key) { Mutex() }.withLock {
             try {
-                val (threads, pending) = coroutineScope {
+                flow.value = coroutineScope {
                     val threads = async { repository.reviewThreads(repo, number) }
                     val pending = async { repository.pendingReview(repo, number) }
-                    threads.await() to pending.await()
+                    val viewed = async { repository.viewedFiles(repo, number) }
+                    ReviewThreadsState(threads.await(), pending.await(), viewed.await(), loaded = true)
                 }
-                flow.value = ReviewThreadsState(threads, pending, loaded = true)
             } catch (e: GitHubApiException) {
                 flow.update { it.copy(error = e.error) }
             }

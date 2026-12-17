@@ -26,9 +26,10 @@ views, the Markdown editor, label and assignee pickers, and branch linking.
 - **Check out locally and review mode (P3):** check out a pull request's branch (forks too) or open it in a new
   Git worktree from the list's context menu, then review it in the normal editor tabs: conversations and new
   comments on the changed files, switched on and off.
-- **Review (in progress, P5):** done: changed files in the IDE's diff viewer, conversations in the diff, and
-  writing a review (line comments in a pending review, single comments, submit or discard) on the platform's
-  `collaborationTools`. Left: outdated threads, "viewed" checkmarks, suggested changes.
+- **Review (P5, to be checked in `runIde`):** changed files in the IDE's diff viewer with "viewed" checkmarks,
+  conversations in the diff and outdated ones below the files, suggested changes shown as diffs, and writing a
+  review (line comments in a pending review, single comments, submit or discard) on the platform's
+  `collaborationTools`. Later: applying a suggested change.
 - **Create from the current branch:** title and body pre-filled from its commits and linked issue, with
   "Closes #N".
 

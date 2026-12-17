@@ -134,7 +134,7 @@ internal class ReviewInlayComponents(private val project: Project, private val i
 
     private fun comment(cs: CoroutineScope, thread: ReviewThread, comment: IssueComment): JComponent {
         val body = MarkdownPane(info.repo.server.webUrl.trimEnd('/') + "/", onIssueLink = { NumberLinks.open(project, cs, info.repo, it) })
-            .apply { setMarkdown(comment.body) }
+            .apply { setMarkdown(SuggestedChanges.toMarkdown(comment.body, thread, MyMessageBundle.message("pr.review.suggested.change"))) }
         val editing = MutableStateFlow<EditCommentViewModel?>(null)
         val editable = EditableComponentFactory.create(cs, body, editing) { vm ->
             CodeReviewCommentTextFieldFactory.createIn(this, vm, createEditActionsConfig(vm), null)

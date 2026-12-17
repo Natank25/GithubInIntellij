@@ -153,8 +153,13 @@ tagged; "Submit Review…" in Files Changed submits (Approve, Request Changes, C
 it, and the PR tab's Approve / Request Changes submit the pending review too. The library's
 `CodeReviewSubmitPopupHandler` is `@ApiStatus.Internal`, so the submit popup is our own `JBPopup` with the
 library's comment field. Commentable lines are the diff's hunks (changes plus 3 context lines), computed locally;
-comments are only offered in the all-commits view. Checked by hand in `runIde` on 2026-12-12. Not done yet:
-outdated threads, viewed checkmarks, suggested changes.
+comments are only offered in the all-commits view. Checked by hand in `runIde` on 2026-12-12. The rest
+of P5b is written (2026-12-17), not yet checked in `runIde`: "viewed" checkmarks (the tree's renderer wrapped to
+add "Viewed" and the open conversations; "Mark as Viewed" / "Mark as Not Viewed" in the tree's context menu,
+shown at once and put back if GitHub refuses), outdated conversations (a panel under the files, with the end of
+each thread's diff hunk and the same thread component as in the diff), and suggested changes (each
+```` ```suggestion ```` block shown as a diff: the commented lines from the thread's hunk removed, the suggestion
+added). Later: applying a suggestion.
 
 - **Files:** a "Files" section in the PR tab (an `AsyncChangesBrowserBase` tree of the PR's changes from local git,
   after fetching), with "viewed" checkmarks (`markFileAsViewed` / `unmarkFileAsViewed`). Double-click opens the

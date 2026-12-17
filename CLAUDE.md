@@ -19,8 +19,9 @@ bar, "Closes #N" and `#` completion in commit messages, `#N` links in the Git lo
 Issues). GitHub Projects has started with a board (one column per option of a single-select field such as
 Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
 `docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) and P2 (the pull request tab, with
-approve / request changes) are done, and P5 (code review) is in progress: Files Changed, conversations in the
-diff and writing a review are done. `ROADMAP.md` lists what comes
+approve / request changes) are done, and P5 (code review) is written and waits for a manual check in `runIde`
+(Files Changed with viewed checkmarks, conversations in the diff, outdated conversations, suggested changes,
+writing a review). `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
 
 ## Commands
@@ -104,10 +105,13 @@ Packages:
 - `pullrequests/review/`: code review. `PullRequestChangesLoader` (fetch `refs/pull/N/head` and the base branch
   when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
   fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the
-  platform's `SimpleAsyncChangesBrowser`; the diffs it opens carry a `ReviewDiffInfo`), `ReviewThreads` (threads
-  per PR, shared by open diffs, the viewer's pending review and the comments being written; reloads after
-  changes), `ThreadPlacement` (thread to side and line), `ReviewDiffExtension` (a `diff.DiffExtension` calling
-  `collaborationTools`' `showCodeReview` for side-by-side and unified viewers), `ReviewDiffModel` (one editor's
+  platform's `SimpleAsyncChangesBrowser`, whose renderer it wraps to add "Viewed" and open conversations; the
+  diffs it opens carry a `ReviewDiffInfo`), `ReviewThreads` (threads per PR, shared by open diffs, the viewer's
+  pending review, viewed files and the comments being written; reloads after changes), `OutdatedThreadsPanel`
+  (conversations the diff can't place, under the files, with their diff hunk), `SuggestedChanges`
+  (```` ```suggestion ```` blocks to a diff block, from the thread's hunk), `ThreadPlacement` (thread to side
+  and line), `ReviewDiffExtension` (a `diff.DiffExtension` calling `collaborationTools`' `showCodeReview` for
+  side-by-side and unified viewers), `ReviewDiffModel` (one editor's
   threads, new comments, gutter "+" and toggle; `CommentableLines` is which lines GitHub accepts comments on),
   `ReviewInlayComponents` (thread and new-comment components from `collaborationTools`), `SubmitReviewPopup`
   (submit or discard the review; our own `JBPopup`, since the library's popup handler is internal).

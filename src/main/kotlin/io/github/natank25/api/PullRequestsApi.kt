@@ -139,6 +139,25 @@ class PullRequestsApi(private val client: GitHubGraphQLClient) {
         addReview(pullRequestId, event = event, body = body.ifBlank { null })
     }
 
+    /** The paths of the pull request's files the viewer marked as viewed. */
+    suspend fun viewedFiles(repo: RepoCoordinates, number: Int): Set<String> =
+        IssuesApi.fetchAll { after ->
+            client.query("pullRequests/pullRequestFiles", buildJsonObject {
+                put("owner", repo.owner)
+                put("name", repo.name)
+                put("number", number)
+                put("after", after)
+            }, RepositoryData.serializer(PullRequestFilesRepo.serializer())).repository?.pullRequest?.files
+                ?: throw GitHubApiException(GitHubApiError.NotFound("Pull request #$number not found in ${repo.fullName}"))
+        }.filter { it.viewerViewedState == "VIEWED" }.map { it.path }.toSet()
+
+    suspend fun setFileViewed(pullRequestId: String, path: String, viewed: Boolean) {
+        client.query(if (viewed) "pullRequests/markFileViewed" else "pullRequests/unmarkFileViewed", buildJsonObject {
+            put("pullRequestId", pullRequestId)
+            put("path", path)
+        }, JsonObject.serializer())
+    }
+
     /** The viewer's pending review of the pull request, or null. Only its author can see a pending review. */
     suspend fun pendingReview(repo: RepoCoordinates, number: Int): PendingReview? =
         client.query("pullRequests/pendingReview", buildJsonObject {

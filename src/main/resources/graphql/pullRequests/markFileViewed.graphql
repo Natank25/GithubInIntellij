@@ -1,0 +1,3 @@
+mutation MarkFileViewed($pullRequestId: ID!, $path: String!) {
+  markFileAsViewed(input: { pullRequestId: $pullRequestId, path: $path }) { clientMutationId }
+}

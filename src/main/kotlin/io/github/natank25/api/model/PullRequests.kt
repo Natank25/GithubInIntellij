@@ -118,6 +118,11 @@ data class ReviewThread(
     val comments: List<IssueComment>,
     /** Comments of the viewer's pending review, which only the viewer sees until it is submitted. */
     val pendingCommentIds: Set<String> = emptySet(),
+    /** Where the thread was made, in the diff of the commit it was made on: kept for outdated threads. */
+    val originalLine: Int? = null,
+    val originalStartLine: Int? = null,
+    /** The diff around the commented lines when the thread was made, as git prints it (starts with `@@`). */
+    val diffHunk: String? = null,
 ) {
     /** A thread started in the viewer's pending review. */
     val isPending: Boolean get() = comments.firstOrNull()?.id in pendingCommentIds

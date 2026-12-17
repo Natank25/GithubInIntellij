@@ -1,6 +1,14 @@
 package io.github.natank25.pullrequests.review
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnAction
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.Separator
+import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode
+import com.intellij.openapi.vcs.changes.ui.VcsTreeModelData
+import io.github.natank25.ui.notifyFailure
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -12,10 +20,14 @@ import com.intellij.openapi.vcs.changes.actions.diff.ChangeDiffRequestProducer
 import com.intellij.openapi.vcs.changes.ui.ChangeDiffRequestChain
 import com.intellij.openapi.vcs.changes.ui.SimpleAsyncChangesBrowser
 import com.intellij.ui.ColoredListCellRenderer
+import com.intellij.ui.ColoredTreeCellRenderer
+import com.intellij.ui.OnePixelSplitter
+import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
+import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
 import git4idea.changes.GitChangeUtils
 import io.github.natank25.MyMessageBundle
@@ -32,6 +44,8 @@ import kotlinx.coroutines.withContext
 import java.awt.FlowLayout
 import javax.swing.JButton
 import javax.swing.JList
+import javax.swing.JComponent
+import javax.swing.tree.TreeCellRenderer
 import javax.swing.JPanel
 
 /**
@@ -48,13 +62,21 @@ class PullRequestFilesPanel(
     private data class Choice(val scope: ChangesScope, val text: String)
 
     /** Diffs opened from here carry a [ReviewDiffInfo], so [ReviewDiffExtension] shows the threads in them. */
-    private val browser = object : SimpleAsyncChangesBrowser(project, false, false) {
+    private val browser: SimpleAsyncChangesBrowser = object : SimpleAsyncChangesBrowser(project, false, false) {
         override fun getDiffRequestProducer(userObject: Any): ChangeDiffRequestChain.Producer? {
             val change = userObject as? Change
             val info = change?.let(::diffInfo) ?: return super.getDiffRequestProducer(userObject)
             return ChangeDiffRequestProducer.create(project, change, mapOf(ReviewDiffInfo.KEY to info))
         }
+
+        override fun createPopupMenuActions(): List<AnAction> =
+            super.createPopupMenuActions() + Separator.getInstance() + viewedAction(true) + viewedAction(false)
     }
+
+    private val outdated = OutdatedThreadsPanel(project, scope)
+
+    /** The review state the tree shows: viewed files and open conversations per file. */
+    private var reviewState = ReviewThreadsState()
 
     /** The repository root and scope of the changes on display. */
     private var shownRoot: String? = null
@@ -99,7 +121,27 @@ class PullRequestFilesPanel(
             })
             addToRight(submitReview)
         })
-        addToCenter(browser)
+        // Conversations the diff cannot place: below the files, only when there are some.
+        addToCenter(OnePixelSplitter(true, "GHInPlace.PullRequestFiles.Outdated", 0.7f).apply {
+            firstComponent = browser
+            secondComponent = outdated
+        })
+        outdated.isVisible = false
+        // The tree's own renderer, followed by whether the file is viewed and its open conversations.
+        val tree = browser.viewer
+        val platformRenderer = tree.cellRenderer
+        tree.cellRenderer = TreeCellRenderer { t, value, selected, expanded, leaf, row, hasFocus ->
+            platformRenderer.getTreeCellRendererComponent(t, value, selected, expanded, leaf, row, hasFocus).also { component ->
+                val progress = (value as? ChangesBrowserNode<*>)?.let(::progress) ?: return@also
+                val text = component as? ColoredTreeCellRenderer
+                    ?: UIUtil.findComponentOfType(component as? JComponent, ColoredTreeCellRenderer::class.java)
+                    ?: return@also
+                if (progress.open > 0) {
+                    text.append("  " + MyMessageBundle.message("pr.files.open.conversations", progress.open), SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                }
+                if (progress.viewed) text.append("  " + MyMessageBundle.message("pr.files.viewed"), SimpleTextAttributes.GRAYED_ATTRIBUTES)
+            }
+        }
         commits.addActionListener { if (!filling) loadIfNeeded() }
     }
 
@@ -108,12 +150,17 @@ class PullRequestFilesPanel(
      * their path in the repository, and a deleted file by its old path.
      */
     private fun diffInfo(change: Change): ReviewDiffInfo? {
-        val root = shownRoot ?: return null
         if (shownScope != ChangesScope.All) return null
-        val file = (change.afterRevision ?: change.beforeRevision)?.file ?: return null
-        val path = FileUtil.getRelativePath(root, file.path, '/') ?: return null
+        val path = path(change) ?: return null
         val detail = detail ?: return null
         return ReviewDiffInfo(repo, detail.pullRequest.number, path, detail.pullRequest.id, detail.headRefOid)
+    }
+
+    /** The file's path in the repository, as GitHub names it; a deleted file by its old path. */
+    private fun path(change: Change): String? {
+        val root = shownRoot ?: return null
+        val file = (change.afterRevision ?: change.beforeRevision)?.file ?: return null
+        return FileUtil.getRelativePath(root, file.path, '/')
     }
 
     /** Called with every loaded state of the pull request. */
@@ -132,6 +179,15 @@ class PullRequestFilesPanel(
             filling = false
         }
         loadIfNeeded()
+        showOutdated()
+    }
+
+    private fun showOutdated() {
+        val pr = detail ?: return
+        val threads = OutdatedThreadsPanel.outdated(reviewState.threads)
+        outdated.isVisible = threads.isNotEmpty()
+        if (threads.isEmpty()) return
+        outdated.update(ReviewDiffInfo(repo, pr.pullRequest.number, "", pr.pullRequest.id, pr.headRefOid), threads)
     }
 
     /** "Submit Review", with the number of pending comments once there are some. */
@@ -139,9 +195,47 @@ class PullRequestFilesPanel(
         reviewJob?.cancel()
         reviewJob = scope.launch(Dispatchers.EDT) {
             project.service<ReviewThreads>().state(repo, number).collect { state ->
+                reviewState = state
+                browser.viewer.repaint()
+                showOutdated()
                 submitReview.isVisible = state.loaded
                 val count = state.pendingReview?.commentCount ?: 0
                 submitReview.text = if (count > 0) MyMessageBundle.message("pr.review.submit.pending", count) else MyMessageBundle.message("pr.review.submit")
+            }
+        }
+    }
+
+    private class Progress(val viewed: Boolean, val open: Int)
+
+    /** A file's or folder's state: viewed when all its files are, with their open conversations. */
+    private fun progress(node: ChangesBrowserNode<*>): Progress? {
+        if (!reviewState.loaded) return null
+        val paths = VcsTreeModelData.allUnder(node).userObjects(Change::class.java).mapNotNull(::path).toSet()
+        if (paths.isEmpty()) return null
+        val open = reviewState.threads.count { !it.isResolved && it.path in paths }
+        return Progress(paths.all { it in reviewState.viewedFiles }, open)
+    }
+
+    /** "Mark as Viewed" / "Mark as Not Viewed" for the selected files, as on GitHub. */
+    private fun viewedAction(viewed: Boolean) = object : DumbAwareAction(
+        MyMessageBundle.message(if (viewed) "pr.files.mark.viewed" else "pr.files.mark.not.viewed"),
+    ) {
+        private fun selectedPaths(): List<String> = VcsTreeModelData.selected(browser.viewer).userObjects(Change::class.java).mapNotNull(::path)
+
+        override fun getActionUpdateThread() = ActionUpdateThread.EDT
+
+        override fun update(e: AnActionEvent) {
+            val paths = selectedPaths()
+            e.presentation.isEnabledAndVisible = reviewState.loaded && detail != null &&
+                paths.any { (it in reviewState.viewedFiles) != viewed }
+        }
+
+        override fun actionPerformed(e: AnActionEvent) {
+            val pr = detail?.pullRequest ?: return
+            val paths = selectedPaths().filter { (it in reviewState.viewedFiles) != viewed }
+            scope.launch {
+                project.service<ReviewThreads>().setViewed(repo, pr.number, pr.id, paths, viewed)
+                    ?.let { notifyFailure(project, MyMessageBundle.message("pr.files.viewed.failed"), it) }
             }
         }
     }

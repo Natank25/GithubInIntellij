@@ -261,6 +261,8 @@ internal data class ReviewThreadDto(
     val path: String,
     val line: Int? = null,
     val startLine: Int? = null,
+    val originalLine: Int? = null,
+    val originalStartLine: Int? = null,
     val diffSide: String = "RIGHT",
     val isResolved: Boolean = false,
     val isOutdated: Boolean = false,
@@ -273,6 +275,7 @@ internal data class ReviewThreadDto(
         id, path, line, startLine, if (diffSide == "LEFT") DiffSide.LEFT else DiffSide.RIGHT,
         isResolved, isOutdated, viewerCanResolve, viewerCanUnresolve, viewerCanReply, comments.nodes.map { it.toModel() },
         comments.nodes.filter { it.state == "PENDING" }.map { it.id }.toSet(),
+        originalLine, originalStartLine, comments.nodes.firstOrNull()?.diffHunk,
     )
 }
 
@@ -283,6 +286,7 @@ internal data class ReviewCommentDto(
     val url: String,
     val body: String,
     val state: String? = null,
+    val diffHunk: String? = null,
     @Serializable(InstantSerializer::class) val createdAt: Instant,
     @Serializable(InstantSerializer::class) val lastEditedAt: Instant? = null,
     val viewerCanUpdate: Boolean = false,
@@ -291,6 +295,15 @@ internal data class ReviewCommentDto(
 ) {
     fun toModel() = IssueComment(id, url, author?.toModel(), body, createdAt, lastEditedAt, viewerCanUpdate, viewerCanDelete)
 }
+
+@Serializable
+internal data class PullRequestFilesRepo(val pullRequest: PullRequestFilesPr? = null)
+
+@Serializable
+internal data class PullRequestFilesPr(val files: ConnectionDto<PullRequestFileDto> = ConnectionDto())
+
+@Serializable
+internal data class PullRequestFileDto(val path: String, val viewerViewedState: String? = null)
 
 @Serializable
 internal data class PendingReviewRepo(val pullRequest: PendingReviewPr? = null)

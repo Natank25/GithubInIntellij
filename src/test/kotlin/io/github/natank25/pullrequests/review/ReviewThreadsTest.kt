@@ -44,6 +44,37 @@ class ReviewThreadsTest {
         assertEquals(DiffSide.LEFT, second.side)
         assertNull(second.line)
         assertTrue(second.isResolved && second.isOutdated)
+        assertEquals("@@ -8,3 +8,4 @@\n a\n-b\n+c", first.diffHunk)
+        assertEquals(4, second.originalLine)
+        assertEquals(3, second.originalStartLine)
+        assertNull("no comment, no hunk", second.diffHunk)
+    }
+
+    @Test
+    fun `viewed files are the ones GitHub marks VIEWED, over all pages`() = runBlocking {
+        val http = FakeHttpExecutor { request ->
+            if (request.variables["after"] is JsonNull) {
+                ok("""{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":true,"endCursor":"p1"},"nodes":[
+                    {"path":"a.kt","viewerViewedState":"VIEWED"},{"path":"b.kt","viewerViewedState":"UNVIEWED"}]}}}}}""")
+            } else {
+                ok("""{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+                    {"path":"c.kt","viewerViewedState":"DISMISSED"},{"path":"d.kt","viewerViewedState":"VIEWED"}]}}}}}""")
+            }
+        }
+        assertEquals(setOf("a.kt", "d.kt"), PullRequestsApi(testClient(http)).viewedFiles(repo, 7))
+        assertEquals(2, http.requests.size)
+    }
+
+    @Test
+    fun `marking a file viewed and not viewed`() = runBlocking {
+        val http = FakeHttpExecutor { ok("""{"data":{}}""") }
+        val api = PullRequestsApi(testClient(http))
+        api.setFileViewed("PR_1", "src/App.kt", true)
+        api.setFileViewed("PR_1", "src/App.kt", false)
+        assertTrue(http.requests[0].query.contains("markFileAsViewed") && !http.requests[0].query.contains("unmark"))
+        assertTrue(http.requests[1].query.contains("unmarkFileAsViewed"))
+        assertEquals("src/App.kt", http.requests[1].variables["path"]!!.jsonPrimitive.content)
+        assertEquals("PR_1", http.requests[1].variables["pullRequestId"]!!.jsonPrimitive.content)
     }
 
     @Test

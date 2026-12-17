@@ -56,6 +56,11 @@ class PullRequestsRepository(private val project: Project) {
         notifyChanged(repo, pr.number)
     }
 
+    suspend fun viewedFiles(repo: RepoCoordinates, number: Int): Set<String> = api(repo.server).viewedFiles(repo, number)
+
+    suspend fun setFileViewed(repo: RepoCoordinates, pullRequestId: String, path: String, viewed: Boolean) =
+        api(repo.server).setFileViewed(pullRequestId, path, viewed)
+
     suspend fun pendingReview(repo: RepoCoordinates, number: Int): PendingReview? = api(repo.server).pendingReview(repo, number)
 
     /** Discards the viewer's pending review [reviewId] with its comments. */
