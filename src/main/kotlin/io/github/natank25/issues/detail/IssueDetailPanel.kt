@@ -1,5 +1,9 @@
 package io.github.natank25.issues.detail
 
+import com.intellij.icons.AllIcons
+import com.intellij.ui.InplaceButton
+import com.intellij.ui.OnePixelSplitter
+import com.intellij.ide.util.PropertiesComponent
 import io.github.natank25.auth.GitHubAuthService
 import com.intellij.notification.NotificationType
 import com.intellij.notification.NotificationGroupManager
@@ -66,6 +70,11 @@ import javax.swing.JPanel
 import javax.swing.JTextArea
 import javax.swing.ScrollPaneConstants
 
+
+/** Whether the issue tab shows its details pane, and the pane's share of the width; for every issue tab. */
+private const val DETAILS_SHOWN_KEY = "GHInPlace.issue.detailsShown"
+private const val DETAILS_PROPORTION_KEY = "GHInPlace.issue.detailsProportion"
+
 /**
  * One issue: header, description (its task checkboxes can be ticked), timeline with editable comments, the
  * assignees, labels and milestone, and the comment box. In an editor tab they sit in a sidebar; [compact] (a narrow
@@ -108,6 +117,36 @@ class IssueDetailPanel(
     private val content = ScrollablePanel(VerticalLayout(JBUI.scale(12))).apply { border = JBUI.Borders.empty(12, 16) }
     private val sidebar = ScrollablePanel(VerticalLayout(JBUI.scale(4))).apply { border = JBUI.Borders.empty(12) }
     private val placeholder = JBPanelWithEmptyText()
+
+    /** Where the issue (or the placeholder) goes, left of the details pane in the tab's layout. */
+    private val main = BorderLayoutPanel()
+    private val contentScroll = JBScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER)
+        .apply { border = JBUI.Borders.empty() }
+
+    /** The tab's layout: the issue and the details pane (assignees, labels, milestone), with a draggable divider. */
+    private val splitter = OnePixelSplitter(false, DETAILS_PROPORTION_KEY, 0.78f).apply {
+        setHonorComponentsMinimumSize(true)
+        firstComponent = main
+    }
+    private val detailsPane = BorderLayoutPanel().apply {
+        minimumSize = JBUI.size(160, 0)
+        addToTop(BorderLayoutPanel().apply {
+            border = JBUI.Borders.empty(8, 12, 0, 6)
+            addToCenter(JBLabel(MyMessageBundle.message("issue.detail.details")).apply {
+                font = JBFont.small().asBold()
+                foreground = NamedColorUtil.getInactiveTextColor()
+            })
+            addToRight(InplaceButton(MyMessageBundle.message("issue.detail.details.hide"), AllIcons.General.ChevronRight) { showDetails(false) })
+        })
+        addToCenter(JBScrollPane(sidebar, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER)
+            .apply { border = JBUI.Borders.empty() })
+    }
+
+    /** What is left of the details pane when collapsed: a strip with a button to bring it back. */
+    private val detailsStrip = BorderLayoutPanel().apply {
+        border = JBUI.Borders.compound(JBUI.Borders.customLineLeft(JBColor.border()), JBUI.Borders.empty(8, 4))
+        addToTop(InplaceButton(MyMessageBundle.message("issue.detail.details.show"), AllIcons.General.ChevronLeft) { showDetails(true) })
+    }
     private val composer = CommentComposer(project, disposable, onSubmit = ::postComment)
     private var rendered: IssueDetail? = null
 
@@ -119,12 +158,15 @@ class IssueDetailPanel(
     }
 
     init {
-        addToCenter(placeholder)
-        if (compact) sidebar.border = JBUI.Borders.empty()
-        else addToRight(JBScrollPane(sidebar, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply {
-            border = JBUI.Borders.customLineLeft(JBColor.border())
-            preferredSize = JBUI.size(220, 0)
-        })
+        main.addToCenter(placeholder)
+        if (compact) {
+            sidebar.border = JBUI.Borders.empty()
+            addToCenter(main)
+        } else {
+            sidebar.border = JBUI.Borders.empty(8, 12, 12, 12)
+            addToCenter(splitter)
+            showDetails(PropertiesComponent.getInstance().getBoolean(DETAILS_SHOWN_KEY, true))
+        }
         addToBottom(composer)
         composer.isEnabled = false
 
@@ -146,14 +188,22 @@ class IssueDetailPanel(
             renderContent(detail)
             renderSidebar(detail.issue, detail.viewerCanUpdate)
             composer.isEnabled = true
-            if (components.none { it is JBScrollPane && it.viewport.view === content }) {
-                remove(placeholder)
-                addToCenter(JBScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER)
-                    .apply { border = JBUI.Borders.empty() })
-                revalidate()
+            if (contentScroll.parent !== main) {
+                main.removeAll()
+                main.addToCenter(contentScroll)
+                main.revalidate()
             }
         }
         showRefreshError(state)
+    }
+
+    /** Shows or collapses the details pane (the tab's layout), and remembers it for every issue tab. */
+    private fun showDetails(show: Boolean) {
+        PropertiesComponent.getInstance().setValue(DETAILS_SHOWN_KEY, show, true)
+        splitter.secondComponent = if (show) detailsPane else null
+        if (show) remove(detailsStrip) else addToRight(detailsStrip)
+        revalidate()
+        repaint()
     }
 
     private fun showPlaceholder(state: IssueDetailState) {

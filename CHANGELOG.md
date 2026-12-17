@@ -155,6 +155,11 @@
 
 ### Changed
 
+- Issue tab: the assignees, labels and milestone are a "Details" pane behind a divider; drag it to resize the
+  pane, or collapse it to a strip with its button. Width and collapsed state are remembered.
+- "Add to Project…" is now "Add to GitHub Project…" (with the project board icon), and its popups say what they
+  pick: "Add #12 to a GitHub Project", then "Status of #12 in Roadmap".
+
 - Issue and pull request descriptions, comments and review comments are rendered the way the IDE renders Markdown
   (the platform's HTML pane, as in Quick Documentation and the bundled GitHub plugin): the IDE's fonts, code
   blocks, quotes and spacing, and code blocks colored by the IDE's highlighting for their language (by name or file
