@@ -29,7 +29,8 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   and code blocks colored by the IDE, still sanitized.
 - **Pull request follow-ups**: applying a suggested change, "Delete this worktree after submitting", and review
   mode's "Review" drop-down in the editor.
+- **Live refresh** of the issue and pull request lists and the board, every few minutes while on screen.
 
-## 1. Smaller additions (next)
+## Next
 
-- **Live refresh:** lists and the board check GitHub every few minutes instead of only on Refresh.
+Nothing is planned. The one idea left from the plugin's scope is GitHub Discussions.

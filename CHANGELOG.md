@@ -6,6 +6,10 @@
 
 ### Added
 
+- Live refresh: the issue and pull request lists and the project board read GitHub again every 3 minutes while
+  they are on screen and the IDE is in front, quietly (no spinner; the pages loaded, the selection and changes on
+  their way to GitHub stay). Settings > Tools > GH InPlace: the interval, or 0 for Refresh only.
+
 - GitHub notifications: a popup for each new notification (one summary when more than 3 arrive at once), with
   Open and Mark as Read, also shown on the desktop while the IDE is in the background (when the IDE's system
   notifications are on). Notifications already unread when the IDE starts don't pop up, and several open

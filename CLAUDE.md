@@ -178,7 +178,9 @@ Packages:
   new ones, settings in `settings/GitHubNotificationsSettings`), `NotificationOpener`, `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
   the tool window button; skipped in tests).
 - `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups),
-  `SearchPopup` (a search field over results fetched as the user types), `MarkdownEditor` (the IDE's Markdown editor with
+  `SearchPopup` (a search field over results fetched as the user types), `LiveRefresh` (calls a view model's
+  `refreshQuietly` every few minutes while its component shows and the IDE is active; interval in
+  `settings/LiveRefreshSettings`; used by `SearchListPanel` and `ProjectBoardPanel`), `MarkdownEditor` (the IDE's Markdown editor with
   preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
   `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer` (code blocks through a `CodeHighlighter`), `MarkdownPane` (a `JBHtmlPane`),

@@ -102,6 +102,8 @@ class ProjectBoardViewModelTest {
         val takenOut = mutableListOf<Pair<String, String>>()
         var failItems: GitHubApiError? = null
         var itemGate: CompletableDeferred<Unit>? = null
+        /** What GitHub has now, when changed since the first read (unfiltered). */
+        var changedItems: List<ProjectItem>? = null
 
         val positions = mutableListOf<Pair<String, String?>>()
         override suspend fun setPosition(projectId: String, itemId: String, afterId: String?) {
@@ -136,7 +138,7 @@ class ProjectBoardViewModelTest {
             itemsRequests += projectId to query
             if (query != null && query == badFilter) throw GitHubApiException(GitHubApiError.GraphQL(listOf("bad filter")))
             if (projectId != "P1") return emptyList()
-            return if (query == "assignee:@me") mine else items
+            return if (query == "assignee:@me") mine else changedItems ?: items
         }
         override suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?) {
             moveGate?.await()
@@ -510,5 +512,35 @@ class ProjectBoardViewModelTest {
         model.load()
         val state = withTimeout(5_000) { model.state.first { it.error != null } }
         assertEquals(GitHubApiError.MissingScopes(listOf("read:project")), state.error)
+    }
+
+    @Test
+    fun `a quiet refresh shows what changed on GitHub, without loading`() {
+        val (model, source) = loaded()
+        source.changedItems = items.drop(1)
+        model.refreshQuietly()
+        val state = model.waitFor { it.items.size == items.size - 1 }
+        assertEquals(items.drop(1).map { it.id }, state.items.map { it.id })
+    }
+
+    @Test
+    fun `a quiet refresh waits while a change is on its way to GitHub`() {
+        val (model, source) = loaded()
+        val gate = CompletableDeferred<Unit>()
+        source.moveGate = gate
+        val first = items.first()
+        model.move(first.id, "done")
+        val requests = source.itemsRequests.size
+        source.changedItems = items
+        model.refreshQuietly()
+        Thread.sleep(200)
+        assertEquals("no read while the move is pending", requests, source.itemsRequests.size)
+        assertEquals("done", (model.state.value.items.first { it.id == first.id }.values["F_status"] as FieldValue.SingleSelect).optionId)
+        gate.complete(Unit)
+        runBlocking { withTimeout(5_000) { while (source.moves.isEmpty()) kotlinx.coroutines.delay(5) } }
+        Thread.sleep(50)
+        source.changedItems = items.map { if (it.id == first.id) it.withValue("F_status", FieldValue.SingleSelect("done")) else it }
+        model.refreshQuietly()
+        runBlocking { withTimeout(5_000) { while (source.itemsRequests.size == requests) kotlinx.coroutines.delay(5) } }
     }
 }

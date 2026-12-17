@@ -1,5 +1,6 @@
 package io.github.natank25.projects.board
 
+import io.github.natank25.ui.LiveRefresh
 import io.github.natank25.projects.ProjectItemsChangedListener
 import io.github.natank25.issues.IssuesRepository
 import com.intellij.openapi.ui.Messages
@@ -269,6 +270,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         viewModel = model
         model.setOnlyRepository(onlyRepositoryName())
         childScope.launch(Dispatchers.EDT) { model.state.collect(::render) }
+        LiveRefresh.install(this, childScope, model::refreshQuietly)
         childScope.launch(Dispatchers.EDT) {
             model.moveFailures.collect { notifyFailure(project, MyMessageBundle.message("board.move.failed"), it) }
         }

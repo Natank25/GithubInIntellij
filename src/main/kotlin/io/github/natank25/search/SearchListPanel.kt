@@ -1,5 +1,6 @@
 package io.github.natank25.search
 
+import io.github.natank25.ui.LiveRefresh
 import com.intellij.openapi.actionSystem.ActionGroup
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.UiDataProvider
@@ -130,6 +131,7 @@ abstract class SearchListPanel<F, T : Any, B : JComponent>(
 
     protected fun start() {
         scope.launch(Dispatchers.EDT) { viewModel.state.collect(::render) }
+        LiveRefresh.install(this, scope, viewModel::refreshQuietly)
         scope.launch(Dispatchers.EDT) { repoContext.repositories.collect(::updateRepoPicker) }
         scope.launch {
             repoContext.selected.collectLatest { repo -> if (repo != null) loadMetadata(repo) }
