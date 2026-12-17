@@ -42,4 +42,38 @@ class IssueRelationsApiTest {
         assertTrue(unblock.query.contains("removeBlockedBy("))
         assertEquals("I_10", unblock.variables["issueId"]!!.jsonPrimitive.content)
     }
+
+    private fun related(n: Int, state: String = "OPEN", repo: String = "hello") =
+        """{"id":"I_$n","number":$n,"title":"Issue $n","state":"$state","stateReason":null,"url":"u","repository":{"name":"$repo","owner":{"login":"octo"}}}"""
+
+    @Test
+    fun `issues with their relations, page by page, up to the limit`() = runBlocking {
+        val page1 = """{"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[
+            {"id":"I_3","number":3,"title":"Epic","state":"OPEN","stateReason":null,"url":"u","repository":{"name":"hello","owner":{"login":"octo"}},
+             "parent":null,"subIssuesSummary":{"total":2,"completed":1},
+             "subIssues":{"nodes":[${related(2)},${related(1, "CLOSED")}]},"blockedBy":{"nodes":[]},"blocking":{"nodes":[${related(7, repo = "docs")}]}}]}}}}"""
+        val page2 = """{"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":true,"endCursor":"C2"},"nodes":[
+            {"id":"I_2","number":2,"title":"Part","state":"OPEN","stateReason":null,"url":"u","repository":{"name":"hello","owner":{"login":"octo"}},
+             "parent":${related(3)},"subIssuesSummary":{"total":0,"completed":0},"subIssues":{"nodes":[]},"blockedBy":{"nodes":[]},"blocking":{"nodes":[]}}]}}}}"""
+        val http = FakeHttpExecutor { request -> ok(if (request.variables["after"] == null) page1 else page2) }
+        val api = IssueRelationsApi(testClient(http))
+        val read = api.issuesWithRelations(repo, openOnly = true, limit = 2)
+        assertTrue(read.truncated)
+        assertEquals(listOf(3, 2), read.issues.map { it.issue.number })
+        val epic = read.issues[0]
+        assertEquals(listOf(2, 1), epic.subIssues.map { it.number })
+        assertEquals(2 to 1, epic.subIssuesTotal to epic.subIssuesCompleted)
+        assertEquals("docs", epic.blocking.single().repo.name)
+        assertEquals(3, read.issues[1].parent?.number)
+        val (first, second) = http.requests
+        assertEquals("[\"OPEN\"]", first.variables["states"].toString())
+        assertEquals("C1", second.variables["after"]!!.jsonPrimitive.content)
+        assertTrue(first.query.contains("subIssues(first: 50)"))
+
+        val last = FakeHttpExecutor { ok(page2.replace("\"hasNextPage\":true", "\"hasNextPage\":false")) }
+        val all = IssueRelationsApi(testClient(last)).issuesWithRelations(repo, openOnly = false)
+        assertEquals(null, last.requests.single().variables["states"])
+        assertEquals(false, all.truncated)
+        assertEquals(1, all.issues.size)
+    }
 }

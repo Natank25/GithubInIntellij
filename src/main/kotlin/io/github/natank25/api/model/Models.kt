@@ -190,3 +190,17 @@ data class IssueRelations(
     val blocking: List<RelatedIssue>,
     val blockingTotal: Int,
 )
+
+/** An issue with its parent, sub-issues (in GitHub's order) and dependencies, as the issue graph reads them. */
+data class IssueWithRelations(
+    val issue: RelatedIssue,
+    val parent: RelatedIssue?,
+    val subIssues: List<RelatedIssue>,
+    val subIssuesTotal: Int,
+    val subIssuesCompleted: Int,
+    val blockedBy: List<RelatedIssue>,
+    val blocking: List<RelatedIssue>,
+)
+
+/** A repository's issues with their relations, newest first; [truncated] when more issues exist than were read. */
+data class IssuesWithRelations(val issues: List<IssueWithRelations>, val truncated: Boolean)

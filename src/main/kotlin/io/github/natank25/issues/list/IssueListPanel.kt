@@ -92,6 +92,7 @@ class IssueListPanel(project: Project, scope: CoroutineScope) : SearchListPanel<
     private fun toolbarActions() = DefaultActionGroup(
         ActionManager.getInstance().getAction("GHInPlace.Issue.Create"),
         ActionManager.getInstance().getAction("GHInPlace.Project.OpenBoard"),
+        ActionManager.getInstance().getAction("GHInPlace.Issue.ShowGraph"),
         object : DumbAwareAction(MyMessageBundle.message("list.action.refresh"), null, AllIcons.Actions.Refresh) {
             override fun getActionUpdateThread() = ActionUpdateThread.EDT
             override fun actionPerformed(e: AnActionEvent) {

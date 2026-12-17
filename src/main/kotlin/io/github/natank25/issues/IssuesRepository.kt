@@ -129,6 +129,10 @@ class IssuesRepository(private val project: Project) {
     /** The issue's parent, sub-issues and dependencies. */
     suspend fun relations(repo: RepoCoordinates, number: Int): IssueRelations = relationsApi(repo.server).relations(repo, number)
 
+    /** The repository's issues with their relations, for the hierarchy and the graph. */
+    suspend fun issuesWithRelations(repo: RepoCoordinates, openOnly: Boolean) =
+        relationsApi(repo.server).issuesWithRelations(repo, openOnly)
+
     /** Makes [child] a sub-issue of issue [number] (node id [issueId]); both issues are reported changed. */
     suspend fun addSubIssue(repo: RepoCoordinates, number: Int, issueId: String, child: RelatedIssue) {
         relationsApi(repo.server).addSubIssue(issueId, child.id)

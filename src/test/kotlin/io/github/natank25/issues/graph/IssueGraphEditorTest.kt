@@ -1,0 +1,54 @@
+package io.github.natank25.issues.graph
+
+import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileEditorPolicy
+import com.intellij.openapi.util.Disposer
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import io.github.natank25.api.GitHubServer
+import io.github.natank25.api.RepoCoordinates
+import io.github.natank25.issues.graph.IssueGraphTest.Companion.read
+import java.awt.image.BufferedImage
+
+class IssueGraphEditorTest : BasePlatformTestCase() {
+    // An unreachable host: no token is found for it, so nothing goes to the network.
+    private val repo = RepoCoordinates(GitHubServer("example.invalid", "https://example.invalid", "https://example.invalid/api/graphql"), "octo", "hello")
+
+    fun testOneTabPerRepositoryAndTheProviderCreatesTheGraphEditor() {
+        val files = project.service<IssueGraphFiles>()
+        val file = files.get(repo)
+        assertSame(file, files.get(repo))
+        assertEquals("Issue Graph: hello", file.name)
+        val provider = IssueGraphEditorProvider()
+        assertTrue(provider.accept(project, file))
+        assertFalse(provider.accept(project, myFixture.configureByText("a.txt", "").virtualFile))
+        assertEquals(FileEditorPolicy.HIDE_DEFAULT_EDITOR, provider.policy)
+        val editor = provider.createEditor(project, file)
+        try {
+            assertInstanceOf(editor.component, IssueGraphPanel::class.java)
+        } finally {
+            Disposer.dispose(editor)
+        }
+    }
+
+    fun testTheCanvasAndTheTreePaintAGraph() {
+        val graph = IssueGraph.build(listOf(
+            read(1, sub = listOf(2, 3), done = 1),
+            read(2, parent = 1, blockedBy = listOf(4)),
+            read(3, parent = 1),
+            read(4, blocking = listOf(2)),
+        ))
+        val layout = IssueGraphView.layout(graph, IssueGraphOptions())
+        val canvas = IssueGraphCanvas(IssueGraphTest.repo, onSelect = {}, onOpen = {}) { _, _, _, _ -> }
+        canvas.show(graph, layout, IssueGraphTest.key(2))
+        canvas.setSize(canvas.preferredSize)
+        assertTrue(canvas.preferredSize.width > 0)
+        val image = BufferedImage(canvas.width, canvas.height, BufferedImage.TYPE_INT_ARGB)
+        image.createGraphics().also { canvas.paint(it) }.dispose()
+
+        val tree = IssueHierarchyTree(IssueGraphTest.repo, onSelect = {}, onOpen = {})
+        tree.show(graph, graph.hierarchyRoots(), null)
+        tree.select(IssueGraphTest.key(3), scroll = false)
+        assertEquals(IssueGraphTest.key(3), tree.selectedKey())
+        assertEquals(3, tree.rowCount)
+    }
+}

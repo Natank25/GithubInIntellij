@@ -485,6 +485,16 @@ class IssueDetailPanel(
             relations.blocking.forEach { sidebar.add(relatedRow(it, remove = null)) }
             moreRow(relations.blockingTotal - relations.blocking.size)
         }
+        val hasRelations = relations.parent != null || relations.subIssues.isNotEmpty() || relations.blockedBy.isNotEmpty() || relations.blocking.isNotEmpty()
+        if (hasRelations) {
+            sidebar.add(BorderLayoutPanel().apply {
+                isOpaque = false
+                border = JBUI.Borders.emptyTop(6)
+                addToLeft(ActionLink(MyMessageBundle.message("issue.relations.show.graph")) {
+                    io.github.natank25.issues.graph.IssueGraphOpener.open(project, repo, number)
+                }.apply { icon = AllIcons.Toolwindows.ToolWindowHierarchy })
+            })
+        }
     }
 
     private fun moreRow(more: Int) {

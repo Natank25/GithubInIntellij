@@ -1,0 +1,16 @@
+#import "fragments/relatedIssueFields.graphql"
+query IssueGraph($owner: String!, $name: String!, $states: [IssueState!], $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 50, after: $after, states: $states, orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        ...RelatedIssueFields
+        parent { ...RelatedIssueFields }
+        subIssuesSummary { total completed }
+        subIssues(first: 50) { nodes { ...RelatedIssueFields } }
+        blockedBy(first: 50) { nodes { ...RelatedIssueFields } }
+        blocking(first: 50) { nodes { ...RelatedIssueFields } }
+      }
+    }
+  }
+}

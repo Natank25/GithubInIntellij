@@ -42,6 +42,8 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   Request's base, re-requesting a review, the merge queue.
 - **Run a workflow by hand** ([plan](docs/plans/actions.md)): "Run Workflow…" in the GitHub Actions window, with a
   form for the workflow's inputs.
+- **Issue hierarchy and graph** ([plan](docs/plans/issue-graph.md)): a tree of sub-issues and a graph of all
+  relations, in one tab per repository.
 - **Releases** ([plan](docs/plans/releases.md)): a "GitHub Releases" tool window to browse them, and drafts with
   notes GitHub generates from the pull requests merged since the previous tag.
 
