@@ -1,5 +1,7 @@
 package io.github.natank25.projects.board
 
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.model.FieldValue
@@ -188,6 +190,50 @@ class ProjectBoardViewModel(
     /** Adding, archiving, removing or converting an item failed; a removed item is back already. */
     val actionFailures: SharedFlow<ItemActionFailure> = _actionFailures.asSharedFlow()
 
+    /** Item changes started (and those not answered yet): a background refresh must not undo them. */
+    private val changesStarted = AtomicLong()
+    private val changesPending = AtomicInteger()
+
+    /** Runs an item change sent to GitHub, after its optimistic update. */
+    private fun mutation(block: suspend () -> Unit) {
+        changesStarted.incrementAndGet()
+        changesPending.incrementAndGet()
+        scope.launch {
+            try {
+                block()
+            } finally {
+                changesPending.decrementAndGet()
+            }
+        }
+    }
+
+    /**
+     * Reads the current filter's items again in the background (live refresh), keeping the projects, fields and
+     * views. Skipped while loading or while item changes wait for GitHub, dropped if one started meanwhile or the
+     * project or filter changed; a failure keeps the items.
+     */
+    fun refreshQuietly() {
+        val state = _state.value
+        val project = state.project ?: return
+        if (state.loading || state.error != null || state.filterError != null || changesPending.get() > 0) return
+        if (loadJob?.isActive == true || itemsJob?.isActive == true) return
+        val filter = state.settings?.filter?.trim().orEmpty()
+        val started = changesStarted.get()
+        scope.launch {
+            val items = try {
+                source.items(project.id, filter.ifEmpty { null })
+            } catch (e: GitHubApiException) {
+                return@launch
+            }
+            val now = _state.value
+            if (changesStarted.get() != started || changesPending.get() > 0 || now.loading) return@launch
+            if (now.project?.id != project.id || now.settings?.filter?.trim().orEmpty() != filter) return@launch
+            itemsByFilter.clear()
+            itemsByFilter[filter] = items
+            _state.update { it.copy(items = items) }
+        }
+    }
+
     private var loadJob: Job? = null
     private var itemsJob: Job? = null
 
@@ -274,7 +320,7 @@ class ProjectBoardViewModel(
         val saved = state.saved[view.id] ?: return
         if (!state.canSave) return
         _state.update { it.copy(saving = true) }
-        scope.launch {
+        mutation {
             try {
                 val update = ProjectViews.update(saved, current)
                 if (update != null) source.updateView(project.id, view.id, update)
@@ -327,7 +373,7 @@ class ProjectBoardViewModel(
             _state.update { s -> s.copy(items = ProjectOrder.moved(s.items, itemId, afterId)) }
         }
         if (valueChanges) setItemValue(itemId, value.first, value.second)
-        scope.launch {
+        mutation {
             try {
                 if (orderChanges) source.setPosition(project.id, itemId, afterId)
                 if (valueChanges) source.setValue(project.id, itemId, value.first, value.second)
@@ -352,7 +398,7 @@ class ProjectBoardViewModel(
         val previous = item.values[fieldId]
         if (previous == value) return
         setItemValue(itemId, fieldId, value)
-        scope.launch {
+        mutation {
             try {
                 source.setValue(project.id, itemId, fieldId, value)
             } catch (e: GitHubApiException) {
@@ -391,7 +437,7 @@ class ProjectBoardViewModel(
     private fun add(optionId: String?, create: suspend (projectId: String) -> ProjectItem) {
         val project = _state.value.project ?: return
         val field = _state.value.field
-        scope.launch {
+        mutation {
             try {
                 var item = create(project.id)
                 if (optionId != null && field != null && item.optionId(field.id) != optionId) {
@@ -424,7 +470,7 @@ class ProjectBoardViewModel(
         val item = state.items[index]
         itemsByFilter.replaceAll { _, items -> items.filterNot { it.id == itemId } }
         _state.update { s -> s.copy(items = s.items.filterNot { it.id == itemId }) }
-        scope.launch {
+        mutation {
             try {
                 call(project.id)
             } catch (e: GitHubApiException) {

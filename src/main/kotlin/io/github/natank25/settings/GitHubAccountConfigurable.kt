@@ -1,5 +1,6 @@
 package io.github.natank25.settings
 
+import com.intellij.ui.dsl.builder.bindIntValue
 import com.intellij.ui.dsl.builder.selected
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ide.util.PropertiesComponent
@@ -66,6 +67,11 @@ class GitHubAccountConfigurable : BoundConfigurable(MyMessageBundle.message("set
             button(MyMessageBundle.message("settings.test.button")) { testConnection() }
             cell(testResult)
         }
+        row(MyMessageBundle.message("settings.refresh.label")) {
+            spinner(0..LiveRefreshSettings.MAX_MINUTES)
+                .bindIntValue(service<LiveRefreshSettings>().state::minutes)
+            label(MyMessageBundle.message("settings.refresh.unit"))
+        }.rowComment(MyMessageBundle.message("settings.refresh.comment"))
         group(MyMessageBundle.message("settings.notifications.group")) {
             val settings = service<GitHubNotificationsSettings>().state
             lateinit var popups: com.intellij.ui.dsl.builder.Cell<javax.swing.JCheckBox>

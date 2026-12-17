@@ -88,6 +88,39 @@ open class SearchListViewModel<F, T>(
         refreshes.update { it + 1 }
     }
 
+    /**
+     * Reads the first page again in the background (live refresh): no loading state, the pages loaded since stay
+     * after it, and a failure keeps the list as it is. Skipped while anything else loads; dropped if the
+     * repository or filter changed meanwhile.
+     */
+    fun refreshQuietly() {
+        val current = _state.value
+        val repo = current.repo ?: return
+        val loadedFilter = current.loadedFilter ?: return
+        if (current.loading || current.loadingMore || loadMoreJob?.isActive == true || loadedFilter != filter.value) return
+        scope.launch {
+            val page = try {
+                pager.search(repo, buildQuery(repo, loadedFilter), null)
+            } catch (e: GitHubApiException) {
+                return@launch
+            }
+            _state.update { s ->
+                if (s.requestId != current.requestId || s.loading || s.loadingMore) return@update s
+                val firstIds = page.items.map(idOf).toSet()
+                // Pages loaded after the first stay; whatever left the first page and isn't later stays out.
+                val later = s.items.drop(page.items.size).filter { idOf(it) !in firstIds }
+                val morePages = s.items.size > page.items.size
+                s.copy(
+                    items = page.items + later,
+                    totalCount = page.totalCount ?: s.totalCount,
+                    hasMore = if (morePages) s.hasMore else page.hasNextPage,
+                    endCursor = if (morePages) s.endCursor else page.endCursor,
+                    error = null,
+                )
+            }
+        }
+    }
+
     fun loadMore() {
         val current = _state.value
         val repo = current.repo ?: return

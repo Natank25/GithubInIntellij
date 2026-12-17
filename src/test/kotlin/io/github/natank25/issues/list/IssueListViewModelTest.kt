@@ -146,4 +146,25 @@ class IssueListViewModelTest {
         Thread.sleep(100)
         assertEquals(listOf(10), vm.state.value.issues.map { it.number })
     }
+
+    @Test
+    fun `a quiet refresh renews the first page and keeps the pages loaded after it`() {
+        var first = listOf(issue(1), issue(2))
+        val vm = viewModel(IssueSearcher { _, query, after ->
+            calls += query to after
+            when (after) {
+                null -> Page(first, 5, true, "c1")
+                else -> Page(listOf(issue(3), issue(4)), 5, true, "c2")
+            }
+        })
+        vm.await { it.issues.size == 2 && !it.loading }
+        vm.loadMore()
+        vm.await { it.issues.size == 4 && !it.loadingMore }
+        first = listOf(issue(6), issue(2))
+        vm.refreshQuietly()
+        val state = vm.await { it.issues.firstOrNull()?.number == 6 }
+        assertEquals(listOf(6, 2, 3, 4), state.issues.map { it.number })
+        assertFalse(state.loading)
+        assertEquals("continues after the pages it had", "c2", state.endCursor)
+    }
 }
