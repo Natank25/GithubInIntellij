@@ -1,5 +1,6 @@
 package io.github.natank25.pullrequests.review
 
+import io.github.natank25.api.model.DiffSide
 import com.intellij.collaboration.ui.CollaborationToolsUIUtil
 import com.intellij.collaboration.ui.EditableComponentFactory
 import com.intellij.collaboration.ui.codereview.CodeReviewChatItemUIUtil
@@ -152,6 +153,11 @@ internal class ReviewInlayComponents(private val project: Project, private val i
         }
         val actions = JPanel(HorizontalLayout(JBUI.scale(4))).apply {
             isOpaque = false
+            // Like the bundled plugin: applied to the local file; the line must still exist on the head side.
+            val suggestion = if (thread.side == DiffSide.RIGHT && thread.line != null && !thread.isOutdated) SuggestedChanges.suggestion(comment.body) else null
+            if (suggestion != null) add(ActionLink(MyMessageBundle.message("pr.review.suggestion.apply")) {
+                SuggestionApplier.apply(project, info, thread, suggestion)
+            })
             if (comment.viewerCanUpdate) add(CodeReviewCommentUIUtil.createEditButton {
                 editing.value = EditCommentViewModel(project, cs, comment.body,
                     onSave = { text -> threads.updateComment(info.repo, info.number, comment.id, text) },

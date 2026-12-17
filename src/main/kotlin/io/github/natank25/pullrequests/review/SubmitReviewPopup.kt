@@ -1,5 +1,8 @@
 package io.github.natank25.pullrequests.review
 
+import io.github.natank25.pullrequests.checkout.WorktreeRemoval
+import com.intellij.ui.components.JBCheckBox
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.collaboration.ui.codereview.comment.CodeReviewCommentTextFieldFactory
 import com.intellij.collaboration.ui.codereview.comment.CommentInputActionsComponentFactory
 import com.intellij.openapi.application.EDT
@@ -90,8 +93,19 @@ internal object SubmitReviewPopup {
     fun show(project: Project, info: ReviewDiffInfo, pullRequest: PullRequest, viewerIsAuthor: Boolean, pendingReview: PendingReview?, anchor: JComponent) {
         val cs = project.service<PluginScope>().childScope()
         lateinit var popup: JBPopup
-        val vm = SubmitReviewViewModel(cs, project, info, pullRequest, viewerIsAuthor, pendingReview) { popup.cancel() }
-        val content = content(cs, project, vm)
+        // In a review worktree's window, it can go once the review is in.
+        val worktree = service<WorktreeRemoval>().reviewWorktree(project, info.repo, info.number)
+        val deleteWorktree = worktree?.let {
+            JBCheckBox(MyMessageBundle.message("pr.worktree.delete.after"), PropertiesComponent.getInstance().getBoolean(DELETE_WORKTREE_KEY)).apply {
+                toolTipText = MyMessageBundle.message("pr.worktree.delete.after.tooltip")
+                addActionListener { PropertiesComponent.getInstance().setValue(DELETE_WORKTREE_KEY, isSelected) }
+            }
+        }
+        val vm = SubmitReviewViewModel(cs, project, info, pullRequest, viewerIsAuthor, pendingReview) {
+            popup.cancel()
+            if (worktree != null && deleteWorktree?.isSelected == true) service<WorktreeRemoval>().closeAndRemove(project, worktree, info.number)
+        }
+        val content = content(cs, project, vm, deleteWorktree)
         popup = JBPopupFactory.getInstance().createComponentPopupBuilder(content, null)
             .setTitle(MyMessageBundle.message("pr.review.submit.title"))
             .setMovable(true)
@@ -104,7 +118,9 @@ internal object SubmitReviewPopup {
         vm.summary.requestFocus()
     }
 
-    private fun content(cs: CoroutineScope, project: Project, vm: SubmitReviewViewModel): JComponent {
+    private const val DELETE_WORKTREE_KEY = "GHInPlace.review.deleteWorktreeAfterSubmit"
+
+    private fun content(cs: CoroutineScope, project: Project, vm: SubmitReviewViewModel, deleteWorktree: JComponent?): JComponent {
         val field = CodeReviewCommentTextFieldFactory.createIn(
             cs, vm.summary,
             CommentInputActionsComponentFactory.Config(
@@ -155,6 +171,7 @@ internal object SubmitReviewPopup {
             add(header)
             add(field)
             add(error)
+            deleteWorktree?.let(::add)
             add(buttons)
         }
     }

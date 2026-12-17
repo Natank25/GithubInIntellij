@@ -24,6 +24,7 @@ class ReviewDiffModelTest {
     private val threads = MutableStateFlow<List<ReviewThread>>(emptyList())
     private val drafts = MutableStateFlow<List<NewCommentDraft>>(emptyList())
     private val requested = mutableListOf<Triple<DiffSide, Int, Int?>>()
+    private val showResolved = MutableStateFlow(false)
 
     /** An editor showing the head side only, line for line, like the right editor of a side-by-side diff. */
     private val model = ReviewDiffModel(
@@ -34,6 +35,7 @@ class ReviewDiffModelTest {
         lineToLocation = { Side.RIGHT to it },
         onNewComment = { side, line, start -> requested += Triple(side, line, start) },
         onCancelComment = { _, _ -> },
+        showResolved = showResolved,
     )
 
     private fun thread(id: String, line: Int, side: DiffSide = DiffSide.RIGHT, resolved: Boolean = false, path: String = "src/App.kt") =
@@ -76,6 +78,20 @@ class ReviewDiffModelTest {
         await({ shown() }) { it.size == 1 }
         model.toggleComments(2)
         assertEquals(emptySet<Pair<String, Int?>>(), await({ shown() }) { it.isEmpty() })
+    }
+
+    @Test
+    fun `showing resolved threads shows them all, and drops the gutter's toggles`() {
+        threads.value = listOf(thread("open", 3), thread("done", 6, resolved = true))
+        await({ model.inlays.value }) { it.size == 2 }
+        model.toggleComments(2)
+        await({ shown() }) { it.isEmpty() }
+        showResolved.value = true
+        assertEquals(setOf("open" to 2, "done" to 5), await({ shown() }) { it.size == 2 })
+        model.toggleComments(5)
+        assertEquals(setOf("open" to 2), await({ shown() }) { it.size == 1 })
+        showResolved.value = false
+        assertEquals(setOf("open" to 2), await({ shown() }) { it == setOf("open" to 2) })
     }
 
     @Test

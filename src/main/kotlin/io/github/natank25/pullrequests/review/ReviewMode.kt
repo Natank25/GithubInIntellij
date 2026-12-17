@@ -121,6 +121,24 @@ class ReviewMode(private val project: Project, private val scope: CoroutineScope
         _enabled.value = on
     }
 
+    private val _showResolved = MutableStateFlow(properties.getBoolean(SHOW_RESOLVED_KEY, false))
+
+    /** Resolved conversations shown too, not only the unresolved ones. */
+    val showResolved: StateFlow<Boolean> = _showResolved.asStateFlow()
+
+    fun setShowResolved(show: Boolean) {
+        properties.setValue(SHOW_RESOLVED_KEY, show, false)
+        _showResolved.value = show
+    }
+
+    /** The active review's session when [editor] shows one of the pull request's changed files, else null. */
+    fun sessionFor(editor: Editor): Session? {
+        val session = (status.value as? Status.Active)?.session ?: return null
+        val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return null
+        val path = FileUtil.getRelativePath(session.root, file.path, '/') ?: return null
+        return session.takeIf { path in it.changes }
+    }
+
     private suspend fun load(repo: RepoCoordinates, number: Int): Status {
         val (gitRepo, remote) = project.service<GitHubRepoContext>().gitRemoteFor(repo)
             ?: return Status.Failed(number, "no local clone")
@@ -191,6 +209,7 @@ class ReviewMode(private val project: Project, private val scope: CoroutineScope
                     ?.let { threads.cancelDraft(info.repo, info.number, it) }
             },
             mappingChanges = mappingChanges,
+            showResolved = showResolved,
         )
         val components = ReviewInlayComponents(project, info)
         launch { CodeReviewEditorGutterControlsRenderer.render(model, editor) }
@@ -215,5 +234,6 @@ class ReviewMode(private val project: Project, private val scope: CoroutineScope
 
     private companion object {
         const val ENABLED_KEY = "GHInPlace.ReviewMode.Enabled"
+        const val SHOW_RESOLVED_KEY = "GHInPlace.ReviewMode.ShowResolved"
     }
 }

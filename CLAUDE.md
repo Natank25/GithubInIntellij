@@ -143,7 +143,11 @@ Packages:
   side-by-side and unified viewers), `ReviewDiffModel` (one editor's
   threads, new comments, gutter "+" and toggle; `CommentableLines` is which lines GitHub accepts comments on),
   `ReviewInlayComponents` (thread and new-comment components from `collaborationTools`), `SubmitReviewPopup`
-  (submit or discard the review; our own `JBPopup`, since the library's popup handler is internal).
+  (submit or discard the review; our own `JBPopup`, since the library's popup handler is internal; in a review
+  worktree, "Delete this worktree after submitting" through `checkout/WorktreeRemoval`), `SuggestionApplier` (a
+  comment's suggested change to the local file, `SuggestedChanges.locate` finding the lines), `ReviewEditorToolbar`
+  (review mode's "Review" drop-down in the editor's top-right widget, through `iw.actionProvider`, since the
+  library's group is internal).
 - `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, every field, items with every field's
   value, setting or clearing a value; remembers the board's project and field). Models in `api/model/Projects`:
   `ProjectField` (text, number, date, single and multi select, iteration, and GitHub's own fields as `BuiltIn`),

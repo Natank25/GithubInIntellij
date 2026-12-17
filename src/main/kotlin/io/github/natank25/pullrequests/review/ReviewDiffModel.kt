@@ -1,5 +1,7 @@
 package io.github.natank25.pullrequests.review
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
 import com.intellij.collaboration.ui.codereview.editor.CodeReviewCommentableEditorModel
 import com.intellij.collaboration.ui.codereview.editor.CodeReviewEditorGutterControlsModel
 import com.intellij.collaboration.ui.codereview.editor.CodeReviewEditorModel
@@ -67,7 +69,8 @@ sealed class ReviewInlay : CodeReviewInlayModel {
 
 /**
  * One diff editor's review: where threads and new comments go, which lines take a comment ("+" in the gutter),
- * and the gutter's show/hide toggle. Resolved threads start hidden, like the bundled GitHub plugin's.
+ * and the gutter's show/hide toggle. Resolved threads start hidden, like the bundled GitHub plugin's, unless
+ * [showResolved]; changing it drops the per-thread toggles.
  *
  * [locationToLine] and [lineToLocation] map between this editor's lines and the diff's sides.
  */
@@ -85,10 +88,17 @@ class ReviewDiffModel(
     private val onCancelComment: (side: DiffSide, line: Int) -> Unit,
     /** Changes whenever [locationToLine] / [lineToLocation] map differently, e.g. after an edit in review mode. */
     private val mappingChanges: StateFlow<Int> = MutableStateFlow(0),
+    private val showResolved: StateFlow<Boolean> = MutableStateFlow(false),
 ) : CodeReviewEditorModel<ReviewInlay>, CodeReviewCommentableEditorModel.WithMultilineComments {
 
-    /** Threads whose visibility the user switched from the default (resolved hidden, others shown). */
+    /** Threads whose visibility the user switched from the default (resolved hidden unless [showResolved], others shown). */
     private val toggled = MutableStateFlow<Set<String>>(emptySet())
+
+    init {
+        scope.launch { showResolved.drop(1).collect { toggled.value = emptySet() } }
+    }
+
+    private fun shownByDefault(thread: ReviewThread, showResolved: Boolean) = !thread.isResolved || showResolved
     private val threadInlays = mutableMapOf<String, ReviewInlay.Thread>()
     private val draftInlays = mutableMapOf<String, ReviewInlay.NewComment>()
 
@@ -104,8 +114,8 @@ class ReviewDiffModel(
                 val flow = MutableStateFlow(thread)
                 val line = combine(flow, mappingChanges) { t, _ -> line(t.side, t.line?.minus(1)) }
                     .stateIn(scope, SharingStarted.Eagerly, line(thread.side, thread.line?.minus(1)))
-                val visible = combine(flow, toggled) { t, switched -> t.isResolved == (t.id in switched) }
-                    .stateIn(scope, SharingStarted.Eagerly, !thread.isResolved)
+                val visible = combine(flow, toggled, showResolved) { t, switched, all -> shownByDefault(t, all) != (t.id in switched) }
+                    .stateIn(scope, SharingStarted.Eagerly, shownByDefault(thread, showResolved.value))
                 ReviewInlay.Thread(flow, line, visible).also { threadInlays[thread.id] = it }
             }
         }
@@ -179,8 +189,8 @@ class ReviewDiffModel(
         toggled.update { switched ->
             onLine.fold(switched) { acc, inlay ->
                 val thread = inlay.thread.value
-                // Visible when resolved xor switched; pick the switch that gives the wanted visibility.
-                if (show != thread.isResolved) acc - thread.id else acc + thread.id
+                // Visible when shown by default xor switched; pick the switch that gives the wanted visibility.
+                if (show == shownByDefault(thread, showResolved.value)) acc - thread.id else acc + thread.id
             }
         }
     }

@@ -191,7 +191,7 @@ add "Viewed" and the open conversations; "Mark as Viewed" / "Mark as Not Viewed"
 shown at once and put back if GitHub refuses), outdated conversations (a panel under the files, with the end of
 each thread's diff hunk and the same thread component as in the diff), and suggested changes (each
 ```` ```suggestion ```` block shown as a diff: the commented lines from the thread's hunk removed, the suggestion
-added). Later: applying a suggestion.
+added). Applying one came with the follow-ups (P6).
 
 - **Files:** a "Files" section in the PR tab (an `AsyncChangesBrowserBase` tree of the PR's changes from local git,
   after fetching), with "viewed" checkmarks (`markFileAsViewed` / `unmarkFileAsViewed`). Double-click opens the
@@ -214,9 +214,29 @@ added). Later: applying a suggestion.
   pending review (`addPullRequestReview` without an event, then `addPullRequestReviewThread`); pending comments
   are marked as such. "Submit Review" (approve, comment, request changes) with a summary body
   (`submitPullRequestReview`), or discard (`deletePullRequestReview`). Single comments outside a review also work.
-- Suggested changes (```` ```suggestion ```` blocks) render as a diff in the thread; applying them is a later step.
+- Suggested changes (```` ```suggestion ```` blocks) render as a diff in the thread; applying them came in P6.
 - Tests: mapping GitHub positions (path, line, side) to diff-viewer lines, including outdated and multi-line
   threads; pending review state; the mutation variables.
+
+## P6: follow-ups (2026-12-17)
+
+- **Apply Suggestion** on a review comment with exactly one suggestion, on a head-side thread that isn't
+  outdated (`SuggestedChanges.suggestion`, `SuggestionApplier`). Like the bundled plugin, it changes the local file
+  (one undoable command, then the file opens there) rather than committing on GitHub; only on the pull request's
+  checked-out branch. The commented lines (from the thread's hunk) are looked for at the thread's lines, else at
+  the nearest place that reads the same (`SuggestedChanges.locate`), so local edits that moved them are fine;
+  if they changed, nothing is replaced and a notification says so.
+- **"Delete this worktree after submitting"** in the submit popup, only in the window of a worktree the plugin
+  made (`Worktrees.isReviewWorktree`). After a successful submit, the app-level `WorktreeRemoval` checks
+  `git status --porcelain` (uncommitted changes keep the worktree), finds the main tree from
+  `git rev-parse --git-common-dir`, closes the window and runs `git worktree remove` (never `--force`), then drops
+  it from the recent projects. The choice is remembered.
+- **Review drop-down in the editor**: the library's toolbar group (`CodeReviewInEditorToolbarActionGroup`) is
+  internal, so `ReviewEditorToolbar` is our own group through the public `iw.actionProvider` extension point (the
+  editor's top-right widget): open the pull request, reload comments, unresolved or all conversations
+  (`ReviewMode.showResolved`, fed to `ReviewDiffModel`, which then drops the gutter's per-thread toggles), turn
+  review mode off. Shown on the pull request's changed files while review mode is on. The library's "update
+  branch" entry has no counterpart here.
 
 ## Risks
 

@@ -55,6 +55,39 @@ internal object SuggestedChanges {
             .map { it.drop(1) }
     }
 
+    /** The lines of [body]'s suggestion when it has exactly one (GitHub applies one at a time), else null. */
+    fun suggestion(body: String): List<String>? {
+        val lines = body.lines()
+        val blocks = mutableListOf<List<String>>()
+        var i = 0
+        while (i < lines.size) {
+            val fence = OPEN.matchEntire(lines[i])?.groupValues?.get(1)
+            val end = fence?.let { f -> (i + 1 until lines.size).firstOrNull { lines[it].trim().let { t -> t.startsWith(f) && t.all { c -> c == '`' } } } }
+            if (fence == null || end == null) {
+                i++
+                continue
+            }
+            blocks += lines.subList(i + 1, end).map { it.removeSuffix("\r") }
+            i = end + 1
+        }
+        return blocks.singleOrNull()
+    }
+
+    /**
+     * Where the commented lines are now in a file's [lines] (0-based): at [expected] (the thread's lines) when they
+     * still read [commented], else the one place that does, nearest to [expected] when several do. Without
+     * [commented] (no hunk), [expected] itself. Null when they are nowhere, so nothing wrong gets replaced.
+     */
+    fun locate(lines: List<String>, expected: IntRange, commented: List<String>): IntRange? {
+        if (commented.isEmpty()) return expected.takeIf { it.first >= 0 && it.last < lines.size }
+        fun matchesAt(start: Int) = start >= 0 && start + commented.size <= lines.size &&
+            commented.indices.all { lines[start + it].trimEnd() == commented[it].trimEnd() }
+        if (matchesAt(expected.first)) return expected.first until expected.first + commented.size
+        val found = (0..lines.size - commented.size).filter(::matchesAt)
+        val start = found.minByOrNull { kotlin.math.abs(it - expected.first) } ?: return null
+        return start until start + commented.size
+    }
+
     private fun longestBacktickRun(line: String): Int =
         Regex("`+").findAll(line).maxOfOrNull { it.value.length } ?: 0
 }
