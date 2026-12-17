@@ -6,6 +6,10 @@
 
 ### Added
 
+- Sub-issues and dependencies in the issue tab and the Current Issue window: the parent issue, sub-issues with
+  progress ("1 of 3 done"), "Blocked by" and "Blocking", each opening its tab; add or remove sub-issues and
+  blocking issues from a search of the repository's issues.
+
 - "GitHub My Work" tool window: the pull requests waiting for your review, your open pull requests and the issues
   assigned to you, in every repository on the server, with each one's repository, review state and checks.
   Double-click opens the tab; the right-click menu is the issue or pull request list's. Refreshed after changes

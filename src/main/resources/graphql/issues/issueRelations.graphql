@@ -1,0 +1,13 @@
+#import "fragments/relatedIssueFields.graphql"
+query IssueRelations($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      id
+      parent { ...RelatedIssueFields }
+      subIssuesSummary { total completed }
+      subIssues(first: 50) { nodes { ...RelatedIssueFields } }
+      blockedBy(first: 50) { totalCount nodes { ...RelatedIssueFields } }
+      blocking(first: 50) { totalCount nodes { ...RelatedIssueFields } }
+    }
+  }
+}

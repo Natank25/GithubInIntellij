@@ -39,6 +39,11 @@ import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.Milestone
 import io.github.natank25.api.model.MilestoneChange
 import io.github.natank25.api.model.IssueDetail
+import io.github.natank25.api.model.IssueRelations
+import io.github.natank25.api.model.RelatedIssue
+import io.github.natank25.search.SearchQualifiers
+import io.github.natank25.ui.SearchPopup
+import io.github.natank25.ui.plainForSwing
 import io.github.natank25.api.model.IssueState
 import io.github.natank25.api.model.IssueStateReason
 import io.github.natank25.api.model.TimelineItem
@@ -111,6 +116,13 @@ class IssueDetailPanel(
         override suspend fun reopenIssue(issue: Issue) {
             repository.reopenIssue(repo, issue)
         }
+        override suspend fun relations() = repository.relations(repo, number)
+        override suspend fun changeRelation(change: RelationChange, relations: IssueRelations) = when (change) {
+            is RelationChange.AddSubIssue -> repository.addSubIssue(repo, number, relations.issueId, change.other)
+            is RelationChange.RemoveSubIssue -> repository.removeSubIssue(repo, number, relations.issueId, change.other)
+            is RelationChange.AddBlockedBy -> repository.addBlockedBy(repo, number, relations.issueId, change.other)
+            is RelationChange.RemoveBlockedBy -> repository.removeBlockedBy(repo, number, relations.issueId, change.other)
+        }
     })
 
     private val views = TimelineViews(::newPane) { text -> MarkdownEditor(project, disposable, text) }
@@ -149,6 +161,7 @@ class IssueDetailPanel(
     }
     private val composer = CommentComposer(project, disposable, onSubmit = ::postComment)
     private var rendered: IssueDetail? = null
+    private var renderedRelations: IssueRelations? = null
 
     val preferredFocus: JComponent get() = composer.preferredFocus
 
@@ -182,11 +195,15 @@ class IssueDetailPanel(
             showPlaceholder(state)
             return
         }
-        if (detail != rendered) {
+        if (detail != rendered || state.relations != renderedRelations) {
+            val contentChanged = detail != rendered
             rendered = detail
-            onIssue(detail.issue)
-            renderContent(detail)
-            renderSidebar(detail.issue, detail.viewerCanUpdate)
+            renderedRelations = state.relations
+            if (contentChanged) {
+                onIssue(detail.issue)
+                renderContent(detail)
+            }
+            renderSidebar(detail.issue, detail.viewerCanUpdate, state.relations)
             composer.isEnabled = true
             if (contentScroll.parent !== main) {
                 main.removeAll()
@@ -404,9 +421,10 @@ class IssueDetailPanel(
         }
     }
 
-    private fun renderSidebar(issue: Issue, canEdit: Boolean) {
+    private fun renderSidebar(issue: Issue, canEdit: Boolean, relations: IssueRelations?) {
         sidebar.removeAll()
-        fun section(title: String, edit: ((JComponent) -> Unit)? = null) = sidebar.add(BorderLayoutPanel().apply {
+        fun section(title: String, linkText: String = MyMessageBundle.message("issue.detail.sidebar.edit"), edit: ((JComponent) -> Unit)? = null) {
+            sidebar.add(BorderLayoutPanel().apply {
             isOpaque = false
             border = JBUI.Borders.emptyTop(if (sidebar.componentCount == 0) 0 else 10)
             addToCenter(JBLabel(title).apply {
@@ -415,11 +433,14 @@ class IssueDetailPanel(
             })
             if (canEdit && edit != null) {
                 lateinit var link: ActionLink
-                link = ActionLink(MyMessageBundle.message("issue.detail.sidebar.edit")) { edit(link) }
+                link = ActionLink(linkText) { edit(link) }
                 addToRight(link)
             }
-        })
-        fun none() = sidebar.add(JBLabel(MyMessageBundle.message("issue.detail.sidebar.none")).apply { foreground = NamedColorUtil.getInactiveTextColor() })
+            })
+        }
+        fun none() {
+            sidebar.add(JBLabel(MyMessageBundle.message("issue.detail.sidebar.none")).apply { foreground = NamedColorUtil.getInactiveTextColor() })
+        }
 
         section(MyMessageBundle.message("filter.assignee")) { editAssignees(it, issue) }
         if (issue.assignees.isEmpty()) none()
@@ -433,8 +454,78 @@ class IssueDetailPanel(
         issue.labels.forEach { sidebar.add(LabelChips(maxChips = 1).apply { labels = listOf(it) }) }
         section(MyMessageBundle.message("issue.filter.milestone")) { editMilestone(it, issue) }
         issue.milestone?.let { sidebar.add(JBLabel(it.title)) } ?: none()
+        if (relations != null) renderRelations(relations, canEdit, { title, edit -> section(title, MyMessageBundle.message("issue.relations.add"), edit) }, ::none)
         sidebar.revalidate()
         sidebar.repaint()
+    }
+
+    /** Parent, sub-issues ("3 of 5 done"), "Blocked by" and "Blocking". */
+    private fun renderRelations(
+        relations: IssueRelations, canEdit: Boolean,
+        section: (String, ((JComponent) -> Unit)?) -> Unit, none: () -> Unit,
+    ) {
+        val linked = (relations.subIssues + relations.blockedBy + listOfNotNull(relations.parent)).map { it.repo to it.number }.toSet() + (repo to number)
+        relations.parent?.let {
+            section(MyMessageBundle.message("issue.relations.parent"), null)
+            sidebar.add(relatedRow(it, remove = null))
+        }
+        val progress = if (relations.subIssuesTotal > 0) {
+            "  " + MyMessageBundle.message("issue.relations.progress", relations.subIssuesCompleted.toString(), relations.subIssuesTotal.toString())
+        } else ""
+        section(MyMessageBundle.message("issue.relations.sub.issues") + progress, addRelation(MyMessageBundle.message("issue.relations.add.sub.issue"), linked, RelationChange::AddSubIssue))
+        if (relations.subIssues.isEmpty()) none()
+        relations.subIssues.forEach { sidebar.add(relatedRow(it, if (canEdit) RelationChange.RemoveSubIssue(it) else null)) }
+        moreRow(relations.subIssuesTotal - relations.subIssues.size)
+        section(MyMessageBundle.message("issue.relations.blocked.by"), addRelation(MyMessageBundle.message("issue.relations.add.blocked.by"), linked, RelationChange::AddBlockedBy))
+        if (relations.blockedBy.isEmpty()) none()
+        relations.blockedBy.forEach { sidebar.add(relatedRow(it, if (canEdit) RelationChange.RemoveBlockedBy(it) else null)) }
+        moreRow(relations.blockedByTotal - relations.blockedBy.size)
+        if (relations.blocking.isNotEmpty()) {
+            section(MyMessageBundle.message("issue.relations.blocking"), null)
+            relations.blocking.forEach { sidebar.add(relatedRow(it, remove = null)) }
+            moreRow(relations.blockingTotal - relations.blocking.size)
+        }
+    }
+
+    private fun moreRow(more: Int) {
+        if (more > 0) sidebar.add(JBLabel(MyMessageBundle.message("issue.relations.more", more.toString())).apply { foreground = NamedColorUtil.getInactiveTextColor() })
+    }
+
+    /** A linked issue: state icon and a link to its tab, with a remove button when [remove] is given. */
+    private fun relatedRow(related: RelatedIssue, remove: RelationChange?): JComponent = BorderLayoutPanel().apply {
+        isOpaque = false
+        val prefix = if (related.repo == repo) "#${related.number}" else "${related.repo.fullName}#${related.number}"
+        addToCenter(ActionLink(plainForSwing("$prefix ${related.title}")) { IssueEditorOpener.open(project, related.repo, related.number) }.apply {
+            icon = GHInPlaceIcons.forIssue(related.state, related.stateReason)
+            toolTipText = plainForSwing(related.title)
+        })
+        if (remove != null) {
+            addToRight(InplaceButton(MyMessageBundle.message("issue.relations.remove"), AllIcons.Actions.Close) { changeRelation(remove) })
+        }
+    }
+
+    /** The section's "Add" link: a search of the repository's issues, without those already linked. */
+    private fun addRelation(title: String, linked: Set<Pair<RepoCoordinates, Int>>, change: (RelatedIssue) -> RelationChange): (JComponent) -> Unit = { owner ->
+        SearchPopup.show(
+            owner, scope,
+            title = title,
+            placeholder = MyMessageBundle.message("current.issue.link.search"),
+            nothingFound = MyMessageBundle.message("current.issue.link.none"),
+            search = { text ->
+                val issues = repository.searchIssues(repo, SearchQualifiers.picker(repo.fullName, text, pullRequests = false)).items
+                val typed = SearchQualifiers.typedNumber(text)
+                issues.filter { (repo to it.number) !in linked }.sortedBy { it.number != typed }
+            },
+            present = { issue: Issue -> SearchPopup.Presentation(issue.title, "#${issue.number}", GHInPlaceIcons.forIssue(issue)) },
+        ) { issue -> changeRelation(change(RelatedIssue(issue.id, repo, issue.number, issue.title, issue.state, issue.stateReason, issue.url))) }
+    }
+
+    private fun changeRelation(change: RelationChange) {
+        scope.launch {
+            viewModel.changeRelation(change)?.let { error ->
+                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("issue.change.failed", number), error) }
+            }
+        }
     }
 
     /** Loads repository metadata in the background, then shows a picker on the EDT. */

@@ -89,7 +89,9 @@ Packages:
   `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
 - `issues/detail/`: one issue per editor tab. `IssueVirtualFile` (get it from the `IssueFiles` service so each
   issue has one tab; open with `IssueEditorOpener`), `IssueFileEditorProvider`, `IssueDetailViewModel`,
-  `IssueDetailPanel` (by repository and number, with a compact layout; ticks task checkboxes through `TaskLists`), `TimelineViews`, `CommentComposer`.
+  `IssueDetailPanel` (by repository and number, with a compact layout; ticks task checkboxes through `TaskLists`;
+  parent, sub-issues and dependencies from `api/IssueRelationsApi`, read apart from the issue since older servers
+  lack them), `TimelineViews`, `CommentComposer`.
 - `issues/current/`: the "Current Issue" tool window: `CurrentIssuePanel` (follows `IssueBranches.currentIssue`, shows
   `IssueDetailPanel` in its compact layout, links an issue to the branch), `CurrentIssueToolWindowFactory` (sliding
   the first time), `issues/notes/IssueNotes` (the user's own notes per issue, app-level, local only) and `ShowCurrentIssueAction` (`GHInPlace.Issue.ShowCurrent`). The status bar widget opens it.

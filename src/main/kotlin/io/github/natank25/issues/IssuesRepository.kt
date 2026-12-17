@@ -6,6 +6,9 @@ import com.intellij.openapi.project.Project
 import io.github.natank25.api.GitHubGraphQLClient
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.IssuesApi
+import io.github.natank25.api.IssueRelationsApi
+import io.github.natank25.api.model.IssueRelations
+import io.github.natank25.api.model.RelatedIssue
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.Actor
 import io.github.natank25.api.GitHubApiError
@@ -115,6 +118,41 @@ class IssuesRepository(private val project: Project) {
         milestones.invalidate(repo)
         templates.invalidate(repo)
         notifyChanged(repo, null)
+    }
+
+    private val relationApis = ConcurrentHashMap<GitHubServer, IssueRelationsApi>()
+
+    private fun relationsApi(server: GitHubServer): IssueRelationsApi = relationApis.computeIfAbsent(server) {
+        IssueRelationsApi(GitHubGraphQLClient(it, token = { project.service<GitHubAuthService>().token(it) }))
+    }
+
+    /** The issue's parent, sub-issues and dependencies. */
+    suspend fun relations(repo: RepoCoordinates, number: Int): IssueRelations = relationsApi(repo.server).relations(repo, number)
+
+    /** Makes [child] a sub-issue of issue [number] (node id [issueId]); both issues are reported changed. */
+    suspend fun addSubIssue(repo: RepoCoordinates, number: Int, issueId: String, child: RelatedIssue) {
+        relationsApi(repo.server).addSubIssue(issueId, child.id)
+        notifyChanged(repo, number)
+        notifyChanged(child.repo, child.number)
+    }
+
+    suspend fun removeSubIssue(repo: RepoCoordinates, number: Int, issueId: String, child: RelatedIssue) {
+        relationsApi(repo.server).removeSubIssue(issueId, child.id)
+        notifyChanged(repo, number)
+        notifyChanged(child.repo, child.number)
+    }
+
+    /** Marks issue [number] as blocked by [blocker]. */
+    suspend fun addBlockedBy(repo: RepoCoordinates, number: Int, issueId: String, blocker: RelatedIssue) {
+        relationsApi(repo.server).addBlockedBy(issueId, blocker.id)
+        notifyChanged(repo, number)
+        notifyChanged(blocker.repo, blocker.number)
+    }
+
+    suspend fun removeBlockedBy(repo: RepoCoordinates, number: Int, issueId: String, blocker: RelatedIssue) {
+        relationsApi(repo.server).removeBlockedBy(issueId, blocker.id)
+        notifyChanged(repo, number)
+        notifyChanged(blocker.repo, blocker.number)
     }
 
     private suspend fun notifyChanged(repo: RepoCoordinates, issueNumber: Int?) {

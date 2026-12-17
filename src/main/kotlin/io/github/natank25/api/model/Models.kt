@@ -163,3 +163,30 @@ data class IssueTemplate(
     val labelNames: List<String>,
     val assigneeLogins: List<String>,
 )
+
+/** An issue linked to another (parent, sub-issue, dependency), possibly in another repository. */
+data class RelatedIssue(
+    val id: String,
+    val repo: io.github.natank25.api.RepoCoordinates,
+    val number: Int,
+    val title: String,
+    val state: IssueState,
+    val stateReason: IssueStateReason?,
+    val url: String,
+)
+
+/**
+ * An issue's sub-issues and dependencies. [subIssuesTotal] and [subIssuesCompleted] count every sub-issue, also those
+ * past the first page in [subIssues]; [blockedByTotal] and [blockingTotal] likewise.
+ */
+data class IssueRelations(
+    val issueId: String,
+    val parent: RelatedIssue?,
+    val subIssues: List<RelatedIssue>,
+    val subIssuesTotal: Int,
+    val subIssuesCompleted: Int,
+    val blockedBy: List<RelatedIssue>,
+    val blockedByTotal: Int,
+    val blocking: List<RelatedIssue>,
+    val blockingTotal: Int,
+)

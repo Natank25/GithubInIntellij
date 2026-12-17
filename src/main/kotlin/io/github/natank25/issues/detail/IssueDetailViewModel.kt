@@ -6,6 +6,10 @@ import io.github.natank25.api.model.CloseReason
 import io.github.natank25.api.model.Issue
 import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.IssueDetail
+import io.github.natank25.api.model.IssueRelations
+import io.github.natank25.api.model.RelatedIssue
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,11 +27,27 @@ interface IssueDetailSource {
     suspend fun updateIssue(issue: Issue, changes: IssueChanges)
     suspend fun closeIssue(issue: Issue, reason: CloseReason)
     suspend fun reopenIssue(issue: Issue)
+
+    /** The issue's sub-issues and dependencies; null where the server doesn't have them. */
+    suspend fun relations(): IssueRelations? = null
+    suspend fun changeRelation(change: RelationChange, relations: IssueRelations) {}
+}
+
+/** A change to an issue's sub-issues or dependencies. */
+sealed interface RelationChange {
+    val other: RelatedIssue
+
+    data class AddSubIssue(override val other: RelatedIssue) : RelationChange
+    data class RemoveSubIssue(override val other: RelatedIssue) : RelationChange
+    data class AddBlockedBy(override val other: RelatedIssue) : RelationChange
+    data class RemoveBlockedBy(override val other: RelatedIssue) : RelationChange
 }
 
 data class IssueDetailState(
     /** Kept while reloading, so the view does not flash. */
     val detail: IssueDetail? = null,
+    /** Null until read, or when the server has no sub-issues (older GitHub Enterprise). */
+    val relations: IssueRelations? = null,
     val loading: Boolean = true,
     val error: GitHubApiError? = null,
 )
@@ -86,6 +106,12 @@ class IssueDetailViewModel(private val scope: CoroutineScope, private val source
         return change { source.reopenIssue(issue) }
     }
 
+    /** Adds or removes a sub-issue or a "blocked by" issue, then reloads. */
+    suspend fun changeRelation(change: RelationChange): GitHubApiError? {
+        val relations = _state.value.relations ?: return GitHubApiError.NotFound("Issue not loaded")
+        return change { source.changeRelation(change, relations) }
+    }
+
     private suspend fun change(action: suspend () -> Unit): GitHubApiError? = try {
         action()
         refresh()
@@ -97,9 +123,20 @@ class IssueDetailViewModel(private val scope: CoroutineScope, private val source
     private suspend fun load() {
         _state.update { it.copy(loading = true) }
         _state.value = try {
-            IssueDetailState(detail = source.load(), loading = false)
+            coroutineScope {
+                val relations = async { loadRelations() }
+                val detail = source.load()
+                IssueDetailState(detail = detail, relations = relations.await(), loading = false)
+            }
         } catch (e: GitHubApiException) {
             _state.value.copy(loading = false, error = e.error)
         }
+    }
+
+    /** Relations failing (an older server without sub-issues, a missing scope) leave the issue shown without them. */
+    private suspend fun loadRelations(): IssueRelations? = try {
+        source.relations()
+    } catch (_: GitHubApiException) {
+        null
     }
 }
