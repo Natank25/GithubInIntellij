@@ -1,9 +1,26 @@
 package io.github.natank25.ui
 
+import com.intellij.openapi.util.text.StringUtil
+import org.intellij.markdown.IElementType
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
+import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.html.GeneratingProvider
 import org.intellij.markdown.html.HtmlGenerator
 import org.intellij.markdown.parser.CancellationToken
+import org.intellij.markdown.parser.LinkMap
 import org.intellij.markdown.parser.MarkdownParser
+import java.net.URI
+
+/**
+ * Colors a fenced code block: its language as written after the fence (or null) and its text, to HTML of escaped
+ * text in `<span style="color:#rrggbb">` elements (the only style the sanitizer keeps), or null to show it plain.
+ */
+fun interface CodeHighlighter {
+    fun highlight(language: String?, code: String): String?
+}
 
 /**
  * GitHub-flavored markdown to HTML that is safe to show in a Swing HTML pane. Raw HTML in the markdown goes
@@ -17,7 +34,6 @@ object MarkdownRenderer {
     /** Task checkboxes made clickable link here with their index in the document. */
     const val TASK_LINK_PREFIX = "ghinplace-task:"
 
-    private val flavour = GFMFlavourDescriptor()
     private val STRIKETHROUGH = Regex("""<span class="user-del">(.*?)</span>""", RegexOption.DOT_MATCHES_ALL)
 
     /**
@@ -28,15 +44,48 @@ object MarkdownRenderer {
 
     /**
      * [userUrlPrefix] is the server's web URL with a trailing slash, for `@user` links. With [tasks], task
-     * checkboxes are links to [TASK_LINK_PREFIX] and their index, in the order of their `[ ]` markers.
+     * checkboxes are links to [TASK_LINK_PREFIX] and their index, in the order of their `[ ]` markers. Fenced code
+     * blocks go through [highlighter].
      */
-    fun toHtml(markdown: String, userUrlPrefix: String, tasks: Boolean = false): String {
+    fun toHtml(markdown: String, userUrlPrefix: String, tasks: Boolean = false, highlighter: CodeHighlighter? = null): String {
+        val flavour = Flavour(highlighter)
         val tree = MarkdownParser(flavour, false, CancellationToken.NonCancellable).buildMarkdownTreeFromString(markdown as CharSequence)
         val html = HtmlGenerator(markdown, tree, flavour, false).generateHtml()
             // The generator marks ~~strikethrough~~ with a class, which the sanitizer would drop; Swing knows <s>, not <del>.
             .replace(STRIKETHROUGH, "<s>$1</s>")
         return HtmlSanitizer.sanitize(html, userUrlPrefix, tasks)
             .replace(EMPTY_SETEXT_HEADING) { if (it.groupValues[1] == "2") "<hr>" else "" }
+    }
+
+    /** GitHub's flavour, with fenced code blocks colored by [highlighter]. */
+    private class Flavour(private val highlighter: CodeHighlighter?) : GFMFlavourDescriptor() {
+        override fun createHtmlGeneratingProviders(linkMap: LinkMap, baseURI: URI?): Map<IElementType, GeneratingProvider> {
+            val providers = super.createHtmlGeneratingProviders(linkMap, baseURI)
+            return if (highlighter == null) providers else providers + (MarkdownElementTypes.CODE_FENCE to CodeFenceProvider(highlighter))
+        }
+    }
+
+    private class CodeFenceProvider(private val highlighter: CodeHighlighter) : GeneratingProvider {
+        override fun processNode(visitor: HtmlGenerator.HtmlGeneratingVisitor, text: String, node: ASTNode) {
+            var language: String? = null
+            val code = StringBuilder()
+            var started = false
+            for (child in node.children) {
+                when (child.type) {
+                    MarkdownTokenTypes.FENCE_LANG -> language = HtmlGenerator.leafText(text, child).toString().trim().substringBefore(' ').ifEmpty { null }
+                    MarkdownTokenTypes.CODE_FENCE_CONTENT -> {
+                        started = true
+                        code.append(HtmlGenerator.trimIndents(child.getTextInNode(text), 0))
+                    }
+                    // The line end after the opening fence isn't code.
+                    MarkdownTokenTypes.EOL -> if (started) code.append('\n')
+                    MarkdownTokenTypes.CODE_FENCE_END -> break
+                }
+            }
+            val raw = code.toString().removeSuffix("\n")
+            val colored = runCatching { highlighter.highlight(language, raw) }.getOrNull() ?: StringUtil.escapeXmlEntities(raw)
+            visitor.consumeHtml("<pre><code>$colored</code></pre>")
+        }
     }
 }
 
@@ -59,7 +108,11 @@ internal object HtmlSanitizer {
         "td" to setOf("align", "colspan", "rowspan"),
         "th" to setOf("align", "colspan", "rowspan"),
         "ol" to setOf("start"),
+        "span" to setOf("style"),
     )
+
+    /** The only style kept: a plain text color, as code highlighting writes it. */
+    private val SAFE_STYLE = Regex("""^color:\s*#[0-9a-fA-F]{6}$""")
 
     private val URL_ATTRIBUTES = setOf("href", "src")
     private val SAFE_URL = Regex("^(https?:|mailto:)", RegexOption.IGNORE_CASE)
@@ -138,6 +191,7 @@ internal object HtmlSanitizer {
             if (name !in allowed) continue
             val value = match.groupValues[2].removeSurrounding("\"").removeSurrounding("'")
             if (name in URL_ATTRIBUTES && !SAFE_URL.containsMatchIn(value.trim())) continue
+            if (name == "style" && !SAFE_STYLE.matches(value.trim().removeSuffix(";"))) continue
             result.append(' ').append(name).append("=\"").append(value.replace("\"", "&quot;").replace("<", "&lt;")).append('"')
         }
         return result.toString()

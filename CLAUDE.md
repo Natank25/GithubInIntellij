@@ -176,7 +176,8 @@ Packages:
   `SearchPopup` (a search field over results fetched as the user types), `MarkdownEditor` (the IDE's Markdown editor with
   preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
-  `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.
+  `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer` (code blocks through a `CodeHighlighter`), `MarkdownPane` (a `JBHtmlPane`),
+  `IdeCodeHighlighter`, `ScrollablePanel`.
 - `PluginScope`: project coroutine scope; UI gets a `childScope()` that it cancels on dispose.
 - `settings/`: Settings > Tools > GH InPlace (host, personal access token, date and time format) and its Issues page
   (`GitHubIssuesSettings`: branch name pattern, link branches on GitHub, "Closes #N").
@@ -221,9 +222,14 @@ Keep the UI separate from the API and data layer so the logic can be tested with
   GitHub content still goes through `MarkdownRenderer` + `MarkdownPane` (light, sanitized, one per comment).
   Exception: comments written in a diff (new comments, replies, edits, the review summary) use
   `collaborationTools`' comment field, like the bundled GitHub plugin, without a preview.
-- **Swing HTML styling:** `HTMLEditorKitBuilder.withStyleSheet` replaces the IDE's default sheet (bold, heading
-  sizes, list markers) instead of adding to it, and that sheet is missing in tests anyway. `MarkdownPane` adds
-  every rule it needs to the kit's own sheet; Swing doesn't know `<del>`, `<details>` or `<summary>`.
+- **Swing HTML styling:** `MarkdownPane` is the platform's `JBHtmlPane` (public; the rendering of Quick
+  Documentation and the bundled GitHub plugin's comments), which styles headings, paragraphs, code, quotes and
+  spacing. It adds what that sheet leaves to the look and feel (bold, italics, strikethrough, link color, list
+  markers, table borders), which is missing in tests. `JBHtmlPane` needs the application: test it in a
+  `BasePlatformTestCase`. Elsewhere, `HTMLEditorKitBuilder.withStyleSheet` replaces the IDE's default sheet instead
+  of adding to it. Code blocks are colored by `IdeCodeHighlighter` (the public `HtmlSyntaxHighlighter`; the
+  platform's `MarkdownToHtmlConverter` and fence provider are internal), and the sanitizer keeps only
+  `<span style="color:#rrggbb">`.
 - **Secrets:** tokens go only in `PasswordSafe`. Never log them, write them to files, or put them in persisted state.
 - **Bundled GitHub plugin:** we depend on `org.jetbrains.plugins.github`, but only for repository detection
   (`GHHostedRepositoriesManager`, `GHGitRepositoryMapping`, `GHRepositoryCoordinates`, `GithubServerPath`), and only
