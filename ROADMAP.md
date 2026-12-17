@@ -53,3 +53,11 @@ gets a milestone plan before any code is written, as issues management did (M0 t
 - **Commit message from the issue:** the linked issue's title as the commit message's start.
 - **Time per issue:** time spent tracked locally, next to the issue's notes.
 - **GitHub Discussions:** the one idea left from the plugin's first scope.
+
+## 2. Larger additions
+
+- **Run workflows locally:** run a workflow or one of its jobs on this machine (through
+  [`act`](https://github.com/nektos/act) and Docker), from the GitHub Actions window and the workflow file's
+  gutter, with the event, inputs and secrets to use and the output in a run console. Every `runs-on` value
+  GitHub hosts (Ubuntu, Windows, macOS, their versions and larger runners) must run; only `self-hosted` labels
+  are out of scope. Needs a plan first.
