@@ -6,6 +6,12 @@
 
 ### Added
 
+- CI failures in the code: the errors, warnings and notices GitHub checks attach to lines (compiler errors, failed
+  tests, lint) are shown in the editor on those lines, for the checked-out commit, or its upstream's while it is
+  not pushed. Lines moved by local edits follow; annotations on lines changed since go away. Alt+Enter: re-run the
+  job, show its log (GitHub Actions checks) or open the check in the browser. Read again on checkout, commit, push
+  and fetch, and every 30 seconds while a check runs. Settings > Tools > GH InPlace: turn it off.
+
 - Live refresh: the issue and pull request lists and the project board read GitHub again every 3 minutes while
   they are on screen and the IDE is in front, quietly (no spinner; the pages loaded, the selection and changes on
   their way to GitHub stay). Settings > Tools > GH InPlace: the interval, or 0 for Refresh only.

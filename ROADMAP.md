@@ -30,12 +30,11 @@ gets a milestone plan before any code is written, as issues management did (M0 t
 - **Pull request follow-ups**: applying a suggested change, "Delete this worktree after submitting", and review
   mode's "Review" drop-down in the editor.
 - **Live refresh** of the issue and pull request lists and the board, every few minutes while on screen.
+- **CI failures in the code** ([plan](docs/plans/ci-annotations.md)): check annotations on their lines in the
+  editor, following local edits, with re-run, log and the check at Alt+Enter.
 
 ## 1. Into the editor (next)
 
-- **CI failures in the code:** the annotations GitHub attaches to failed checks (compiler errors, failed tests,
-  lint warnings, at a file and line) shown in the editor, with "Re-run" at hand, so a red CI is explained without
-  opening a log.
 - **Pull requests in blame:** in "Annotate with Git Blame", each line links to the pull request that introduced it,
   opening in its tab.
 - **"My work" across repositories:** one view of the issues assigned to me, the pull requests waiting for my review

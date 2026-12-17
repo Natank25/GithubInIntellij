@@ -8,6 +8,7 @@ GitHub plugin:
 - **GitHub Projects (v2):** boards and tables, item fields, status changes from the IDE
 - **Notifications:** the GitHub inbox in a tool window, with an unread dot (plan: `docs/plans/notifications.md`)
 - **Actions:** workflow runs of the current branch, jobs, logs, re-run and cancel (plan: `docs/plans/actions.md`)
+- **CI annotations:** check runs' errors and warnings on their lines in the editor (plan: `docs/plans/ci-annotations.md`)
 - More later (Discussions)
 
 The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload; the
@@ -171,6 +172,13 @@ Packages:
   every 10 s while something runs, else every minute; re-run, cancel), `JobLogs` (log text cleaned), `ActionsPanel`
   and `ActionsToolWindowFactory`. `GitHubRestClient` follows redirects itself so a log's redirect to another host
   gets no token.
+- `checks/`: CI annotations in the editor (plan: `docs/plans/ci-annotations.md`). `ChecksApi` (in `api/`, REST;
+  models in `api/model/Checks`), `CiAnnotationsLoader` (which commit: checked-out, else upstream; finished check
+  runs' annotations read once; no Swing), `CiAnnotationsService` (project: follows the selected repository and Git,
+  polls while checks run, the commit's text of annotated files through `git cat-file`), `CiLines` (commit lines to
+  document lines with the platform's `ComparisonManager` and review's `LocalEdits`), `CiAnnotator` (an
+  `ExternalAnnotator` for `Language.ANY`, registered with `language=""`; Alt+Enter fixes), settings in
+  `settings/CiAnnotationsSettings`. Job logs open through `actions/JobLogs.open`.
 - `notifications/`: the "GitHub Notifications" tool window. `NotificationsApi` (in `api/`, REST),
   `NotificationsViewModel` (filters, polling with `If-Modified-Since`, read / done / unsubscribe / all read, local
   changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's

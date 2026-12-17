@@ -23,6 +23,17 @@ class LocalEdits(private val ranges: List<Range>) {
         return line + shift
     }
 
+    /** The document line of head line [line], or null if the user changed or deleted it. */
+    fun unchangedHeadToDocument(line: Int): Int? {
+        var shift = 0
+        for (r in ranges) {
+            if (line < r.start1) break
+            if (line < r.end1) return null
+            shift = r.end2 - r.end1
+        }
+        return line + shift
+    }
+
     /** The head line of document line [line], or null if the user added or changed it. */
     fun documentToHead(line: Int): Int? {
         var shift = 0

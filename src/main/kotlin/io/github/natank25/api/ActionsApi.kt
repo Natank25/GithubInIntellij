@@ -30,6 +30,11 @@ class ActionsApi(private val client: GitHubRestClient) {
         client.call("POST", "/repos/${repo.fullName}/actions/runs/$runId/${if (failedOnly) "rerun-failed-jobs" else "rerun"}")
     }
 
+    /** Re-runs one job (and the jobs that depend on it). */
+    suspend fun rerunJob(repo: RepoCoordinates, jobId: Long) {
+        client.call("POST", "/repos/${repo.fullName}/actions/jobs/$jobId/rerun")
+    }
+
     suspend fun cancel(repo: RepoCoordinates, runId: Long) {
         client.call("POST", "/repos/${repo.fullName}/actions/runs/$runId/cancel")
     }

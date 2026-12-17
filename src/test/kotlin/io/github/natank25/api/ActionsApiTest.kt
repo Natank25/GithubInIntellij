@@ -48,11 +48,13 @@ class ActionsApiTest {
         api(http).rerun(repo, 9000, failedOnly = false)
         api(http).rerun(repo, 9000, failedOnly = true)
         api(http).cancel(repo, 9001)
+        api(http).rerunJob(repo, 77)
         assertEquals(
             listOf(
                 "POST https://api.github.com/repos/octo/hello/actions/runs/9000/rerun",
                 "POST https://api.github.com/repos/octo/hello/actions/runs/9000/rerun-failed-jobs",
                 "POST https://api.github.com/repos/octo/hello/actions/runs/9001/cancel",
+                "POST https://api.github.com/repos/octo/hello/actions/jobs/77/rerun",
             ),
             http.requests.map { "${it.method} ${it.url}" },
         )

@@ -9,12 +9,9 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.service
-import com.intellij.openapi.fileEditor.OpenFileDescriptor
-import com.intellij.openapi.fileTypes.PlainTextFileType
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Splitter
-import com.intellij.testFramework.LightVirtualFile
 import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.ColoredListCellRenderer
@@ -35,7 +32,6 @@ import git4idea.repo.GitRepository
 import git4idea.repo.GitRepositoryChangeListener
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.ActionsApi
-import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.GitHubRestClient
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.RunState
@@ -271,12 +267,7 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         logJob = scope.launch(Dispatchers.EDT) {
             jobsTree.setPaintBusy(true)
             try {
-                val text = withContext(Dispatchers.Default) { JobLogs.clean(api.jobLog(repo, job.id)) }
-                val file = LightVirtualFile(MyMessageBundle.message("actions.log.file", job.name.replace('/', '-')), PlainTextFileType.INSTANCE, text)
-                file.isWritable = false
-                OpenFileDescriptor(project, file).navigate(true)
-            } catch (e: GitHubApiException) {
-                notifyFailure(project, MyMessageBundle.message("actions.log.failed", job.name), e.error)
+                JobLogs.open(project, api, repo, job.id, job.name)
             } finally {
                 jobsTree.setPaintBusy(false)
             }
