@@ -27,11 +27,8 @@ import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.GitHubApiError
-import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.GitHubNotification
 import io.github.natank25.api.model.NotificationSubject
-import io.github.natank25.issues.detail.IssueEditorOpener
-import io.github.natank25.pullrequests.detail.PullRequestEditorOpener
 import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.GHInPlaceIcons
 import io.github.natank25.ui.notifyFailure
@@ -162,21 +159,7 @@ class NotificationsPanel(private val project: Project, scope: CoroutineScope) : 
         if (error is GitHubApiError.Http && error.status == 403) MyMessageBundle.message("notifications.error.forbidden", error.message)
         else error.toUserMessage()
 
-    private fun open(notification: GitHubNotification) {
-        val repo = repoOf(notification)
-        val number = notification.number
-        when {
-            repo != null && number != null && notification.subject == NotificationSubject.ISSUE -> IssueEditorOpener.open(project, repo, number)
-            repo != null && number != null && notification.subject == NotificationSubject.PULL_REQUEST -> PullRequestEditorOpener.open(project, repo, number)
-            else -> BrowserUtil.browse(notification.webUrl)
-        }
-        viewModel.markRead(notification.id)
-    }
-
-    private fun repoOf(notification: GitHubNotification): RepoCoordinates? {
-        val parts = notification.repository.split('/', limit = 2).takeIf { it.size == 2 } ?: return null
-        return RepoCoordinates(service.server, parts[0], parts[1])
-    }
+    private fun open(notification: GitHubNotification) = NotificationOpener.open(project, service.server, notification)
 
     private fun popupGroup() = DefaultActionGroup().apply {
         add(selectedAction("notifications.action.open") { open(it) })

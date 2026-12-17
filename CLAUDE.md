@@ -174,7 +174,8 @@ Packages:
 - `notifications/`: the "GitHub Notifications" tool window. `NotificationsApi` (in `api/`, REST),
   `NotificationsViewModel` (filters, polling with `If-Modified-Since`, read / done / unsubscribe / all read, local
   changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's
-  server), `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
+  server; feeds `NewNotifications` to the app-level `NotificationPopups`: balloons and desktop notifications for
+  new ones, settings in `settings/GitHubNotificationsSettings`), `NotificationOpener`, `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
   the tool window button; skipped in tests).
 - `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups),
   `SearchPopup` (a search field over results fetched as the user types), `MarkdownEditor` (the IDE's Markdown editor with

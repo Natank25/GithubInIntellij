@@ -35,3 +35,14 @@ window sits on the right, and its button title also shows the count ("GitHub Not
   reason, time). Double-click or Enter opens issues and pull requests in their tab and the rest in the browser,
   and marks the thread read. Menu: Open, Open in Browser, Mark as Read, Mark as Done, Unsubscribe.
 - Tests: the REST client (URL, headers, methods, errors, 304), the API (parsing, links, paging), the view model.
+
+## Popups (2026-12-17)
+
+New notifications pop up: `NewNotifications` (no Swing) compares each read with the last one (the first read of
+an inbox, or after a filter or server change, is only remembered; a thread is new when unread with activity newer
+than last seen); `NotificationPopups` (app-level, so several open projects show each one once) shows a balloon of
+the "GitHub Inbox" group per notification, or one summary past 3, and the same through
+`SystemNotifications`, which the IDE shows on the desktop only while it is in the background and its system
+notifications are on (balloons alone don't reach the desktop). `GitHubNotificationsSettings` (app-level):
+popups on or off, only direct reasons (review requested, mention, team mention, assign, approval requested), on the
+main settings page.
