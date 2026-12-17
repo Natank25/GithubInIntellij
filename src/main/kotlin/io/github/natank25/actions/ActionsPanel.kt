@@ -38,6 +38,12 @@ import io.github.natank25.api.model.RunState
 import io.github.natank25.api.model.WorkflowJob
 import io.github.natank25.api.model.WorkflowRun
 import io.github.natank25.api.model.WorkflowStep
+import io.github.natank25.api.model.Workflow
+import io.github.natank25.api.GitHubApiException
+import io.github.natank25.ui.ChooserPopups
+import com.intellij.openapi.ui.Messages
+import kotlinx.coroutines.delay
+import javax.swing.JComponent
 import io.github.natank25.auth.GitHubAuthService
 import io.github.natank25.repo.GitHubRepoContext
 import io.github.natank25.ui.DateFormats
@@ -274,6 +280,61 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         }
     }
 
+    /** "Run Workflow…": the workflows that run by hand, then [RunWorkflowDialog] for the chosen one. */
+    private fun chooseWorkflow(owner: JComponent) {
+        val repo = repo ?: return
+        val api = api ?: return
+        scope.launch(Dispatchers.EDT) {
+            val workflows = try {
+                withContext(Dispatchers.Default) { api.workflows(repo) }.filter { it.active }
+            } catch (e: GitHubApiException) {
+                notifyFailure(project, MyMessageBundle.message("actions.run.failed.list"), e.error)
+                return@launch
+            }
+            if (workflows.isEmpty()) {
+                Messages.showInfoMessage(project, MyMessageBundle.message("actions.run.no.workflows"), MyMessageBundle.message("actions.run.workflow"))
+                return@launch
+            }
+            ChooserPopups.singleSelect(owner, MyMessageBundle.message("actions.run.choose"), workflows, text = { plainForSwing(it.name) }) { workflow ->
+                scope.launch(Dispatchers.EDT) { runWorkflow(repo, api, workflow) }
+            }
+        }
+    }
+
+    /** Reads the workflow on the shown branch (else the default branch), asks for its inputs, and starts it. */
+    private suspend fun runWorkflow(repo: RepoCoordinates, api: ActionsApi, workflow: Workflow) {
+        val loaded = try {
+            withContext(Dispatchers.Default) {
+                val branch = viewModel?.state?.value?.branch
+                val onBranch = branch?.let { api.fileText(repo, workflow.path, it) }?.let { branch to it }
+                onBranch ?: api.defaultBranch(repo).let { default -> default to api.fileText(repo, workflow.path, default) }
+            }
+        } catch (e: GitHubApiException) {
+            notifyFailure(project, MyMessageBundle.message("actions.run.failed.read", workflow.name), e.error)
+            return
+        }
+        val (ref, text) = loaded
+        val inputs = text?.let(WorkflowInputs::parse)
+        if (inputs == null) {
+            Messages.showInfoMessage(project, MyMessageBundle.message("actions.run.not.dispatchable", workflow.name, ref), MyMessageBundle.message("actions.run.workflow"))
+            return
+        }
+        val branches = project.service<GitHubRepoContext>().gitRemoteFor(repo)?.let { (gitRepo, remote) ->
+            gitRepo.branches.remoteBranches.filter { it.remote == remote }.map { it.nameForRemoteOperations }.filter { it != "HEAD" }.sorted()
+        }.orEmpty()
+        val dialog = RunWorkflowDialog(project, workflow, branches, ref, inputs)
+        if (!dialog.showAndGet()) return
+        try {
+            withContext(Dispatchers.Default) { api.dispatch(repo, workflow.id, dialog.branch, WorkflowInputs.toSend(inputs, dialog.values)) }
+        } catch (e: GitHubApiException) {
+            notifyFailure(project, MyMessageBundle.message("actions.run.failed", workflow.name), e.error)
+            return
+        }
+        // GitHub creates the run a moment after accepting the request.
+        delay(RUN_START_DELAY)
+        viewModel?.refresh()
+    }
+
     private fun runActions() = DefaultActionGroup().apply {
         add(object : DumbAwareAction(MyMessageBundle.message("actions.refresh"), null, AllIcons.Actions.Refresh) {
             override fun getActionUpdateThread() = ActionUpdateThread.EDT
@@ -282,6 +343,16 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
             }
             override fun actionPerformed(e: AnActionEvent) {
                 viewModel?.refresh()
+            }
+        })
+        add(object : DumbAwareAction(MyMessageBundle.message("actions.run.workflow"), null, AllIcons.Actions.Execute) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = viewModel != null
+            }
+            override fun actionPerformed(e: AnActionEvent) {
+                val owner = e.inputEvent?.component as? JComponent ?: list
+                chooseWorkflow(owner)
             }
         })
         addSeparator()
@@ -366,6 +437,7 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
 
     companion object {
         private const val PLACE = "GHInPlace.Actions"
+        private val RUN_START_DELAY = kotlin.time.Duration.parse("3s")
 
         fun stateIcon(state: RunState): Icon = when (state) {
             RunState.QUEUED -> AllIcons.RunConfigurations.TestNotRan

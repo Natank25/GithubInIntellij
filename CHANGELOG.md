@@ -6,6 +6,9 @@
 
 ### Added
 
+- GitHub Actions: "Run Workflow…" in the tool window starts a workflow by hand (`workflow_dispatch`), on a branch
+  you choose, with a form for its inputs (text, checkbox, drop-down for choices) filled with their defaults.
+
 - Pull requests: stacks ("Stacked on #12", "Stacked on this: #15" in the tab, and New Pull Request offers the
   branch of your open pull request that the current branch sits on as the base); "Re-request review" next to
   reviewers who already reviewed; the merge queue ("Add to Merge Queue" instead of Merge where the branch uses one,

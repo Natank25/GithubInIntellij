@@ -184,7 +184,8 @@ Packages:
 - `actions/`: the "GitHub Actions" tool window. `ActionsApi` (in `api/`, REST; models in `api/model/Actions`,
   `RunState` from status and conclusion), `ActionsViewModel` (branch or all branches, selected run's jobs, reads
   every 10 s while something runs, else every minute; re-run, cancel), `JobLogs` (log text cleaned), `ActionsPanel`
-  and `ActionsToolWindowFactory`. `GitHubRestClient` follows redirects itself so a log's redirect to another host
+  and `ActionsToolWindowFactory`; running a workflow by hand: `WorkflowInputs` (a workflow file's
+  `workflow_dispatch` inputs, read with the IDE's bundled SnakeYAML) and `RunWorkflowDialog`. `GitHubRestClient` follows redirects itself so a log's redirect to another host
   gets no token.
 - `checks/`: CI annotations in the editor (plan: `docs/plans/ci-annotations.md`). `ChecksApi` (in `api/`, REST;
   models in `api/model/Checks`), `CiAnnotationsLoader` (which commit: checked-out, else upstream; finished check

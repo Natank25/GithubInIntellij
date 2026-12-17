@@ -4,6 +4,7 @@ import io.github.natank25.api.model.RunState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
@@ -82,5 +83,30 @@ class ActionsApiTest {
         assertEquals("45s", RunState.duration(Instant.EPOCH, Instant.EPOCH.plusSeconds(45)))
         assertEquals("1h 3m", RunState.duration(Instant.EPOCH, Instant.EPOCH.plusSeconds(3780)))
         assertNull(RunState.duration(null, Instant.EPOCH))
+    }
+
+    @Test
+    fun `workflows, a workflow file, the default branch and a dispatch`() = runBlocking {
+        val encoded = java.util.Base64.getMimeEncoder().encodeToString("on: workflow_dispatch\n".toByteArray())
+        val http = FakeHttpExecutor { request ->
+            when {
+                request.url.contains("/actions/workflows?") -> ok("""{"workflows":[{"id":5,"name":"Deploy","path":".github/workflows/deploy.yml","state":"active"},{"id":6,"name":"Old","path":"o.yml","state":"disabled_manually"}]}""")
+                request.url.contains("/contents/") && request.url.contains("ref=gone") -> HttpResponse(404, emptyMap(), """{"message":"Not Found"}""")
+                request.url.contains("/contents/") -> ok("{\"content\":${kotlinx.serialization.json.JsonPrimitive(encoded)},\"encoding\":\"base64\"}")
+                request.url.endsWith("/repos/octo/hello") -> ok("""{"default_branch":"main"}""")
+                else -> HttpResponse(204, emptyMap(), "")
+            }
+        }
+        val api = api(http)
+        val workflows = api.workflows(repo)
+        assertEquals(listOf(true, false), workflows.map { it.active })
+        assertEquals("on: workflow_dispatch\n", api.fileText(repo, ".github/workflows/deploy.yml", "dark-theme"))
+        assertTrue(http.requests.last().url.endsWith("/repos/octo/hello/contents/.github/workflows/deploy.yml?ref=dark-theme"))
+        assertNull(api.fileText(repo, ".github/workflows/deploy.yml", "gone"))
+        assertEquals("main", api.defaultBranch(repo))
+        api.dispatch(repo, 5, "main", mapOf("environment" to "staging"))
+        val dispatch = http.requests.last()
+        assertEquals("POST https://api.github.com/repos/octo/hello/actions/workflows/5/dispatches", "${dispatch.method} ${dispatch.url}")
+        assertEquals("""{"ref":"main","inputs":{"environment":"staging"}}""", dispatch.rawBody)
     }
 }

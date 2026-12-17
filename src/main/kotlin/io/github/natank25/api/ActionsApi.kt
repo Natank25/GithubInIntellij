@@ -4,6 +4,10 @@ import io.github.natank25.api.model.RunState
 import io.github.natank25.api.model.WorkflowJob
 import io.github.natank25.api.model.WorkflowRun
 import io.github.natank25.api.model.WorkflowStep
+import io.github.natank25.api.model.Workflow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.Instant
@@ -37,6 +41,36 @@ class ActionsApi(private val client: GitHubRestClient) {
 
     suspend fun cancel(repo: RepoCoordinates, runId: Long) {
         client.call("POST", "/repos/${repo.fullName}/actions/runs/$runId/cancel")
+    }
+
+    /** The repository's workflows, active or not. */
+    suspend fun workflows(repo: RepoCoordinates): List<Workflow> {
+        val response = client.call("GET", "/repos/${repo.fullName}/actions/workflows", mapOf("per_page" to "100"))
+        return client.decode(response, WorkflowsDto.serializer()).workflows.map { Workflow(it.id, it.name, it.path, it.state) }
+    }
+
+    /** The text of [path] at [ref] (the default branch when null); null when it isn't there. */
+    suspend fun fileText(repo: RepoCoordinates, path: String, ref: String?): String? {
+        val response = try {
+            client.call("GET", "/repos/${repo.fullName}/contents/$path", if (ref != null) mapOf("ref" to ref) else emptyMap())
+        } catch (e: GitHubApiException) {
+            if (e.error is GitHubApiError.NotFound) return null else throw e
+        }
+        val content = client.decode(response, ContentDto.serializer())
+        if (content.encoding != "base64") return content.content
+        return String(java.util.Base64.getMimeDecoder().decode(content.content.orEmpty()), Charsets.UTF_8)
+    }
+
+    suspend fun defaultBranch(repo: RepoCoordinates): String =
+        client.decode(client.call("GET", "/repos/${repo.fullName}"), RepositoryRestDto.serializer()).defaultBranch
+
+    /** Starts [workflowId] on [ref] with [inputs] (a `workflow_dispatch` event). */
+    suspend fun dispatch(repo: RepoCoordinates, workflowId: Long, ref: String, inputs: Map<String, String>) {
+        val body = buildJsonObject {
+            put("ref", ref)
+            putJsonObject("inputs") { inputs.forEach { (name, value) -> put(name, value) } }
+        }
+        client.call("POST", "/repos/${repo.fullName}/actions/workflows/$workflowId/dispatches", body = body)
     }
 
     /** The job's log as GitHub writes it (timestamps, colour codes); see [io.github.natank25.actions.JobLogs]. */
@@ -121,3 +155,15 @@ internal data class StepDto(
 ) {
     fun toModel() = WorkflowStep(number, name, RunState.of(status, conclusion), instant(startedAt), instant(completedAt))
 }
+
+@Serializable
+internal data class WorkflowDto(val id: Long, val name: String = "", val path: String = "", val state: String = "")
+
+@Serializable
+internal data class WorkflowsDto(val workflows: List<WorkflowDto> = emptyList())
+
+@Serializable
+internal data class ContentDto(val content: String? = null, val encoding: String? = null)
+
+@Serializable
+internal data class RepositoryRestDto(@SerialName("default_branch") val defaultBranch: String)
