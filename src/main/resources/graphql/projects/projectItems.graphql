@@ -1,44 +1,11 @@
-#import "fragments/issueFields.graphql"
+#import "fragments/projectItemFields.graphql"
 query ProjectItems($projectId: ID!, $query: String, $after: String) {
   node(id: $projectId) {
     ... on ProjectV2 {
       items(first: 100, after: $after, query: $query, orderBy: { field: POSITION, direction: ASC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          id
-          isArchived
-          fieldValues(first: 50) {
-            nodes {
-              __typename
-              ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2FieldCommon { id } } }
-              ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { id } } }
-              ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2FieldCommon { id } } }
-              ... on ProjectV2ItemFieldSingleSelectValue { optionId field { ... on ProjectV2FieldCommon { id } } }
-              ... on ProjectV2ItemFieldMultiSelectValue { options { id } field { ... on ProjectV2FieldCommon { id } } }
-              ... on ProjectV2ItemFieldIterationValue {
-                iterationId title startDate duration
-                field { ... on ProjectV2FieldCommon { id } }
-              }
-            }
-          }
-          content {
-            __typename
-            ... on Issue {
-              ...IssueFields
-              repository { nameWithOwner }
-            }
-            ... on PullRequest {
-              id
-              number
-              title
-              url
-              state
-              isDraft
-              author { login avatarUrl url }
-              repository { nameWithOwner }
-            }
-            ... on DraftIssue { id title }
-          }
+          ...ProjectItemFields
         }
       }
     }

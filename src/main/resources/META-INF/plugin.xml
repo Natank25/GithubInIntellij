@@ -74,6 +74,7 @@
         <action id="GHInPlace.Issue.Close" class="io.github.natank25.issues.edit.CloseIssueAction"/>
         <action id="GHInPlace.Issue.CloseNotPlanned" class="io.github.natank25.issues.edit.CloseIssueNotPlannedAction"/>
         <action id="GHInPlace.Issue.Reopen" class="io.github.natank25.issues.edit.ReopenIssueAction"/>
+        <action id="GHInPlace.Project.AddItem" class="io.github.natank25.projects.AddToProjectAction"/>
         <action id="GHInPlace.Project.OpenBoard" class="io.github.natank25.projects.board.OpenProjectBoardAction"/>
         <action id="GHInPlace.Issue.CreateBranch" class="io.github.natank25.issues.vcs.CreateBranchForIssueAction"/>
         <group id="GHInPlace.IssueList.Popup">
@@ -82,6 +83,7 @@
             <reference ref="GHInPlace.Issue.CopyLink"/>
             <separator/>
             <reference ref="GHInPlace.Issue.CreateBranch"/>
+            <reference ref="GHInPlace.Project.AddItem"/>
             <separator/>
             <reference ref="GHInPlace.Issue.Close"/>
             <reference ref="GHInPlace.Issue.CloseNotPlanned"/>
@@ -111,6 +113,7 @@
             <separator/>
             <reference ref="GHInPlace.PullRequest.Checkout"/>
             <reference ref="GHInPlace.PullRequest.OpenInWorktree"/>
+            <reference ref="GHInPlace.Project.AddItem"/>
             <separator/>
             <reference ref="GHInPlace.PullRequest.Merge"/>
             <reference ref="GHInPlace.PullRequest.MarkReady"/>

@@ -141,6 +141,37 @@ class ProjectsApiTest {
     }
 
     @Test
+    fun `adding, archiving, removing and converting items send the ids and read the item back`() = runBlocking {
+        val draft = """{"id":"PVTI_9","isArchived":false,"fieldValues":{"nodes":[]},"content":{"__typename":"DraftIssue","id":"DI_1","title":"Plan"}}"""
+        val http = FakeHttpExecutor { request ->
+            when {
+                request.query.startsWith("mutation AddProjectItem") -> ok("""{"data":{"addProjectV2ItemById":{"item":$draft}}}""")
+                request.query.startsWith("mutation AddProjectDraft") -> ok("""{"data":{"addProjectV2DraftIssue":{"projectItem":$draft}}}""")
+                request.query.startsWith("mutation ArchiveProjectItem") -> ok("""{"data":{"archiveProjectV2Item":{"item":{"id":"PVTI_9"}}}}""")
+                request.query.startsWith("mutation DeleteProjectItem") -> ok("""{"data":{"deleteProjectV2Item":{"deletedItemId":"PVTI_9"}}}""")
+                request.query.startsWith("mutation ConvertProjectDraft") -> ok("""{"data":{"convertProjectV2DraftIssueItemToIssue":{"item":$draft}}}""")
+                else -> error("unexpected")
+            }
+        }
+        val api = ProjectsApi(testClient(http))
+        assertEquals("PVTI_9", api.addItem("PVT_1", "I_1").id)
+        assertEquals(ItemContent.DraftItem("Plan"), api.addDraft("PVT_1", "Plan", "Some **text**").content)
+        api.addDraft("PVT_1", "Plan", " ")
+        api.archiveItem("PVT_1", "PVTI_9")
+        api.deleteItem("PVT_1", "PVTI_9")
+        api.convertDraft("PVTI_9", "R_1")
+        val expected = listOf(
+            """{"projectId":"PVT_1","contentId":"I_1"}""",
+            """{"projectId":"PVT_1","title":"Plan","body":"Some **text**"}""",
+            """{"projectId":"PVT_1","title":"Plan"}""",
+            """{"projectId":"PVT_1","itemId":"PVTI_9"}""",
+            """{"projectId":"PVT_1","itemId":"PVTI_9"}""",
+            """{"itemId":"PVTI_9","repositoryId":"R_1"}""",
+        )
+        expected.forEachIndexed { i, json -> assertEquals(Json.parseToJsonElement(json), http.requests[i].variables) }
+    }
+
+    @Test
     fun `missing scope is reported with the scope needed`() = runBlocking {
         val api = ProjectsApi(testClient(FakeHttpExecutor { ok(fixture("insufficientScopes.json")) }))
         try {

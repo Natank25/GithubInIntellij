@@ -102,6 +102,8 @@ sealed interface ItemContent {
         val isDraft: Boolean,
         val author: Actor?,
         val repository: String,
+        /** The pull request's node id; empty in items built without one. */
+        val id: String = "",
     ) : ItemContent
 
     data class DraftItem(override val title: String) : ItemContent

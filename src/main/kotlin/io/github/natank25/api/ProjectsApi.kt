@@ -54,6 +54,46 @@ class ProjectsApi(private val client: GitHubGraphQLClient) {
                 ?: throw GitHubApiException(GitHubApiError.NotFound("Project not found"))
         }.mapNotNull { it.toModel() }
 
+    /** Adds an issue or pull request (its node id [contentId]) to the project; GitHub returns the existing item if it is already there. */
+    suspend fun addItem(projectId: String, contentId: String): ProjectItem =
+        client.query("projects/addProjectItem", buildJsonObject {
+            put("projectId", projectId)
+            put("contentId", contentId)
+        }, AddItemData.serializer()).addProjectV2ItemById?.item?.toModel() ?: throw itemMissing()
+
+    /** Adds a draft issue, which lives only in the project. */
+    suspend fun addDraft(projectId: String, title: String, body: String?): ProjectItem =
+        client.query("projects/addProjectDraft", buildJsonObject {
+            put("projectId", projectId)
+            put("title", title)
+            if (!body.isNullOrBlank()) put("body", body)
+        }, AddDraftData.serializer()).addProjectV2DraftIssue?.projectItem?.toModel() ?: throw itemMissing()
+
+    /** Hides the item from the project's views; it can be restored on GitHub. */
+    suspend fun archiveItem(projectId: String, itemId: String) {
+        client.query("projects/archiveProjectItem", buildJsonObject {
+            put("projectId", projectId)
+            put("itemId", itemId)
+        }, ArchiveItemData.serializer())
+    }
+
+    /** Removes the item from the project (the issue or pull request itself stays; a draft is gone). */
+    suspend fun deleteItem(projectId: String, itemId: String) {
+        client.query("projects/deleteProjectItem", buildJsonObject {
+            put("projectId", projectId)
+            put("itemId", itemId)
+        }, DeleteItemData.serializer())
+    }
+
+    /** Turns a draft into an issue of the repository [repositoryId] (a node id); the item stays, now with the issue. */
+    suspend fun convertDraft(itemId: String, repositoryId: String): ProjectItem =
+        client.query("projects/convertProjectDraft", buildJsonObject {
+            put("itemId", itemId)
+            put("repositoryId", repositoryId)
+        }, ConvertDraftData.serializer()).convertProjectV2DraftIssueItemToIssue?.item?.toModel() ?: throw itemMissing()
+
+    private fun itemMissing() = GitHubApiException(GitHubApiError.NotFound("Project item not returned"))
+
     /** Saves a view's [filter] and [visibleFieldIds], and its [layout] when given (left as it is when null). */
     suspend fun updateView(viewId: String, layout: ViewLayout?, filter: String, visibleFieldIds: List<String>) {
         client.query("projects/updateProjectView", buildJsonObject {

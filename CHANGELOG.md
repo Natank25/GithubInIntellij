@@ -15,6 +15,10 @@
   double-click a value (or press F2), Delete clears it; on the board, a panel next to the columns shows the selected
   card's values, click one to change it. Cards show the view's visible fields. Changes show at once and go back,
   with a notification, if GitHub refuses.
+- GitHub Projects: add items. "Add Item" under each board column and under the table adds a draft issue (title and
+  Markdown body) or an issue or pull request of the repository (search by title or number), in that column.
+  "Add to Project…" in the issue and pull request lists adds one to a project, with a Status. Cards and rows get
+  "Archive", "Remove from Project" (asks first) and, for drafts, "Convert to Issue".
 - Project board: drag the gap after a column to make it wider or narrower (double-click it for the default
   width); each column's width is remembered per project and columns field.
 - "New Pull Request…" (pull request list toolbar, Git branch popup, Git menu) opens a tab for the checked-out

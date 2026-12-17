@@ -1,0 +1,6 @@
+#import "fragments/projectItemFields.graphql"
+mutation ConvertProjectDraft($itemId: ID!, $repositoryId: ID!) {
+  convertProjectV2DraftIssueItemToIssue(input: { itemId: $itemId, repositoryId: $repositoryId }) {
+    item { ...ProjectItemFields }
+  }
+}

@@ -44,6 +44,12 @@ class ProjectsRepository(private val project: Project) {
 
     suspend fun items(server: GitHubServer, projectId: String, query: String?): List<ProjectItem> = api(server).items(projectId, query)
 
+    suspend fun addItem(server: GitHubServer, projectId: String, contentId: String): ProjectItem = api(server).addItem(projectId, contentId)
+    suspend fun addDraft(server: GitHubServer, projectId: String, title: String, body: String?): ProjectItem = api(server).addDraft(projectId, title, body)
+    suspend fun archiveItem(server: GitHubServer, projectId: String, itemId: String) = api(server).archiveItem(projectId, itemId)
+    suspend fun deleteItem(server: GitHubServer, projectId: String, itemId: String) = api(server).deleteItem(projectId, itemId)
+    suspend fun convertDraft(server: GitHubServer, itemId: String, repositoryId: String): ProjectItem = api(server).convertDraft(itemId, repositoryId)
+
     /** Saves a view on GitHub; the cached views are dropped so the next load reads it back. */
     suspend fun updateView(server: GitHubServer, projectId: String, viewId: String, layout: ViewLayout?, filter: String, visibleFieldIds: List<String>) {
         api(server).updateView(viewId, layout, filter, visibleFieldIds)

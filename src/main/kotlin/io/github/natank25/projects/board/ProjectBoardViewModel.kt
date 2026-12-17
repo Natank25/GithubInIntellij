@@ -38,6 +38,12 @@ interface BoardSource {
     suspend fun items(projectId: String, query: String?): List<ProjectItem>
     suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?)
     suspend fun updateView(projectId: String, viewId: String, update: ViewUpdate)
+    suspend fun addItem(projectId: String, contentId: String): ProjectItem
+    suspend fun addDraft(projectId: String, title: String, body: String?): ProjectItem
+    suspend fun archiveItem(projectId: String, itemId: String)
+    suspend fun deleteItem(projectId: String, itemId: String)
+    /** Turns the draft into an issue of the tab's repository. */
+    suspend fun convertDraft(itemId: String): ProjectItem
     fun rememberedProject(): String?
     fun rememberProject(projectId: String)
     fun rememberedView(projectId: String): String?
@@ -45,6 +51,11 @@ interface BoardSource {
     fun localSettings(viewId: String): LocalViewSettings?
     fun rememberLocalSettings(viewId: String, settings: LocalViewSettings)
 }
+
+/** Adding, archiving, removing or converting an item; reported with the error when GitHub refuses. */
+enum class ItemAction { ADD, ARCHIVE, REMOVE, CONVERT }
+
+data class ItemActionFailure(val action: ItemAction, val error: GitHubApiError)
 
 /** A column: one option of the field, or the items without one ([option] null). */
 data class BoardColumn(val option: ProjectOption?, val items: List<ProjectItem>)
@@ -93,7 +104,7 @@ data class BoardState(
 
     /** The board's columns when the view names none: Status, else the first single-select field. */
     val defaultColumnField: SingleSelectField?
-        get() = columnFields.firstOrNull { it.name.equals(STATUS, ignoreCase = true) } ?: columnFields.firstOrNull()
+        get() = defaultColumnField(fields)
 
     /** The table's groups, if the view has them. */
     val groupByField: ProjectField?
@@ -124,6 +135,12 @@ data class BoardState(
 
     companion object {
         private const val STATUS = "Status"
+
+        /** The board's columns when a view names none, and where "Add to Project" puts a new item: Status, else the first single-select field. */
+        fun defaultColumnField(fields: List<ProjectField>): SingleSelectField? {
+            val columnFields = fields.filterIsInstance<SingleSelectField>()
+            return columnFields.firstOrNull { it.name.equals(STATUS, ignoreCase = true) } ?: columnFields.firstOrNull()
+        }
 
         fun repositoryOf(item: ProjectItem): String? = when (val content = item.content) {
             is ItemContent.IssueItem -> content.repository
@@ -160,6 +177,11 @@ class ProjectBoardViewModel(
 
     /** Saving a view failed; its changes are still there. */
     val saveFailures: SharedFlow<GitHubApiError> = _saveFailures.asSharedFlow()
+
+    private val _actionFailures = MutableSharedFlow<ItemActionFailure>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Adding, archiving, removing or converting an item failed; a removed item is back already. */
+    val actionFailures: SharedFlow<ItemActionFailure> = _actionFailures.asSharedFlow()
 
     private var loadJob: Job? = null
     private var itemsJob: Job? = null
@@ -289,6 +311,85 @@ class ProjectBoardViewModel(
             } catch (e: GitHubApiException) {
                 if (_state.value.project?.id == project.id) setItemValue(itemId, fieldId, previous)
                 _moveFailures.emit(e.error)
+            }
+        }
+    }
+
+    /** Adds an issue or pull request (node id [contentId]), in [optionId]'s column of the board's field when given. */
+    fun addExisting(contentId: String, optionId: String? = null) = add(optionId) { project -> source.addItem(project, contentId) }
+
+    /** Adds a draft issue, in [optionId]'s column of the board's field when given. */
+    fun addDraft(title: String, body: String?, optionId: String? = null) = add(optionId) { project -> source.addDraft(project, title, body) }
+
+    /** Archives the item: it leaves the views at once and comes back if GitHub refuses. */
+    fun archive(itemId: String) = takeOut(itemId, ItemAction.ARCHIVE) { project -> source.archiveItem(project, itemId) }
+
+    /** Removes the item from the project: it leaves at once and comes back if GitHub refuses. */
+    fun remove(itemId: String) = takeOut(itemId, ItemAction.REMOVE) { project -> source.deleteItem(project, itemId) }
+
+    /** Turns a draft into an issue; the item then shows the issue. */
+    fun convertDraft(itemId: String) {
+        val project = _state.value.project ?: return
+        if (_state.value.items.none { it.id == itemId && it.content is ItemContent.DraftItem }) return
+        scope.launch {
+            try {
+                val converted = source.convertDraft(itemId)
+                if (_state.value.project?.id == project.id) replaceItem(converted)
+            } catch (e: GitHubApiException) {
+                _actionFailures.emit(ItemActionFailure(ItemAction.CONVERT, e.error))
+            }
+        }
+    }
+
+    private fun add(optionId: String?, create: suspend (projectId: String) -> ProjectItem) {
+        val project = _state.value.project ?: return
+        val field = _state.value.field
+        scope.launch {
+            try {
+                var item = create(project.id)
+                if (optionId != null && field != null && item.optionId(field.id) != optionId) {
+                    val value = FieldValue.SingleSelect(optionId)
+                    source.setValue(project.id, item.id, field.id, value)
+                    item = item.withValue(field.id, value)
+                }
+                if (_state.value.project?.id == project.id) replaceItem(item)
+            } catch (e: GitHubApiException) {
+                _actionFailures.emit(ItemActionFailure(ItemAction.ADD, e.error))
+            }
+        }
+    }
+
+    /** Puts [item] in place of the one with its id, or last (where GitHub adds items). Other filters' lists are dropped: they may or may not hold it. */
+    private fun replaceItem(item: ProjectItem) {
+        val filter = _state.value.settings?.filter?.trim().orEmpty()
+        _state.update { s ->
+            val items = if (s.items.any { it.id == item.id }) s.items.map { if (it.id == item.id) item else it } else s.items + item
+            s.copy(items = items)
+        }
+        itemsByFilter.clear()
+        itemsByFilter[filter] = _state.value.items
+    }
+
+    private fun takeOut(itemId: String, action: ItemAction, call: suspend (projectId: String) -> Unit) {
+        val state = _state.value
+        val project = state.project ?: return
+        val index = state.items.indexOfFirst { it.id == itemId }.takeIf { it >= 0 } ?: return
+        val item = state.items[index]
+        itemsByFilter.replaceAll { _, items -> items.filterNot { it.id == itemId } }
+        _state.update { s -> s.copy(items = s.items.filterNot { it.id == itemId }) }
+        scope.launch {
+            try {
+                call(project.id)
+            } catch (e: GitHubApiException) {
+                if (_state.value.project?.id == project.id) {
+                    _state.update { s ->
+                        if (s.items.any { it.id == itemId }) s
+                        else s.copy(items = s.items.toMutableList().apply { add(index.coerceAtMost(size), item) })
+                    }
+                    itemsByFilter.clear()
+                    itemsByFilter[_state.value.settings?.filter?.trim().orEmpty()] = _state.value.items
+                }
+                _actionFailures.emit(ItemActionFailure(action, e.error))
             }
         }
     }

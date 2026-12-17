@@ -151,6 +151,13 @@ Written (2026-12-17) on the `g4` branch, waiting for a manual check in `runIde`.
 
 ## G5: adding and removing items
 
+Written (2026-12-17) on the `g5` branch, waiting for a manual check in `runIde`. Differences from the plan below:
+- "Add to Project…" is in the issue and pull request lists' menus. The tabs have no menu, so there it is reached
+  through Find Action (the tabs provide the issue or pull request). The value it sets is for the project's
+  default columns field (Status, else the first single-select field), not the board view's.
+- "Convert to Issue" creates the issue in the tab's repository rather than asking for one.
+- Items added from outside the tab reload the tab through `ProjectItemsChangedListener.TOPIC`.
+
 - "Add to Project…" on issues and pull requests (list context menus and their tabs): pick one of the repository's
   projects (the board's remembered one first) and, optionally, a value for the board's field
   (`addProjectV2ItemById`, then `updateProjectV2ItemFieldValue`).

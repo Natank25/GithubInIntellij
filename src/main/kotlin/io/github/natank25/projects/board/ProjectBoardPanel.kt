@@ -1,5 +1,9 @@
 package io.github.natank25.projects.board
 
+import io.github.natank25.projects.ProjectItemsChangedListener
+import io.github.natank25.issues.IssuesRepository
+import com.intellij.openapi.ui.Messages
+import com.intellij.icons.AllIcons
 import com.intellij.ide.BrowserUtil
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.actionSystem.ActionGroup
@@ -167,7 +171,10 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             addToRight(details.component)
         }, BOARD)
         details.component.isVisible = false
-        center.add(tableView.component, TABLE)
+        center.add(BorderLayoutPanel().apply {
+            addToCenter(tableView.component)
+            addToBottom(addLink(null).apply { border = JBUI.Borders.empty(4, 8) })
+        }, TABLE)
         center.add(message, MESSAGE)
         viewPanel.addToTop(viewRow())
         viewPanel.addToCenter(center)
@@ -207,6 +214,9 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         }
         project.messageBus.connect(scope).subscribe(IssuesChangedListener.TOPIC, IssuesChangedListener { _, _ ->
             scope.launch(Dispatchers.EDT) { viewModel?.load() }
+        })
+        project.messageBus.connect(scope).subscribe(ProjectItemsChangedListener.TOPIC, ProjectItemsChangedListener { projectId ->
+            scope.launch(Dispatchers.EDT) { if (viewModel?.state?.value?.project?.id == projectId) viewModel?.load() }
         })
     }
 
@@ -253,13 +263,24 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             return
         }
         val childScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
-        val model = ProjectBoardViewModel(childScope, RepositoryBoardSource(newRepo, repository))
+        val model = ProjectBoardViewModel(childScope, RepositoryBoardSource(newRepo, repository, project.service<IssuesRepository>()))
         viewModelScope = childScope
         viewModel = model
         model.setOnlyRepository(onlyRepositoryName())
         childScope.launch(Dispatchers.EDT) { model.state.collect(::render) }
         childScope.launch(Dispatchers.EDT) {
             model.moveFailures.collect { notifyFailure(project, MyMessageBundle.message("board.move.failed"), it) }
+        }
+        childScope.launch(Dispatchers.EDT) {
+            model.actionFailures.collect { failure ->
+                val key = when (failure.action) {
+                    ItemAction.ADD -> "board.add.failed"
+                    ItemAction.ARCHIVE -> "board.archive.failed"
+                    ItemAction.REMOVE -> "board.remove.failed"
+                    ItemAction.CONVERT -> "board.convert.failed"
+                }
+                notifyFailure(project, MyMessageBundle.message(key), failure.error)
+            }
         }
         childScope.launch(Dispatchers.EDT) {
             model.saveFailures.collect { notifyFailure(project, MyMessageBundle.message("board.view.save.failed"), it) }
@@ -424,6 +445,24 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             .filter { FieldEditing.isEditable(it) && it.id != state.field?.id }.take(MAX_CARD_FIELDS)
     }
 
+    /** "+ Add Item" under a column (new items get [optionId]) or the table (null). */
+    private fun addLink(optionId: String?): ActionLink = ActionLink(MyMessageBundle.message("board.add.link")).apply {
+        icon = AllIcons.General.Add
+        addActionListener {
+            val repo = repo ?: return@addActionListener
+            val present = viewModel?.state?.value?.items.orEmpty().mapNotNullTo(HashSet()) { item ->
+                when (val content = item.content) {
+                    is ItemContent.IssueItem -> content.issue.id
+                    is ItemContent.PullRequestItem -> content.id
+                    is ItemContent.DraftItem -> null
+                }
+            }
+            AddItemPopups.show(project, repo, scope, this, present,
+                onDraft = { title, body -> viewModel?.addDraft(title, body, optionId) },
+                onExisting = { viewModel?.addExisting(it.id, optionId) })
+        }
+    }
+
     private fun selectedItem(): ProjectItem? =
         selectedItemId?.let { id -> viewModel?.state?.value?.items?.firstOrNull { it.id == id } }
 
@@ -483,6 +522,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
                     addToRight(count)
                 })
                 addToCenter(scroll)
+                addToBottom(addLink(option?.id).apply { border = JBUI.Borders.empty(4, 2) })
                 transferHandler = transfer
             }
             resize()
@@ -626,7 +666,37 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         })
         add(MoveToGroup())
         addSeparator()
+        add(itemAction("board.convert") { item ->
+            if (item.content is ItemContent.DraftItem) { { viewModel?.convertDraft(item.id) } } else null
+        })
+        add(itemAction("board.archive") { item -> { viewModel?.archive(item.id) } })
+        add(itemAction("board.remove") { item ->
+            {
+                val confirmed = Messages.showYesNoDialog(
+                    project,
+                    MyMessageBundle.message(if (item.content is ItemContent.DraftItem) "board.remove.confirm.draft" else "board.remove.confirm", plainForSwing(item.content.title)),
+                    MyMessageBundle.message("board.remove.title"),
+                    MyMessageBundle.message("board.remove"),
+                    Messages.getCancelButton(),
+                    Messages.getWarningIcon(),
+                ) == Messages.YES
+                if (confirmed) viewModel?.remove(item.id)
+            }
+        })
+        addSeparator()
         ActionManager.getInstance().getAction("GHInPlace.IssueList.Popup")?.let(::add)
+    }
+
+    /** An action on the selected item; [perform] gives what to do, or null to hide the action for that item. */
+    private fun itemAction(key: String, perform: (ProjectItem) -> (() -> Unit)?) = object : DumbAwareAction(MyMessageBundle.message(key)) {
+        override fun getActionUpdateThread() = ActionUpdateThread.EDT
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabledAndVisible = selectedItem()?.let(perform) != null
+        }
+
+        override fun actionPerformed(e: AnActionEvent) {
+            selectedItem()?.let(perform)?.invoke()
+        }
     }
 
     /** "Move to" submenu: every column but the item's own. */
@@ -714,7 +784,16 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
 }
 
 /** [BoardSource] for one repository, through [ProjectsRepository]. */
-internal class RepositoryBoardSource(private val repo: RepoCoordinates, private val repository: ProjectsRepository) : BoardSource {
+internal class RepositoryBoardSource(
+    private val repo: RepoCoordinates,
+    private val repository: ProjectsRepository,
+    private val issues: IssuesRepository,
+) : BoardSource {
+    override suspend fun addItem(projectId: String, contentId: String) = repository.addItem(repo.server, projectId, contentId)
+    override suspend fun addDraft(projectId: String, title: String, body: String?) = repository.addDraft(repo.server, projectId, title, body)
+    override suspend fun archiveItem(projectId: String, itemId: String) = repository.archiveItem(repo.server, projectId, itemId)
+    override suspend fun deleteItem(projectId: String, itemId: String) = repository.deleteItem(repo.server, projectId, itemId)
+    override suspend fun convertDraft(itemId: String) = repository.convertDraft(repo.server, itemId, issues.repositoryId(repo))
     override suspend fun projects(refresh: Boolean) = repository.projects(repo, refresh)
     override suspend fun fields(projectId: String, refresh: Boolean) = repository.fields(repo.server, projectId, refresh)
     override suspend fun views(projectId: String, refresh: Boolean) = repository.views(repo.server, projectId, refresh)

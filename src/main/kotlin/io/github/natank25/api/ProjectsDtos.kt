@@ -130,6 +130,7 @@ internal data class ProjectItemDto(
 
 @Serializable
 internal data class PullRequestContentDto(
+    val id: String = "",
     val number: Int,
     val title: String,
     val url: String,
@@ -147,6 +148,27 @@ internal data class DraftContentDto(val title: String)
 
 @Serializable
 internal data class ProjectItemPayload(val projectV2Item: JsonObject? = null)
+
+@Serializable
+internal data class AddItemData(val addProjectV2ItemById: ItemPayload? = null)
+
+@Serializable
+internal data class AddDraftData(val addProjectV2DraftIssue: DraftPayload? = null)
+
+@Serializable
+internal data class ConvertDraftData(val convertProjectV2DraftIssueItemToIssue: ItemPayload? = null)
+
+@Serializable
+internal data class ItemPayload(val item: ProjectItemDto? = null)
+
+@Serializable
+internal data class DraftPayload(val projectItem: ProjectItemDto? = null)
+
+@Serializable
+internal data class ArchiveItemData(val archiveProjectV2Item: JsonObject? = null)
+
+@Serializable
+internal data class DeleteItemData(val deleteProjectV2Item: JsonObject? = null)
 
 @Serializable
 internal data class UpdateViewData(val updateProjectV2View: JsonObject? = null)
@@ -235,7 +257,7 @@ internal fun ProjectItemDto.toModel(): ProjectItem? {
             GitHubJson.decodeFromJsonElement<IssueRepositoryDto>(content).repository.nameWithOwner,
         )
         "PullRequest" -> GitHubJson.decodeFromJsonElement<PullRequestContentDto>(content).let {
-            ItemContent.PullRequestItem(it.number, it.title, it.url, it.state, it.isDraft, it.author?.toModel(), it.repository.nameWithOwner)
+            ItemContent.PullRequestItem(it.number, it.title, it.url, it.state, it.isDraft, it.author?.toModel(), it.repository.nameWithOwner, it.id)
         }
         "DraftIssue" -> ItemContent.DraftItem(GitHubJson.decodeFromJsonElement<DraftContentDto>(content).title)
         else -> return null

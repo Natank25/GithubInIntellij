@@ -91,7 +91,8 @@ class IssuesRepository(private val project: Project) {
         notifyChanged(repo, issue.number)
     }
 
-    private suspend fun repositoryId(repo: RepoCoordinates) = repositoryIds.getOrLoad(repo) { api(repo.server).repositoryId(repo) }
+    /** The repository's node id (for mutations that take one). */
+    suspend fun repositoryId(repo: RepoCoordinates) = repositoryIds.getOrLoad(repo) { api(repo.server).repositoryId(repo) }
 
     suspend fun createIssue(repo: RepoCoordinates, draft: IssueDraft): Issue {
         val repositoryId = repositoryId(repo)

@@ -98,6 +98,28 @@ class ProjectBoardViewModelTest {
         val updates = mutableListOf<Pair<String, ViewUpdate>>()
         var failUpdate: GitHubApiError? = null
         var badFilter: String? = null
+        val added = mutableListOf<String>()
+        val takenOut = mutableListOf<Pair<String, String>>()
+        var failItems: GitHubApiError? = null
+        var itemGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun addItem(projectId: String, contentId: String): ProjectItem {
+            failItems?.let { throw GitHubApiException(it) }
+            added += contentId
+            return ProjectItem("N", issue(9, "Found"))
+        }
+        override suspend fun addDraft(projectId: String, title: String, body: String?): ProjectItem {
+            added += "draft:$title:$body"
+            return ProjectItem("DR", ItemContent.DraftItem(title))
+        }
+        override suspend fun archiveItem(projectId: String, itemId: String) = takeOut("archive", itemId)
+        override suspend fun deleteItem(projectId: String, itemId: String) = takeOut("delete", itemId)
+        private suspend fun takeOut(what: String, itemId: String) {
+            itemGate?.await()
+            failItems?.let { throw GitHubApiException(it) }
+            takenOut += what to itemId
+        }
+        override suspend fun convertDraft(itemId: String) = ProjectItem(itemId, issue(10, "Write docs"))
 
         override suspend fun projects(refresh: Boolean) = listOf(roadmap, personal)
         override suspend fun fields(projectId: String, refresh: Boolean): List<ProjectField> =
@@ -344,6 +366,66 @@ class ProjectBoardViewModelTest {
         model.move("B", "done")
         assertEquals(GitHubApiError.MissingScopes(listOf("project")), failure.await())
         withTimeout(5_000) { model.state.first { s -> s.items.first { it.id == "B" }.optionId("F_status") == "doing" } }
+    }
+
+    @Test
+    fun `an added issue lands last, in the column it was added in`() {
+        val (model, source) = loaded()
+        model.addExisting("I_9", "doing")
+        val state = model.waitFor { s -> s.items.any { it.id == "N" } }
+        assertEquals("doing", state.items.last().optionId("F_status"))
+        assertEquals(listOf("I_9"), source.added)
+        assertEquals(listOf(Triple("N", "F_status", FieldValue.SingleSelect("doing"))), source.moves)
+    }
+
+    @Test
+    fun `a draft added without a column gets no value`() {
+        val (model, source) = loaded()
+        model.addDraft("Plan", null)
+        model.waitFor { s -> s.items.any { it.id == "DR" } }
+        assertEquals(listOf("draft:Plan:null"), source.added)
+        assertTrue(source.moves.isEmpty())
+    }
+
+    @Test
+    fun `a refused add is reported and adds nothing`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        source.failItems = GitHubApiError.MissingScopes(listOf("project"))
+        val failure = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { model.actionFailures.first() } }
+        model.addExisting("I_9", "doing")
+        assertEquals(ItemActionFailure(ItemAction.ADD, GitHubApiError.MissingScopes(listOf("project"))), failure.await())
+        assertEquals(items.map { it.id }, model.state.value.items.map { it.id })
+    }
+
+    @Test
+    fun `an archived item leaves at once and is sent`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        val gate = CompletableDeferred<Unit>()
+        source.itemGate = gate
+        model.archive("B")
+        assertEquals(listOf("A", "C", "D", "E"), model.state.value.items.map { it.id })
+        gate.complete(Unit)
+        withTimeout(5_000) { while (source.takenOut.isEmpty()) delay(10) }
+        assertEquals(listOf("archive" to "B"), source.takenOut)
+    }
+
+    @Test
+    fun `a refused remove puts the item back in its place and is reported`(): Unit = runBlocking {
+        val (model, source) = loaded()
+        source.failItems = GitHubApiError.MissingScopes(listOf("project"))
+        val failure = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { model.actionFailures.first() } }
+        model.remove("B")
+        assertEquals(ItemAction.REMOVE, failure.await().action)
+        model.waitFor { s -> s.items.map { it.id } == listOf("A", "B", "C", "D", "E") }
+    }
+
+    @Test
+    fun `a converted draft shows its issue`() {
+        val (model, _) = loaded()
+        model.convertDraft("C")
+        model.waitFor { s -> s.items.first { it.id == "C" }.content is ItemContent.IssueItem }
+        model.convertDraft("A")
+        assertEquals("only drafts are converted", 1, model.state.value.items.count { (it.content as? ItemContent.IssueItem)?.issue?.number == 10 })
     }
 
     @Test
