@@ -103,4 +103,31 @@ class MarkdownRendererTest {
         assertTrue(html, html.contains("<hr>"))
         assertFalse(html, Regex("<h\\d>").containsMatchIn(html))
     }
+
+    @Test
+    fun `fenced code goes through the highlighter, with its language and without the fence's line ends`() {
+        val seen = mutableListOf<Pair<String?, String>>()
+        val html = MarkdownRenderer.toHtml("```kotlin title\nval a = 1\n\nval b = 2\n```\n\n```\nplain\n```", "https://github.com/",
+            highlighter = { language, code -> seen += language to code; if (language == null) null else """<span style="color:#123abc">${code.length}</span>""" })
+        assertEquals(listOf("kotlin" to "val a = 1\n\nval b = 2", null to "plain"), seen)
+        assertTrue(html, html.contains("""<pre><code><span style="color:#123abc">20</span></code></pre>"""))
+        assertTrue(html, html.contains("<pre><code>plain</code></pre>"))
+    }
+
+    @Test
+    fun `code a highlighter refuses or fails on is shown escaped`() {
+        val html = MarkdownRenderer.toHtml("```js\n<b>x</b>\n```", "https://github.com/", highlighter = { _, _ -> error("broken") })
+        assertTrue(html, html.contains("&lt;b&gt;x&lt;/b&gt;"))
+    }
+
+    @Test
+    fun `only a plain color style survives`() {
+        val html = MarkdownRenderer.toHtml(
+            """<span style="color:#ff0000">red</span> <span style="color:red;background:url(http://x)">bad</span> <p style="color:#ff0000">p</p>""",
+            "https://github.com/")
+        assertTrue(html, html.contains("""<span style="color:#ff0000">red</span>"""))
+        assertTrue(html, html.contains("<span>bad</span>"))
+        assertFalse(html, html.contains("url("))
+        assertFalse(html, html.contains("<p style"))
+    }
 }

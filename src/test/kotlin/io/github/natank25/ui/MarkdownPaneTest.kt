@@ -1,18 +1,24 @@
 package io.github.natank25.ui
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import javax.swing.text.View
 import javax.swing.text.html.CSS
 import javax.swing.text.html.HTMLDocument
 
-/** The pane must style markdown on its own: without the look and feel's sheet (as here), nothing else does. */
-class MarkdownPaneTest {
-    private val pane = MarkdownPane("https://github.com/", onIssueLink = {}).apply {
-        setMarkdown("# Big\n\nplain **bold** *slanted*\n\n- dot\n\n1. one")
+/**
+ * The pane is the platform's HTML pane; it must still style bold, italics and list markers itself, since without
+ * the look and feel's sheet (as here) nothing else does.
+ */
+class MarkdownPaneTest : BasePlatformTestCase() {
+    private lateinit var pane: MarkdownPane
+    private val document get() = pane.document as HTMLDocument
+
+    override fun setUp() {
+        super.setUp()
+        pane = MarkdownPane("https://github.com/", onIssueLink = {}).apply {
+            setMarkdown("# Big\n\nplain **bold** *slanted*\n\n- dot\n\n1. one\n\n```xml\n<a href=\"x\">t</a>\n```")
+        }
     }
-    private val document = pane.document as HTMLDocument
 
     /** The font Swing paints [text] with: CSS is applied to the views, not to the document's elements. */
     private fun font(text: String): java.awt.Font {
@@ -28,23 +34,30 @@ class MarkdownPaneTest {
         return document.styleSheet.getFont(view.attributes)
     }
 
-    @Test
-    fun `bold and italic text are styled`() {
+    fun testBoldAndItalicTextAreStyled() {
         assertTrue(font("bold").isBold)
         assertTrue(font("slanted").isItalic)
         assertTrue(!font("plain").isBold)
     }
 
-    @Test
-    fun `headings are bigger and bold`() {
+    fun testHeadingsAreBiggerAndBold() {
         assertTrue(font("Big").isBold)
         assertTrue("${font("Big").size} vs ${font("plain").size}", font("Big").size > font("plain").size)
     }
 
-    @Test
-    fun `lists have markers`() {
+    fun testListsHaveMarkers() {
         val sheet = document.styleSheet
         assertEquals("disc", sheet.getRule("ul").getAttribute(CSS.Attribute.LIST_STYLE_TYPE)?.toString())
         assertEquals("decimal", sheet.getRule("ol").getAttribute(CSS.Attribute.LIST_STYLE_TYPE)?.toString())
+    }
+
+    fun testCodeBlocksAreColoredByTheIde() {
+        assertNotNull(IdeCodeHighlighter.find("xml"))
+        assertNotNull("by extension", IdeCodeHighlighter.find("HTM"))
+        assertNull(IdeCodeHighlighter.find("no-such-language"))
+        val code = IdeCodeHighlighter.highlight("xml", "<a href=\"x\">t</a>")!!
+        assertTrue(code, code.contains("&lt;"))
+        assertFalse("text is escaped", code.contains("<a "))
+        assertEquals("<a href=\"x\">t</a>", document.getText(0, document.length).lines().first { it.contains("href") }.trim())
     }
 }

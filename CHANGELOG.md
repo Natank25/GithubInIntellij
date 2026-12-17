@@ -136,6 +136,11 @@
 
 ### Changed
 
+- Issue and pull request descriptions, comments and review comments are rendered the way the IDE renders Markdown
+  (the platform's HTML pane, as in Quick Documentation and the bundled GitHub plugin): the IDE's fonts, code
+  blocks, quotes and spacing, and code blocks colored by the IDE's highlighting for their language (by name or file
+  extension: `kotlin`, `kt`, `js`, `yml`…). GitHub's HTML is still sanitized; only plain text colors pass.
+
 - Project board: switching the field used for columns no longer reloads the project, since every field's value
   is loaded once.
 - Project board: pull requests open in their tab instead of the browser.
