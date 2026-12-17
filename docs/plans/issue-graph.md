@@ -35,16 +35,6 @@ A server without these fields gets "This GitHub server has no sub-issues or issu
 - Tests: the API (paging, limit), `IssueGraph`, `IssueGraphView`, `IssueGraphLayout` (order of layers, no
   overlaps, cycles, anchors), the view model, the editor provider, painting the canvas and the tree.
 
-## Zooming with a trackpad
-
-- macOS: a pinch goes through the platform's gesture support to the scroll pane's `JBViewport`, which reads the
-  canvas's `Magnificator` (public `com.intellij.ui.components`), shows a live preview while the fingers move,
-  then calls `IssueGraphCanvas.magnify` and scrolls so the point under the fingers stays put.
-- Windows: precision touchpads send a pinch as Ctrl+wheel, which the canvas already zooms on.
-- Linux: the JetBrains Runtime reads no pinch gestures, neither on Wayland (no `zwp_pointer_gestures_v1`) nor on
-  X11, so none reach the IDE. The graph has Ctrl+= / Ctrl+- / Ctrl+0 (zoom in, out, actual size) so that gesture
-  tools such as Touchégg or libinput-gestures can map a pinch to them.
-
 ## Layout, second version (2026-12-18)
 
 The first, Sugiyama-style layout (layers for both relations, crossings reduced by barycenters) turned a real

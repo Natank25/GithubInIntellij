@@ -314,7 +314,6 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - The repository has no remote, on purpose: work stays local. The default branch is `main`. Don't push, open pull
   requests or wait for CI.
 - Use a feature branch for milestones and risky or experimental code (such as P5b on `collaborationTools`), so
-  `main` stays working and the work can be dropped by deleting the branch; the owner merges it into `main`. Commit
-  small doc changes and one-commit fixes directly to `main`.
+  `main` stays working and the work can be dropped by deleting the branch; the owner merges it into `main`.
 - Record user-visible changes under `## [Unreleased]` in `CHANGELOG.md`.
 - Don't commit `build/`, `.gradle/`, `.intellijPlatform/` or `.idea/` (all gitignored).

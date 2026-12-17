@@ -1,9 +1,7 @@
 package io.github.natank25.issues.graph
 
 import com.intellij.openapi.util.text.StringUtil
-import com.intellij.ui.ClientProperty
 import com.intellij.ui.JBColor
-import com.intellij.ui.components.Magnificator
 import com.intellij.ui.scale.JBUIScale
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
@@ -57,9 +55,6 @@ class IssueGraphCanvas(
     init {
         isOpaque = true
         isFocusable = true
-        // A trackpad pinch on macOS: the platform finds this through the scroll pane's viewport, shows a live preview
-        // while the fingers move, then zooms here and scrolls to keep the point under the fingers in place.
-        ClientProperty.put(this, Magnificator.CLIENT_PROPERTY_KEY, Magnificator { scale, at -> magnify(scale, at) })
         ToolTipManager.sharedInstance().registerComponent(this)
         val mouse = object : MouseAdapter() {
             private var dragStart: Point? = null
@@ -128,19 +123,6 @@ class IssueGraphCanvas(
     }
 
     fun setZoom(value: Double) = zoomAround(value, null)
-
-    /**
-     * Multiplies the zoom by [scale] without scrolling (the platform's pinch handling scrolls) and returns where
-     * [at], a point of this component, is after zooming.
-     */
-    internal fun magnify(scale: Double, at: Point): Point {
-        val before = zoom
-        zoom = (zoom * scale).coerceIn(MIN_ZOOM, MAX_ZOOM)
-        revalidate()
-        repaint()
-        val ratio = zoom / before
-        return Point((at.x * ratio).toInt(), (at.y * ratio).toInt())
-    }
 
     /** The zoom that shows the whole graph in [viewport], at most 100 %. */
     fun fitZoom(): Double {
