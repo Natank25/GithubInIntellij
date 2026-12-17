@@ -33,6 +33,8 @@ import io.github.natank25.api.model.MilestoneChange
 import io.github.natank25.issues.IssuesRepository
 import io.github.natank25.pullrequests.checkout.PullRequestCheckout
 import io.github.natank25.pullrequests.edit.PullRequestAvailability
+import io.github.natank25.pullrequests.edit.QueueAction
+import com.intellij.ui.InplaceButton
 import io.github.natank25.pullrequests.edit.PullRequestOperations
 import io.github.natank25.ui.ChooserPopups
 import io.github.natank25.ui.notifyFailure
@@ -48,6 +50,10 @@ import io.github.natank25.api.model.PullRequest
 import io.github.natank25.api.model.PullRequestDetail
 import io.github.natank25.api.model.PullRequestState
 import io.github.natank25.api.model.ReviewerState
+import io.github.natank25.api.model.Reviewer
+import io.github.natank25.api.model.PullRequestExtras
+import io.github.natank25.api.model.MergeQueueInfo
+import io.github.natank25.api.model.PullRequestStack
 import io.github.natank25.api.model.TimelineItem
 import io.github.natank25.issues.detail.CommentComposer
 import io.github.natank25.issues.detail.IssueEditorOpener
@@ -106,6 +112,23 @@ class PullRequestDetailPanel(
         override suspend fun deleteComment(commentId: String) = repository.deleteComment(repo, file.number, commentId)
         override suspend fun submitReview(pr: PullRequest, event: ReviewEvent, body: String) =
             repository.submitReview(repo, pr, event, body)
+        override suspend fun extras(detail: PullRequestDetail): PullRequestExtras {
+            val pr = detail.pullRequest
+            val stack = optional { repository.stack(repo, pr.baseRefName, pr.headRefName) }
+                ?.let { if (PullRequestAvailability.isSameRepository(detail, repo)) it else it.copy(above = emptyList()) }
+            val queue = if (pr.state == PullRequestState.OPEN) optional { repository.mergeQueue(repo, pr.number) } else null
+            return PullRequestExtras(stack, queue)
+        }
+        override suspend fun enqueue(detail: PullRequestDetail) = repository.enqueue(repo, detail.pullRequest, detail.headRefOid)
+        override suspend fun dequeue(pr: PullRequest) = repository.dequeue(repo, pr)
+        override suspend fun rerequestReview(pr: PullRequest, reviewer: Reviewer) = repository.rerequestReview(repo, pr, reviewer)
+
+        /** Older servers lack some of these fields: leave the part out. */
+        private suspend fun <T> optional(read: suspend () -> T): T? = try {
+            read()
+        } catch (_: GitHubApiException) {
+            null
+        }
     })
 
     private val views = TimelineViews(::newPane) { text -> MarkdownEditor(project, disposable, text) }
@@ -119,6 +142,7 @@ class PullRequestDetailPanel(
     private val composer = CommentComposer(project, disposable, reviewButtons, ::postComment)
     private val plainComposer = CommentComposer(project, disposable, onSubmit = ::postComment)
     private var rendered: PullRequestDetail? = null
+    private var renderedExtras: PullRequestExtras? = null
 
     internal val files = PullRequestFilesPanel(project, scope, repo, disposable)
 
@@ -155,6 +179,19 @@ class PullRequestDetailPanel(
         })
     }
 
+    /** The author asks reviewers again after changes; so may whoever may edit reviewers. */
+    private fun canRerequest(detail: PullRequestDetail) = detail.pullRequest.state == PullRequestState.OPEN &&
+        (detail.viewerIsAuthor || PullRequestAvailability.of(detail, repo).editMetadata)
+
+    /** Runs a change; a failure is notified. */
+    private fun change(action: suspend () -> io.github.natank25.api.GitHubApiError?) {
+        scope.launch {
+            action()?.let { error ->
+                withContext(Dispatchers.EDT) { notifyFailure(project, MyMessageBundle.message("pr.change.failed", file.number.toString()), error) }
+            }
+        }
+    }
+
     /** Only someone other than the author can approve or request changes, and only while it is open. */
     private fun canReview(detail: PullRequestDetail) = !detail.viewerIsAuthor && detail.pullRequest.state == PullRequestState.OPEN
 
@@ -164,14 +201,18 @@ class PullRequestDetailPanel(
             showPlaceholder(state)
             return
         }
-        if (detail != rendered) {
+        if (detail != rendered || state.extras != renderedExtras) {
+            val changed = detail != rendered
             rendered = detail
-            file.pullRequest = detail.pullRequest
-            FileEditorManagerEx.getInstanceEx(project).updateFilePresentation(file)
-            renderContent(detail)
+            renderedExtras = state.extras
+            renderContent(detail, state.extras)
             renderSidebar(detail)
-            showComposer(if (canReview(detail)) composer else plainComposer)
-            files.update(detail)
+            if (changed) {
+                file.pullRequest = detail.pullRequest
+                FileEditorManagerEx.getInstanceEx(project).updateFilePresentation(file)
+                showComposer(if (canReview(detail)) composer else plainComposer)
+                files.update(detail)
+            }
             if (tabs.parent !== this) {
                 remove(placeholder)
                 addToCenter(tabs)
@@ -218,12 +259,13 @@ class PullRequestDetailPanel(
         content.repaint()
     }
 
-    private fun renderContent(detail: PullRequestDetail) {
+    private fun renderContent(detail: PullRequestDetail, extras: PullRequestExtras?) {
         val pr = detail.pullRequest
         content.removeAll()
         errorBanner = null
         content.add(header(detail))
-        statusBox(detail)?.let(content::add)
+        extras?.stack?.takeIf { !it.isEmpty }?.let { content.add(stackRow(it)) }
+        statusBox(detail, extras?.mergeQueue)?.let(content::add)
         content.add(views.commentCard(pr.author, pr.createdAt, detail.bodyLastEditedAt, detail.body,
             MyMessageBundle.message("pr.detail.verb.opened"), TimelineViews.CommentActions(onSave = null, onDelete = null, url = pr.url)))
         for (item in detail.timeline) {
@@ -324,17 +366,38 @@ class PullRequestDetailPanel(
         return MyMessageBundle.message(key, state, pr.number, author, detail.commitCount, pr.baseRefName, pr.headLabel)
     }
 
-    /** Merge state, then the checks of the head commit, each with a link to its details, then what can be done. */
-    private fun statusBox(detail: PullRequestDetail): JComponent? {
+    /** "Stacked on #12 Title" and "#15 Title is stacked on this", each opening its tab. */
+    private fun stackRow(stack: PullRequestStack): JComponent = JPanel(VerticalLayout(JBUI.scale(2))).apply {
+        isOpaque = false
+        fun row(key: String, items: List<io.github.natank25.api.model.StackedPullRequest>) {
+            if (items.isEmpty()) return
+            add(JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
+                isOpaque = false
+                add(JBLabel(MyMessageBundle.message(key), AllIcons.Vcs.Branch, JBLabel.LEADING).apply { foreground = NamedColorUtil.getInactiveTextColor() })
+                items.forEach { item ->
+                    add(ActionLink(plainForSwing("#${item.number} ${item.title}")) { PullRequestEditorOpener.open(project, repo, item.number) }.apply {
+                        icon = GHInPlaceIcons.forPullRequest(PullRequestState.OPEN, item.isDraft)
+                    })
+                }
+            })
+        }
+        row("pr.stack.below", stack.below)
+        row("pr.stack.above", stack.above)
+    }
+
+    /** Merge state, the merge queue, then the checks of the head commit, each with a link to its details, then what can be done. */
+    private fun statusBox(detail: PullRequestDetail, queue: MergeQueueInfo?): JComponent? {
         val merge = PullRequestStatus.merge(detail)
+        val queueLine = PullRequestStatus.mergeQueue(queue)
         val checks = PullRequestStatus.checks(detail.checks)
-        val buttons = actionButtons(detail)
-        if (merge == null && checks == null && buttons == null) return null
+        val buttons = actionButtons(detail, queue)
+        if (merge == null && queueLine == null && checks == null && buttons == null) return null
         val box = JPanel(VerticalLayout(JBUI.scale(4))).apply {
             isOpaque = false
             border = JBUI.Borders.compound(JBUI.Borders.customLine(JBColor.border()), JBUI.Borders.empty(8, 10))
         }
         merge?.let { box.add(statusLabel(it)) }
+        queueLine?.let { box.add(statusLabel(it)) }
         checks?.let { box.add(statusLabel(it)) }
         PullRequestStatus.sortedChecks(detail.checks).forEach { box.add(checkRow(it)) }
         buttons?.let(box::add)
@@ -342,8 +405,9 @@ class PullRequestDetailPanel(
     }
 
     /** Merge, Ready for Review, Update Branch, Delete Branch, Close / Reopen and Convert to Draft, as allowed. */
-    private fun actionButtons(detail: PullRequestDetail): JComponent? {
+    private fun actionButtons(detail: PullRequestDetail, queue: MergeQueueInfo?): JComponent? {
         val can = PullRequestAvailability.of(detail, repo)
+        val queueAction = PullRequestAvailability.queueAction(detail, repo, queue)
         val pr = detail.pullRequest
         val row = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
             isOpaque = false
@@ -356,7 +420,11 @@ class PullRequestDetailPanel(
                 addActionListener { onClick(this) }
             })
         }
-        if (can.merge) button("pr.action.merge", primary = true) { PullRequestOperations.merge(project, repo, detail) }
+        when (queueAction) {
+            QueueAction.ENQUEUE -> button("pr.action.enqueue", primary = true) { change { viewModel.enqueue() } }
+            QueueAction.DEQUEUE -> button("pr.action.dequeue") { change { viewModel.dequeue() } }
+            null -> if (can.merge && queue?.enabled != true) button("pr.action.merge", primary = true) { PullRequestOperations.merge(project, repo, detail) }
+        }
         if (can.markReady) button("pr.action.ready", primary = true) {
             PullRequestOperations.launch(project, pr.number) { setDraft(repo, pr, false) }
         }
@@ -429,13 +497,17 @@ class PullRequestDetailPanel(
             }
         })
         fun none() = sidebar.add(JBLabel(MyMessageBundle.message("issue.detail.sidebar.none")).apply { foreground = NamedColorUtil.getInactiveTextColor() })
-        fun person(login: String, avatarUrl: String?, stateIcon: Icon? = null, tooltip: String? = null) {
+        fun person(login: String, avatarUrl: String?, stateIcon: Icon? = null, tooltip: String? = null, rerequest: (() -> Unit)? = null) {
             val label = JBLabel(plainForSwing(login))
             avatarUrl?.let { label.icon = service<AvatarCache>().icon(it, 20) { label.repaint() } }
             val row = BorderLayoutPanel().apply {
                 isOpaque = false
                 addToCenter(label)
-                stateIcon?.let { addToRight(JBLabel(it).apply { toolTipText = tooltip }) }
+                addToRight(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(4), 0)).apply {
+                    isOpaque = false
+                    rerequest?.let { add(InplaceButton(MyMessageBundle.message("pr.detail.reviewer.rerequest"), AllIcons.Actions.Refresh) { it() }) }
+                    stateIcon?.let { add(JBLabel(it).apply { toolTipText = tooltip }) }
+                })
             }
             sidebar.add(row)
         }
@@ -449,7 +521,10 @@ class PullRequestDetailPanel(
                 ReviewerState.CHANGES_REQUESTED -> AllIcons.RunConfigurations.TestState.Red2 to MyMessageBundle.message("pr.review.changes.requested")
                 ReviewerState.COMMENTED -> AllIcons.General.Balloon to views.reviewVerb(io.github.natank25.api.model.ReviewState.COMMENTED)
             }
-            person(reviewer.name, reviewer.avatarUrl, icon, text)
+            val rerequest = if (reviewer.state != ReviewerState.REQUESTED && reviewer.id != null && canRerequest(detail)) {
+                { change { viewModel.rerequestReview(reviewer) } }
+            } else null
+            person(reviewer.name, reviewer.avatarUrl, icon, text, rerequest)
         }
         section(MyMessageBundle.message("filter.assignee")) { editAssignees(it, pr) }
         if (pr.assignees.isEmpty()) none()

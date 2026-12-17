@@ -1,0 +1,9 @@
+query PullRequestMergeQueue($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      isMergeQueueEnabled
+      isInMergeQueue
+      mergeQueueEntry { position state }
+    }
+  }
+}

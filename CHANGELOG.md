@@ -6,6 +6,11 @@
 
 ### Added
 
+- Pull requests: stacks ("Stacked on #12", "Stacked on this: #15" in the tab, and New Pull Request offers the
+  branch of your open pull request that the current branch sits on as the base); "Re-request review" next to
+  reviewers who already reviewed; the merge queue ("Add to Merge Queue" instead of Merge where the branch uses one,
+  the position in the queue, "Remove from Merge Queue").
+
 - Sub-issues and dependencies in the issue tab and the Current Issue window: the parent issue, sub-issues with
   progress ("1 of 3 done"), "Blocked by" and "Blocking", each opening its tab; add or remove sub-issues and
   blocking issues from a search of the repository's issues.

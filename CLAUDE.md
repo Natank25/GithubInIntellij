@@ -113,7 +113,9 @@ Packages:
 - `pullrequests/detail/`: one pull request per editor tab, like issues: `PullRequestVirtualFile` (from the
   `PullRequestFiles` service; open with `PullRequestEditorOpener`), `PullRequestFileEditorProvider`,
   `PullRequestDetailViewModel`, `PullRequestDetailPanel` (reuses the issue view's `TimelineViews` and
-  `CommentComposer`), `PullRequestStatus` (merge and checks lines), `NumberLinks` (`#N` to the issue or PR tab).
+  `CommentComposer`; the stack and merge queue from `api/PullRequestExtrasApi`, read after the pull request since
+  older servers lack them), `PullRequestStatus` (merge, merge queue and checks lines), `NumberLinks` (`#N` to the
+  issue or PR tab).
   Pull request events are `TimelineItem` subtypes, parsed in `api/PullRequestDetailDtos`.
 - `pullrequests/edit/`: changing a pull request: `PullRequestOptions` (`MergeOptions`: allowed methods, the
   remembered one, default titles; `PullRequestAvailability`: which buttons the tab shows, from permissions and
@@ -131,7 +133,7 @@ Packages:
   branch popup and the Git menu), a tab: `NewPullRequestFile` (virtual file per repository, provider, editor,
   action), `NewPullRequestPanel`, `PullRequestPrefill` (`PullRequestPrefill` title and body rules, `PullRequestText`
   re-filling only untouched text, `BranchGitOutput` git output parsing, `HeadState` warnings and the head name,
-  `owner:branch` for forks).
+  `owner:branch` for forks; `StackedBase`: the open pull request the branch sits on, offered as the base).
 - `pullrequests/review/`: code review. `PullRequestChangesLoader` (fetch `refs/pull/N/head` and the base branch
   when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
   fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the

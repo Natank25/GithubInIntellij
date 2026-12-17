@@ -50,6 +50,17 @@ class PullRequestTabTest : BasePlatformTestCase() {
         assertNull("nothing to merge once merged", PullRequestStatus.merge(detail(state = PullRequestState.MERGED)))
     }
 
+    fun testMergeQueueStatus() {
+        assertNull(PullRequestStatus.mergeQueue(null))
+        val queue = io.github.natank25.api.model.MergeQueueInfo(enabled = false, inQueue = false, position = null, state = null)
+        assertNull(PullRequestStatus.mergeQueue(queue))
+        assertEquals("This branch uses a merge queue", PullRequestStatus.mergeQueue(queue.copy(enabled = true))?.text)
+        val queued = PullRequestStatus.mergeQueue(queue.copy(enabled = true, inQueue = true, position = 2, state = "AWAITING_CHECKS"))
+        assertEquals("In the merge queue, position 2: waiting for checks", queued?.text)
+        assertEquals(Level.WARNING, queued?.level)
+        assertEquals(Level.ERROR, PullRequestStatus.mergeQueue(queue.copy(enabled = true, inQueue = true, state = "UNMERGEABLE"))?.level)
+    }
+
     fun testChecksSummary() {
         assertNull(PullRequestStatus.checks(emptyList()))
         val checks = listOf(

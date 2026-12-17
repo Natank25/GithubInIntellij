@@ -2,6 +2,7 @@ package io.github.natank25.pullrequests.edit
 
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.Mergeable
+import io.github.natank25.api.model.MergeQueueInfo
 import io.github.natank25.api.model.MergeMethod
 import io.github.natank25.api.model.PullRequest
 import io.github.natank25.api.model.PullRequestDetail
@@ -56,8 +57,23 @@ data class PullRequestAvailability(
             )
         }
 
+        /**
+         * What the merge queue offers instead of Merge: to add the pull request when the base branch uses a queue and
+         * it could be merged, to remove it when it is in the queue (its author or a writer); null otherwise.
+         */
+        fun queueAction(detail: PullRequestDetail, repo: RepoCoordinates, queue: MergeQueueInfo?): QueueAction? {
+            if (queue == null || !queue.enabled || detail.pullRequest.state != PullRequestState.OPEN) return null
+            return when {
+                queue.inQueue -> QueueAction.DEQUEUE.takeIf { detail.repositorySettings.viewerCanWrite || detail.viewerIsAuthor }
+                of(detail, repo).merge -> QueueAction.ENQUEUE
+                else -> null
+            }
+        }
+
         /** Whether the head branch lives in [repo] itself, not in a fork. */
         fun isSameRepository(detail: PullRequestDetail, repo: RepoCoordinates): Boolean =
             detail.headRepository?.nameWithOwner?.equals(repo.fullName, ignoreCase = true) == true
     }
 }
+
+enum class QueueAction { ENQUEUE, DEQUEUE }

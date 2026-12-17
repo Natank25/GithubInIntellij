@@ -19,6 +19,7 @@ import com.intellij.ui.ColoredListCellRenderer
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.ActionLink
+import io.github.natank25.ui.GHInPlaceIcons
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPanelWithEmptyText
@@ -93,6 +94,14 @@ class NewPullRequestPanel(
     private val baseCombo = ComboBox<String>()
     private val templateCombo = ComboBox<PullRequestTemplate?>()
     private val headLabel = JBLabel()
+    /** The head branch of the pull request the checked-out branch sits on, once found. */
+    private var stackedHead: String? = null
+
+    /** "On top of #12 …: Use 'feature-a' as Base", for a stacked branch. */
+    private val stackHint = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
+        isOpaque = false
+        isVisible = false
+    }
     private val warnings = JPanel(VerticalLayout(JBUI.scale(2))).apply { isOpaque = false }
     private val titleField = JBTextField()
     private val bodyEditor = MarkdownEditor(project, disposable, initialText = "", fileName = "pull-request.md")
@@ -131,7 +140,10 @@ class NewPullRequestPanel(
                 if (!updatingFields) text.body = bodyEditor.text
             }
         })
-        baseCombo.addActionListener { if (!updatingFields) headChanges.update { it + 1 } }
+        baseCombo.addActionListener {
+            stackHint.isVisible = stackedHead != null && baseCombo.item != stackedHead
+            if (!updatingFields) headChanges.update { it + 1 }
+        }
         templateCombo.addActionListener { if (!updatingFields) refill() }
         templateCombo.renderer = object : ColoredListCellRenderer<PullRequestTemplate?>() {
             override fun customizeCellRenderer(list: JList<out PullRequestTemplate?>, value: PullRequestTemplate?, index: Int, selected: Boolean, hasFocus: Boolean) {
@@ -177,6 +189,7 @@ class NewPullRequestPanel(
             revalidate()
             repaint()
         }
+        scope.launch { suggestStackedBase(gitRepo, remote) }
         headChanges.collectLatest {
             val state = withContext(Dispatchers.IO) { headState(gitRepo, remote.name) }
             withContext(Dispatchers.EDT) {
@@ -190,6 +203,7 @@ class NewPullRequestPanel(
     private fun form(info: PullRequestCreateInfo): JComponent {
         val content = panel {
             row(MyMessageBundle.message("pr.create.base")) { cell(baseCombo) }
+            row("") { cell(stackHint) }
             row(MyMessageBundle.message("pr.create.head")) { cell(headLabel) }
             row("") { cell(warnings).align(AlignX.FILL) }
             if (info.templates.size > 1) row(MyMessageBundle.message("issue.create.template")) { cell(templateCombo) }
@@ -212,6 +226,30 @@ class NewPullRequestPanel(
         }
         return JBScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER)
             .apply { border = JBUI.Borders.empty() }
+    }
+
+    /** Offers the branch of the viewer's open pull request that the checked-out branch sits on as the base. */
+    private suspend fun suggestStackedBase(gitRepo: GitRepository, remote: git4idea.repo.GitRemote) {
+        val pullRequests = try {
+            repository.searchPullRequests(repo, StackedBase.searchQuery(repo)).items
+        } catch (_: GitHubApiException) {
+            return
+        }
+        val remoteBranches = gitRepo.branches.remoteBranches.filter { it.remote == remote }.map { it.nameForRemoteOperations }.toSet()
+        val below = withContext(Dispatchers.IO) {
+            StackedBase.find(GitCliRunner(project, gitRepo, remote), remote.name, gitRepo.currentBranchName, remoteBranches, pullRequests)
+        } ?: return
+        withContext(Dispatchers.EDT) {
+            stackedHead = below.headRefName
+            stackHint.removeAll()
+            stackHint.add(JBLabel(plainForSwing(MyMessageBundle.message("pr.create.stacked", below.number.toString(), below.title)),
+                GHInPlaceIcons.forPullRequest(below.state, below.isDraft), JBLabel.LEADING))
+            stackHint.add(ActionLink(plainForSwing(MyMessageBundle.message("pr.create.stacked.use", below.headRefName))) {
+                baseCombo.selectedItem = below.headRefName
+            })
+            stackHint.isVisible = baseCombo.item != below.headRefName
+            stackHint.revalidate()
+        }
     }
 
     /** Reads the checked-out branch: its upstream, how far it is from it, and its commits not on the base. */

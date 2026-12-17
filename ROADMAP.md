@@ -38,10 +38,11 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   requests, my open pull requests and my assigned issues in every repository.
 - **Sub-issues and dependencies** ([plan](docs/plans/sub-issues.md)): parent, sub-issues with progress, "blocked
   by" and "blocking" in the issue tab and the Current Issue window, with adding and removing.
+- **More for pull requests** ([plan](docs/plans/pull-requests-more.md)): stacks in the tab and as New Pull
+  Request's base, re-requesting a review, the merge queue.
 
 ## 1. Filling gaps (next)
 
-- **More for pull requests:** support stacked PRs, re-request a review, the merge queue where the repository uses it.
 - **Run a workflow by hand** (`workflow_dispatch`) from the GitHub Actions window, with a form for its inputs.
 - **Releases:** browse them, and draft one with notes from the pull requests merged since the last tag.
 
