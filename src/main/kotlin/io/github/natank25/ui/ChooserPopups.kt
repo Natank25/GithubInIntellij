@@ -6,6 +6,7 @@ import com.intellij.openapi.ui.popup.LightweightWindowEvent
 import com.intellij.ui.CheckBoxList
 import com.intellij.ui.ColoredListCellRenderer
 import com.intellij.ui.ListSpeedSearch
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import javax.swing.Icon
@@ -14,10 +15,18 @@ import javax.swing.JList
 
 object ChooserPopups {
     /**
-     * A popup with one checkbox per item, under [owner]. [onDone] gets the checked items when the popup closes,
-     * and is not called when nothing changed.
+     * A popup with one checkbox per item, under [owner] (or at [at]). [onDone] gets the checked items when the popup
+     * closes, and is not called when nothing changed.
      */
-    fun <T : Any> multiSelect(owner: JComponent, title: String, items: List<T>, selected: Set<T>, text: (T) -> String, onDone: (Set<T>) -> Unit) {
+    fun <T : Any> multiSelect(
+        owner: JComponent,
+        title: String,
+        items: List<T>,
+        selected: Set<T>,
+        text: (T) -> String,
+        at: RelativePoint? = null,
+        onDone: (Set<T>) -> Unit,
+    ) {
         val list = CheckBoxList<T>()
         items.forEach { list.addItem(it, text(it), it in selected) }
         ListSpeedSearch.installOn(list) { checkBox -> checkBox.text }
@@ -35,11 +44,19 @@ object ChooserPopups {
                 }
             })
             .createPopup()
-            .showUnderneathOf(owner)
+            .let { if (at != null) it.show(at) else it.showUnderneathOf(owner) }
     }
 
-    /** A list popup under [owner]; [onChosen] gets the picked item. */
-    fun <T : Any> singleSelect(owner: JComponent, title: String, items: List<T>, text: (T) -> String, icon: (T) -> Icon? = { null }, onChosen: (T) -> Unit) {
+    /** A list popup under [owner] (or at [at]); [onChosen] gets the picked item. */
+    fun <T : Any> singleSelect(
+        owner: JComponent,
+        title: String,
+        items: List<T>,
+        text: (T) -> String,
+        icon: (T) -> Icon? = { null },
+        at: RelativePoint? = null,
+        onChosen: (T) -> Unit,
+    ) {
         JBPopupFactory.getInstance()
             .createPopupChooserBuilder(items)
             .setTitle(title)
@@ -53,6 +70,6 @@ object ChooserPopups {
             .setNamerForFiltering(text)
             .setItemChosenCallback(onChosen)
             .createPopup()
-            .showUnderneathOf(owner)
+            .let { if (at != null) it.show(at) else it.showUnderneathOf(owner) }
     }
 }

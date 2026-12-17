@@ -13,6 +13,7 @@ import com.intellij.openapi.project.DumbAwareToggleAction
 import com.intellij.ui.ColoredTableCellRenderer
 import com.intellij.ui.PopupHandler
 import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.TableView
 import com.intellij.util.ui.ColorIcon
@@ -26,6 +27,7 @@ import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.projects.board.BoardState.Companion.numberOf
 import io.github.natank25.projects.board.BoardState.Companion.repositoryOf
 import io.github.natank25.ui.DateFormats
+import java.awt.Point
 import java.awt.event.ActionEvent
 import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
@@ -57,6 +59,7 @@ internal class ProjectTableView(
     private val onOpen: (ProjectItem) -> Unit,
     private val onColumnsChanged: (List<String>?) -> Unit,
     private val onSort: (String) -> Unit,
+    private val onValue: (ProjectItem, ProjectField, FieldValue?) -> Unit,
     rowPopup: ActionGroup,
     popupPlace: String,
 ) {
@@ -93,9 +96,29 @@ internal class ProjectTableView(
                 if (!SwingUtilities.isLeftMouseButton(e)) return
                 when (val row = table.selectedObject) {
                     is TableRow.Group -> toggle(row)
-                    is TableRow.Item -> if (e.clickCount == 2) onOpen(row.item)
+                    is TableRow.Item -> if (e.clickCount == 2) {
+                        // Double-click edits a value of the project's own fields, and opens the item elsewhere.
+                        val column = table.columnAtPoint(e.point)
+                        if (column >= 0 && FieldEditing.isEditable(fieldAt(column))) edit(row.item, column) else onOpen(row.item)
+                    }
                     null -> Unit
                 }
+            }
+        })
+        table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), EDIT)
+        table.actionMap.put(EDIT, object : AbstractAction() {
+            override fun actionPerformed(e: ActionEvent) {
+                val item = selectedItem() ?: return
+                val column = currentColumn() ?: return
+                if (FieldEditing.isEditable(fieldAt(column))) edit(item, column)
+            }
+        })
+        table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0), CLEAR)
+        table.actionMap.put(CLEAR, object : AbstractAction() {
+            override fun actionPerformed(e: ActionEvent) {
+                val item = selectedItem() ?: return
+                val field = currentColumn()?.let(::fieldAt)?.takeIf(FieldEditing::isEditable) ?: return
+                if (item.values[field.id] != null) onValue(item, field, null)
             }
         })
         table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), OPEN)
@@ -167,6 +190,18 @@ internal class ProjectTableView(
     }
 
     private fun selectedItem(): ProjectItem? = (table.selectedObject as? TableRow.Item)?.item
+
+    private fun fieldAt(viewColumn: Int): ProjectField = shown[table.columnModel.getColumn(viewColumn).modelIndex]
+
+    /** The column last clicked or moved to with the arrow keys. */
+    private fun currentColumn(): Int? = table.columnModel.selectionModel.leadSelectionIndex.takeIf { it in 0 until table.columnCount }
+
+    /** The field's editor, just under the cell. */
+    private fun edit(item: ProjectItem, viewColumn: Int) {
+        val field = fieldAt(viewColumn)
+        val rect = table.getCellRect(table.selectedRow, viewColumn, true)
+        FieldEditorPopups.edit(item, field, table, RelativePoint(table, Point(rect.x, rect.y + rect.height))) { onValue(item, field, it) }
+    }
 
     private fun columnsDragged() {
         saveWidths()
@@ -286,6 +321,8 @@ internal class ProjectTableView(
 
     private companion object {
         const val OPEN = "GHInPlace.ProjectTable.Open"
+        const val EDIT = "GHInPlace.ProjectTable.Edit"
+        const val CLEAR = "GHInPlace.ProjectTable.Clear"
         const val WIDTHS_KEY = "io.github.natank25.board.widths"
         const val TITLE_WIDTH = 380
         const val COLUMN_WIDTH = 140

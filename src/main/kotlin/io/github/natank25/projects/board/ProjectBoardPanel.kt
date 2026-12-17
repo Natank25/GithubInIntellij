@@ -137,6 +137,11 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private var columnKey: List<String> = emptyList()
     private val columnViews = mutableListOf<ColumnView>()
     private var selectedItemId: String? = null
+    private val details = ItemDetailsPanel(
+        onOpen = ::open,
+        onClose = { selectItem(null) },
+        onChange = { item, field, value -> viewModel?.setValue(item.id, field.id, value) },
+    )
     private val tableView = ProjectTableView(
         properties,
         homeRepository = { repo?.fullName },
@@ -144,6 +149,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         onOpen = ::open,
         onColumnsChanged = { viewModel?.setTableColumns(it) },
         onSort = { viewModel?.toggleSort(it) },
+        onValue = { item, field, value -> viewModel?.setValue(item.id, field.id, value) },
         rowPopup = popupGroup(),
         popupPlace = POPUP_PLACE,
     )
@@ -152,8 +158,12 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
 
     init {
         addToTop(projectRow())
-        center.add(JBScrollPane(columnsPanel, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED)
-            .apply { border = JBUI.Borders.empty() }, BOARD)
+        center.add(BorderLayoutPanel().apply {
+            addToCenter(JBScrollPane(columnsPanel, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED)
+                .apply { border = JBUI.Borders.empty() })
+            addToRight(details.component)
+        }, BOARD)
+        details.component.isVisible = false
         center.add(tableView.component, TABLE)
         center.add(message, MESSAGE)
         viewPanel.addToTop(viewRow())
@@ -304,6 +314,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             state.field == null -> showMessage(MyMessageBundle.message("board.no.field"))
             else -> {
                 renderColumns(state)
+                showDetails()
                 cards.show(center, BOARD)
             }
         }
@@ -382,6 +393,32 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         if (columns.none { column -> column.items.any { it.id == selectedItemId } }) selectedItemId = null
     }
 
+    /** Selects the card (null: none) and shows it in the details panel. */
+    private fun selectItem(itemId: String?) {
+        selectedItemId = itemId
+        if (itemId == null) columnViews.forEach { it.list.clearSelection() }
+        showDetails()
+    }
+
+    private fun showDetails() {
+        val state = viewModel?.state?.value
+        val item = selectedItem()
+        val visible = item != null && state?.layout == ProjectLayout.BOARD
+        if (visible) details.show(item, state.fields.filter(FieldEditing::isEditable))
+        if (details.component.isVisible != visible) {
+            details.component.isVisible = visible
+            details.component.parent?.revalidate()
+        }
+    }
+
+    /** The view's visible fields that a card shows under its title: the project's own fields but the columns' one. */
+    private fun cardFields(): List<ProjectField> {
+        val state = viewModel?.state?.value ?: return emptyList()
+        val byId = state.fields.associateBy { it.id }
+        return state.settings?.columns.orEmpty().mapNotNull { byId[it] }
+            .filter { FieldEditing.isEditable(it) && it.id != state.field?.id }.take(MAX_CARD_FIELDS)
+    }
+
     private fun selectedItem(): ProjectItem? =
         selectedItemId?.let { id -> viewModel?.state?.value?.items?.firstOrNull { it.id == id } }
 
@@ -412,7 +449,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         private val count = JBLabel().apply { foreground = NamedColorUtil.getInactiveTextColor() }
         private val transfer = CardTransferHandler(this)
         val list = JBList(model).apply {
-            cellRenderer = BoardCardRenderer({ repo?.fullName }, { JBUI.scale(COLUMN_WIDTH) })
+            cellRenderer = BoardCardRenderer({ repo?.fullName }, { JBUI.scale(COLUMN_WIDTH) }, ::cardFields)
             selectionMode = ListSelectionModel.SINGLE_SELECTION
             dragEnabled = true
             dropMode = DropMode.ON
@@ -449,8 +486,8 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             list.addListSelectionListener { event ->
                 if (event.valueIsAdjusting) return@addListSelectionListener
                 val value = list.selectedValue ?: return@addListSelectionListener
-                selectedItemId = value.id
                 columnViews.filter { it !== this }.forEach { it.list.clearSelection() }
+                selectItem(value.id)
             }
             list.addMouseListener(object : MouseAdapter() {
                 override fun mousePressed(e: MouseEvent) {
@@ -592,6 +629,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         const val MESSAGE = "message"
         const val COLUMN_WIDTH = 280
         const val COLUMN_GAP = 10
+        const val MAX_CARD_FIELDS = 3
         const val POPUP_PLACE = "GHInPlace.ProjectBoard.Popup"
         const val ONLY_REPOSITORY_KEY = "io.github.natank25.board.onlyRepository"
         val ITEM_FLAVOR = DataFlavor(DataFlavor.javaJVMLocalObjectMimeType + ";class=java.lang.String", "GitHub project item")

@@ -10,11 +10,16 @@ import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
+import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ItemContent
+import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.OptionColor
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.PullRequestState
+import io.github.natank25.ui.DateFormats
 import io.github.natank25.ui.GHInPlaceIcons
+import io.github.natank25.ui.plainForSwing
+import com.intellij.util.ui.ColorIcon
 import io.github.natank25.ui.LabelChips
 import java.awt.Color
 import java.awt.Component
@@ -45,7 +50,11 @@ fun ProjectItem.icon(): Icon = when (val content = content) {
  * A card: "owner/repo #12" (repository only when it isn't [homeRepository]), the wrapped title, then labels and
  * assignees. Plain components, no HTML, so GitHub text needs no escaping.
  */
-class BoardCardRenderer(private val homeRepository: () -> String?, private val cardWidth: () -> Int) : ListCellRenderer<ProjectItem> {
+class BoardCardRenderer(
+    private val homeRepository: () -> String?,
+    private val cardWidth: () -> Int,
+    private val fields: () -> List<ProjectField> = { emptyList() },
+) : ListCellRenderer<ProjectItem> {
     private val heading = JBLabel().apply { font = JBUI.Fonts.smallFont() }
     private val title = JBTextArea().apply {
         lineWrap = true
@@ -57,12 +66,16 @@ class BoardCardRenderer(private val homeRepository: () -> String?, private val c
     }
     private val chips = LabelChips(maxChips = 4)
     private val people = JBLabel().apply { font = JBUI.Fonts.smallFont() }
+
+    /** One line per field the view shows on cards ("Estimate: 3"); only filled ones are visible. */
+    private val fieldLines = List(MAX_FIELDS) { JBLabel().apply { font = JBUI.Fonts.smallFont() } }
     private val body = JPanel(VerticalLayout(JBUI.scale(3))).apply {
         isOpaque = false
         add(heading)
         add(title)
         add(chips)
         add(people)
+        fieldLines.forEach(::add)
     }
     private val card = BorderLayoutPanel().apply {
         addToCenter(body)
@@ -93,11 +106,30 @@ class BoardCardRenderer(private val homeRepository: () -> String?, private val c
         people.text = logins.joinToString(" ") { "@$it" }
         people.foreground = secondary
         people.isVisible = logins.isNotEmpty()
+        val shown = fields().mapNotNull { field ->
+            ProjectTable.text(value, field, DateFormats.texts).takeIf { it.isNotEmpty() }?.let { field to it }
+        }
+        fieldLines.forEachIndexed { i, line ->
+            val (field, text) = shown.getOrNull(i) ?: run {
+                line.isVisible = false
+                return@forEachIndexed
+            }
+            line.text = plainForSwing("${field.name}: $text")
+            line.icon = ((value.values[field.id] as? FieldValue.SingleSelect)?.optionId)
+                ?.let { id -> (field as? ProjectField.SingleSelect)?.options?.firstOrNull { it.id == id } }
+                ?.let { ColorIcon(JBUI.scale(8), it.color.toColor()) }
+            line.foreground = secondary
+            line.isVisible = true
+        }
         card.background = if (selected) UIUtil.getListSelectionBackground(list.hasFocus()) else UIUtil.getListBackground()
         // Fix the text area's width so its preferred height counts the wrapped lines.
         val textWidth = (cardWidth() - JBUI.scale(2 * 4 + 2 * 8 + 2)).coerceAtLeast(JBUI.scale(80))
         title.setSize(textWidth, Short.MAX_VALUE.toInt())
         return outer
+    }
+
+    private companion object {
+        const val MAX_FIELDS = 3
     }
 
     private fun headingText(content: ItemContent): String {

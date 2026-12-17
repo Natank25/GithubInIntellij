@@ -147,7 +147,9 @@ Packages:
   `ProjectViews` (`ViewSettings`, `LocalViewSettings` for what GitHub can't store, what Save sends),
   `ProjectBoardPanel` (Swing: view tabs, filter, drag and drop, "Move to" menu), `BoardCardRenderer`, and the
   table layout: `ProjectTable` (columns, cell texts, sorting, grouping; no Swing) and `ProjectTableView`
-  (`TableView` with group rows, header menu and sorting, widths remembered per project).
+  (`TableView` with group rows, header menu and sorting, widths remembered per project). Editing values:
+  `FieldEditing` (what can be edited, parsing typed numbers and dates; no Swing), `FieldEditorPopups` (the editors,
+  shared by the table and `ItemDetailsPanel`, the board's panel for the selected card).
 - `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (the IDE's Markdown editor with
   preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),

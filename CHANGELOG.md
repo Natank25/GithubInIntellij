@@ -11,6 +11,10 @@
   shown as a table. The view's filter, in GitHub's syntax, decides which items load. Changing the layout, filter,
   columns (header menu, dragging), grouping or sorting (click a header) marks the view as changed: "Save" writes the
   filter, layout and columns to GitHub and keeps the rest in the IDE, "Discard" goes back.
+- Project tab: edit an item's text, number, date, option, multi-select and iteration values. In the table,
+  double-click a value (or press F2), Delete clears it; on the board, a panel next to the columns shows the selected
+  card's values, click one to change it. Cards show the view's visible fields. Changes show at once and go back,
+  with a notification, if GitHub refuses.
 - "New Pull Request…" (pull request list toolbar, Git branch popup, Git menu) opens a tab for the checked-out
   branch: base branch (the default one first), title and description pre-filled from the single commit or the
   branch name, the repository's pull request template and "Closes #N" for the branch's issue, draft, reviewers,

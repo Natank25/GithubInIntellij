@@ -129,6 +129,14 @@ Written (2026-12-17) on the `g3` branch, waiting for a manual check in `runIde`.
 
 ## G4: editing fields
 
+Written (2026-12-17) on the `g4` branch, waiting for a manual check in `runIde`. Differences from the plan below:
+- The editors are popups (`FieldEditorPopups`) rather than in-cell editors, so the table and the board's details
+  panel share them: a text field for text, numbers and dates (validated; Enter saves, empty clears), a list for
+  options and iterations (with "None"), checkboxes for multi-select fields (added in G1).
+- In the table: double-click a value (or F2) to edit it, Delete to clear it; double-click elsewhere opens the item.
+- Dates are typed as year-month-day: the platform has no public date picker.
+- Cards show the board view's visible fields (GitHub's own cards do the same), up to three, instead of chosen ones.
+
 - In the table: inline editors per type: a text field, a number field (validated), a date field (ISO date,
   validated; a calendar popup if a public platform date picker exists, otherwise text only), a combo box of
   options, a combo box of iterations (current and upcoming first, then completed). Delete clears a value.
