@@ -10,6 +10,10 @@
   used is preselected; editable commit title and message; optionally deletes the branch), Ready for Review,
   Convert to Draft, Close and Reopen, in the list's right-click menu and as buttons in the pull request tab, which
   also offers Update Branch (merge or rebase) when the branch is behind and Delete Branch once merged or closed
+- Review mode: on a branch checked out for a pull request, the files it changed show its conversations and the
+  gutter's "+" in their normal editor tabs, staying on their lines while you edit; comments go on lines of the
+  pull request's diff you haven't changed. Switched with "Review: On/Off" in the status bar or the "Review Mode"
+  action
 - "Check Out" a pull request (list menu and tab): fetches it, then checks out its branch (tracking it when it is
   in this repository; a fork's becomes `pr/N`, pattern in Settings > Tools > GH InPlace > Issues), reusing and
   fast-forwarding a local branch that already has it

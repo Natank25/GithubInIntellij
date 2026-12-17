@@ -20,7 +20,8 @@ Issues). GitHub Projects has started with a board (one column per option of a si
 Status, cards moved by drag and drop). Pull requests are in progress, in milestones P1 to P5 planned in
 `docs/plans/pull-requests.md`; P1 (the "GitHub Pull Requests" tool window) and P2 (the pull request tab, with
 approve / request changes) are done, P3 (actions and checkout) is in progress on the `p3` branch (P3a, the
-actions, and P3b, check out and worktrees, are written), and P5 (code review) is written and waits for a manual check in `runIde`
+actions, P3b, check out and worktrees, and P3c, review mode, are written and wait for a manual check in
+`runIde`), and P5 (code review) is written and waits for a manual check in `runIde`
 (Files Changed with viewed checkmarks, conversations in the diff, outdated conversations, suggested changes,
 writing a review). `ROADMAP.md` lists what comes
 after, in order. Keep both current when a milestone lands or the order changes.
@@ -122,7 +123,10 @@ Packages:
   diffs it opens carry a `ReviewDiffInfo`), `ReviewThreads` (threads per PR, shared by open diffs, the viewer's
   pending review, viewed files and the comments being written; reloads after changes), `OutdatedThreadsPanel`
   (conversations the diff can't place, under the files, with their diff hunk), `SuggestedChanges`
-  (```` ```suggestion ```` blocks to a diff block, from the thread's hunk), `ThreadPlacement` (thread to side
+  (```` ```suggestion ```` blocks to a diff block, from the thread's hunk), `ReviewMode` (review mode: the
+  pull request of the checked-out branch, its review in normal editors through the library's gutter renderer and
+  `renderInlays`; `LocalEdits` maps head lines to the edited document from `ReviewInEditorUtil.trackDocumentDiffSync`)
+  and `ReviewModeUi` (`ToggleReviewModeAction`, the "Review: On/Off" status bar widget, the startup activity), `ThreadPlacement` (thread to side
   and line), `ReviewDiffExtension` (a `diff.DiffExtension` calling `collaborationTools`' `showCodeReview` for
   side-by-side and unified viewers), `ReviewDiffModel` (one editor's
   threads, new comments, gutter "+" and toggle; `CommentableLines` is which lines GitHub accepts comments on),

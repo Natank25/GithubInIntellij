@@ -103,6 +103,16 @@ it is, with a warning, when it has commits of its own. Branch-to-PR links are ap
 so a worktree's window knows its PR; the status bar widget shows "PR #N". The fork branch pattern is on the
 Issues settings page. Not done yet: "Delete this worktree after submitting".
 
+P3c written (2026-12-17), waiting for a manual check in `runIde`: `ReviewMode` in `pullrequests/review/`. The
+library has `showCodeReview` only for diff viewers, so review mode assembles its parts on a plain `EditorEx`:
+`CodeReviewEditorGutterControlsRenderer.render` and `renderInlays`, with `ReviewDiffModel` (which got a
+`mappingChanges` flow to re-map lines after edits). Line mapping is our own `LocalEdits`, fed by
+`ReviewInEditorUtil.trackDocumentDiffSync` against the head's content, so it is tested without the library. The
+pull request is the one `IssueBranches.currentIssue` finds (branches made by Check Out / Open in Worktree, or named
+`pr/N`), not any branch whose upstream is a PR head. On by default, remembered per project. The library's review
+toolbar (`showReviewToolbar`) is left out: it needs a `CodeReviewInEditorViewModel`, and the status bar widget does
+the switching.
+
 - Mutations: `mergePullRequest` (merge, squash or rebase, editable title and message, expected head SHA so a new
   push in between is refused), `markPullRequestReadyForReview`, `convertPullRequestToDraft`, `requestReviews`
   (users from `assignableUsers`, teams if the owner is an organization), `updatePullRequestBranch`, close /

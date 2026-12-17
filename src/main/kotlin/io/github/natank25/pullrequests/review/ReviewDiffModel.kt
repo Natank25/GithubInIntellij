@@ -83,6 +83,8 @@ class ReviewDiffModel(
     private val onNewComment: (side: DiffSide, line: Int, startLine: Int?) -> Unit,
     /** Closes the comment being written at that place, if it is still empty. */
     private val onCancelComment: (side: DiffSide, line: Int) -> Unit,
+    /** Changes whenever [locationToLine] / [lineToLocation] map differently, e.g. after an edit in review mode. */
+    private val mappingChanges: StateFlow<Int> = MutableStateFlow(0),
 ) : CodeReviewEditorModel<ReviewInlay>, CodeReviewCommentableEditorModel.WithMultilineComments {
 
     /** Threads whose visibility the user switched from the default (resolved hidden, others shown). */
@@ -100,7 +102,8 @@ class ReviewDiffModel(
         list.map { thread ->
             threadInlays[thread.id]?.also { it.thread.value = thread } ?: run {
                 val flow = MutableStateFlow(thread)
-                val line = flow.map { line(it.side, it.line?.minus(1)) }.stateIn(scope, SharingStarted.Eagerly, line(thread.side, thread.line?.minus(1)))
+                val line = combine(flow, mappingChanges) { t, _ -> line(t.side, t.line?.minus(1)) }
+                    .stateIn(scope, SharingStarted.Eagerly, line(thread.side, thread.line?.minus(1)))
                 val visible = combine(flow, toggled) { t, switched -> t.isResolved == (t.id in switched) }
                     .stateIn(scope, SharingStarted.Eagerly, !thread.isResolved)
                 ReviewInlay.Thread(flow, line, visible).also { threadInlays[thread.id] = it }
@@ -112,7 +115,10 @@ class ReviewDiffModel(
         val mine = list.filter { it.path == path }
         draftInlays.keys.retainAll(mine.map { it.id }.toSet())
         mine.map { draft ->
-            draftInlays.getOrPut(draft.id) { ReviewInlay.NewComment(draft, MutableStateFlow(line(draft.side, draft.line))) }
+            draftInlays.getOrPut(draft.id) {
+                ReviewInlay.NewComment(draft, mappingChanges.map { line(draft.side, draft.line) }
+                    .stateIn(scope, SharingStarted.Eagerly, line(draft.side, draft.line)))
+            }
         }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
@@ -120,8 +126,12 @@ class ReviewDiffModel(
         combine(threadList, draftList) { t, d -> t + d }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override val gutterControlsState: StateFlow<CodeReviewEditorGutterControlsModel.ControlsState?> =
-        combine(threadList, draftList) { t, d ->
-            Controls(t.mapNotNullTo(mutableSetOf()) { it.line.value }, d.mapNotNullTo(mutableSetOf()) { it.line.value })
+        combine(threadList, draftList, mappingChanges) { t, d, _ ->
+            // Mapped here rather than read from the inlays' line flows, which may not have caught up with a remap yet.
+            Controls(
+                t.mapNotNullTo(mutableSetOf()) { inlay -> inlay.thread.value.let { line(it.side, it.line?.minus(1)) } },
+                d.mapNotNullTo(mutableSetOf()) { line(it.draft.side, it.draft.line) },
+            )
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private inner class Controls(

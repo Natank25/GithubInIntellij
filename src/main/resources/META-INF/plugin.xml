@@ -56,11 +56,13 @@
                                  key="settings.issues.display.name"/>
         <fileEditorProvider implementation="io.github.natank25.projects.board.ProjectBoardEditorProvider"/>
         <statusBarWidgetFactory id="GHInPlace.CurrentIssue" implementation="io.github.natank25.issues.vcs.CurrentIssueWidgetFactory"/>
+        <statusBarWidgetFactory id="GHInPlace.ReviewMode" implementation="io.github.natank25.pullrequests.review.ReviewModeWidgetFactory"/>
         <vcs.commitMessageProvider implementation="io.github.natank25.issues.vcs.ClosesIssueCommitMessageProvider"/>
         <completion.contributor language="any" implementationClass="io.github.natank25.issues.vcs.IssueReferenceCompletionContributor"/>
         <typedHandler implementation="io.github.natank25.issues.vcs.IssueReferenceTypedHandler"/>
         <jbProtocolCommand implementation="io.github.natank25.issues.vcs.OpenGitHubReferenceCommand"/>
         <postStartupActivity implementation="io.github.natank25.issues.vcs.IssueLinksStartupActivity"/>
+        <postStartupActivity implementation="io.github.natank25.pullrequests.review.ReviewModeStartupActivity"/>
     </extensions>
 
     <actions>
@@ -91,6 +93,7 @@
         <action id="GHInPlace.PullRequest.CopyLink" class="io.github.natank25.pullrequests.list.CopyPullRequestLinkAction"/>
         <action id="GHInPlace.PullRequest.Checkout" class="io.github.natank25.pullrequests.edit.CheckoutPullRequestAction"/>
         <action id="GHInPlace.PullRequest.OpenInWorktree" class="io.github.natank25.pullrequests.edit.OpenPullRequestInWorktreeAction"/>
+        <action id="GHInPlace.PullRequest.ToggleReviewMode" class="io.github.natank25.pullrequests.review.ToggleReviewModeAction"/>
         <action id="GHInPlace.PullRequest.Merge" class="io.github.natank25.pullrequests.edit.MergePullRequestAction"/>
         <action id="GHInPlace.PullRequest.MarkReady" class="io.github.natank25.pullrequests.edit.MarkReadyForReviewAction"/>
         <action id="GHInPlace.PullRequest.ConvertToDraft" class="io.github.natank25.pullrequests.edit.ConvertToDraftAction"/>
