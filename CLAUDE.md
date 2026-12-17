@@ -172,7 +172,8 @@ Packages:
   changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's
   server), `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
   the tool window button; skipped in tests).
-- `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (the IDE's Markdown editor with
+- `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups),
+  `SearchPopup` (a search field over results fetched as the user types), `MarkdownEditor` (the IDE's Markdown editor with
   preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),
   `GitHubApiError.toUserMessage()`, `MarkdownRenderer` + `HtmlSanitizer`, `MarkdownPane`, `ScrollablePanel`.

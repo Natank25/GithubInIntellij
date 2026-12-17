@@ -20,7 +20,6 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import git4idea.repo.GitRepository
 import git4idea.repo.GitRepositoryChangeListener
 import io.github.natank25.MyMessageBundle
-import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.Issue
 import io.github.natank25.issues.IssuesRepository
@@ -31,9 +30,9 @@ import io.github.natank25.issues.vcs.CurrentIssue
 import io.github.natank25.issues.vcs.IssueBranches
 import io.github.natank25.pullrequests.detail.PullRequestEditorOpener
 import io.github.natank25.repo.GitHubRepoContext
-import io.github.natank25.ui.ChooserPopups
-import io.github.natank25.ui.notifyFailure
-import io.github.natank25.ui.plainForSwing
+import io.github.natank25.search.SearchQualifiers
+import io.github.natank25.ui.GHInPlaceIcons
+import io.github.natank25.ui.SearchPopup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -141,20 +140,24 @@ class CurrentIssuePanel(private val project: Project, private val scope: Corouti
         body.repaint()
     }
 
-    /** Picks one of the repository's open issues for [branch], from a searchable list. */
-    private fun linkIssue(repo: RepoCoordinates, branch: String) {
-        scope.launch(Dispatchers.EDT) {
-            val issues = try {
-                project.service<IssuesRepository>().recentOpenIssues(repo)
-            } catch (e: GitHubApiException) {
-                notifyFailure(project, MyMessageBundle.message("current.issue.link.failed"), e.error)
-                return@launch
-            }
-            ChooserPopups.singleSelect(this@CurrentIssuePanel, MyMessageBundle.message("current.issue.link.title", branch), issues,
-                { issue: Issue -> plainForSwing("#${issue.number} ${issue.title}") }) { issue ->
-                branches.remember(repo, branch, issue.number)
-            }
-        }
+    /**
+     * Searches the repository's issues for [branch]: by title or number (any state), the open ones updated last when
+     * nothing is typed.
+     */
+    private fun linkIssue(repo: RepoCoordinates, branch: String, button: JComponent? = null) {
+        SearchPopup.show(
+            button ?: this, scope,
+            title = MyMessageBundle.message("current.issue.link.title", branch),
+            placeholder = MyMessageBundle.message("current.issue.link.search"),
+            nothingFound = MyMessageBundle.message("current.issue.link.none"),
+            search = { text ->
+                val issues = project.service<IssuesRepository>().searchIssues(repo, SearchQualifiers.picker(repo.fullName, text, pullRequests = false)).items
+                val number = SearchQualifiers.typedNumber(text)
+                issues.sortedBy { it.number != number }
+            },
+            present = { issue: Issue -> SearchPopup.Presentation(issue.title, "#${issue.number}", GHInPlaceIcons.forIssue(issue)) },
+            centered = button == null,
+        ) { issue -> branches.remember(repo, branch, issue.number) }
     }
 
     private fun toolbarActions() = DefaultActionGroup().apply {
@@ -194,7 +197,7 @@ class CurrentIssuePanel(private val project: Project, private val scope: Corouti
             }
             override fun actionPerformed(e: AnActionEvent) {
                 val (repo, branch) = currentBranch() ?: return
-                linkIssue(repo, branch)
+                linkIssue(repo, branch, e.inputEvent?.component as? JComponent)
             }
         })
     }

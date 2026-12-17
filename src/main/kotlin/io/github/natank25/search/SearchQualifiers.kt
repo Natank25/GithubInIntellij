@@ -52,6 +52,21 @@ object SearchQualifiers {
     fun text(text: String): List<String> = listOfNotNull(text.trim().takeIf { it.isNotEmpty() })
 
     /**
+     * A picker's search for [text] among a repository's issues ([pullRequests] false) or pull requests: every state
+     * when something is typed, the open ones recently updated when not. A number may start with "#".
+     */
+    fun picker(repository: String, text: String, pullRequests: Boolean): String {
+        val typed = text.trim().let { if (it.matches(NUMBER)) it.removePrefix("#") else it }
+        val kind = if (pullRequests) "is:pr" else "is:issue"
+        return if (typed.isEmpty()) "repo:$repository $kind is:open sort:updated-desc" else "repo:$repository $kind $typed"
+    }
+
+    /** The number typed as "12" or "#12", if [text] is one. */
+    fun typedNumber(text: String): Int? = text.trim().takeIf { it.matches(NUMBER) }?.removePrefix("#")?.toIntOrNull()
+
+    private val NUMBER = Regex("#?\\d+")
+
+    /**
      * Quotes a qualifier value when it contains spaces or search syntax. GitHub search has no escape for `"`,
      * so double quotes are dropped.
      */

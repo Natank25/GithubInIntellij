@@ -1,5 +1,7 @@
 package io.github.natank25.projects.board
 
+import io.github.natank25.ui.SearchPopup
+import kotlinx.coroutines.coroutineScope
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -68,106 +70,33 @@ internal object AddItemPopups {
         ChooserPopups.singleSelect(owner, MyMessageBundle.message("board.add.title"), Kind.entries, { MyMessageBundle.message(it.key) }) { kind ->
             when (kind) {
                 Kind.DRAFT -> AddDraftDialog(project, onDraft).show()
-                Kind.EXISTING -> searchPopup(project, repo, scope, present, onExisting).showUnderneathOf(owner)
+                Kind.EXISTING -> searchPopup(project, repo, scope, owner, present, onExisting)
             }
         }
     }
 
-    /** A search field over a list of the repository's issues and pull requests; Enter or a double-click adds one. */
-    private fun searchPopup(project: Project, repo: RepoCoordinates, scope: CoroutineScope, present: Set<String>, onChosen: (Candidate) -> Unit): JBPopup {
-        val model = CollectionListModel<Candidate>()
-        val list = JBList(model).apply {
-            selectionMode = ListSelectionModel.SINGLE_SELECTION
-            cellRenderer = CandidateRenderer()
-        }
-        val search = SearchTextField(false).apply { textEditor.emptyText.text = MyMessageBundle.message("board.add.search.empty") }
-        lateinit var popup: JBPopup
-        fun choose() {
-            val chosen = list.selectedValue ?: return
-            popup.closeOk(null)
-            onChosen(chosen)
-        }
-
-        var job: Job? = null
-        fun load(text: String, wait: Boolean) {
-            job?.cancel()
-            list.setPaintBusy(true)
-            job = scope.launch(Dispatchers.EDT) {
-                if (wait) delay(SEARCH_DELAY_MS)
-                try {
+    /** Searches the repository's issues and pull requests; Enter or a double-click adds one. */
+    private fun searchPopup(project: Project, repo: RepoCoordinates, scope: CoroutineScope, owner: JComponent, present: Set<String>, onChosen: (Candidate) -> Unit) =
+        SearchPopup.show(
+            owner, scope,
+            title = MyMessageBundle.message("board.add.existing.title", repo.fullName),
+            placeholder = MyMessageBundle.message("board.add.search.empty"),
+            nothingFound = MyMessageBundle.message("board.add.search.none"),
+            search = { text ->
+                coroutineScope {
                     val issues = async { project.service<IssuesRepository>().searchIssues(repo, ItemSearch.query(repo.fullName, text, false)).items }
                     val pullRequests = async { project.service<PullRequestsRepository>().searchPullRequests(repo, ItemSearch.query(repo.fullName, text, true)).items }
-                    val found = ItemSearch.merge(
+                    ItemSearch.merge(
                         text,
                         issues.await().map { Candidate(it.id, it.number, it.title, false) },
                         pullRequests.await().map { Candidate(it.id, it.number, it.title, true) },
                         present,
                     )
-                    model.replaceAll(found)
-                    list.emptyText.text = MyMessageBundle.message("board.add.search.none")
-                    if (found.isNotEmpty()) list.selectedIndex = 0
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: GitHubApiException) {
-                    model.removeAll()
-                    list.emptyText.text = e.error.toUserMessage()
-                } finally {
-                    list.setPaintBusy(false)
                 }
-            }
-        }
-
-        search.addDocumentListener(object : DocumentAdapter() {
-            override fun textChanged(e: DocumentEvent) = load(search.text, wait = true)
-        })
-        search.textEditor.addKeyListener(object : KeyAdapter() {
-            override fun keyPressed(e: KeyEvent) {
-                when (e.keyCode) {
-                    KeyEvent.VK_ENTER -> { choose(); e.consume() }
-                    KeyEvent.VK_UP, KeyEvent.VK_DOWN -> {
-                        val step = if (e.keyCode == KeyEvent.VK_UP) -1 else 1
-                        if (model.size > 0) {
-                            list.selectedIndex = (list.selectedIndex + step).coerceIn(0, model.size - 1)
-                            list.ensureIndexIsVisible(list.selectedIndex)
-                        }
-                        e.consume()
-                    }
-                }
-            }
-        })
-        list.addMouseListener(object : MouseAdapter() {
-            override fun mouseClicked(e: MouseEvent) {
-                if (e.clickCount == 2) choose()
-            }
-        })
-        list.emptyText.text = MyMessageBundle.message("board.add.search.loading")
-        val content = BorderLayoutPanel().apply {
-            addToTop(search)
-            addToCenter(JBScrollPane(list).apply { border = JBUI.Borders.empty() })
-            preferredSize = JBUI.size(420, 320)
-        }
-        popup = JBPopupFactory.getInstance().createComponentPopupBuilder(content, search.textEditor)
-            .setTitle(MyMessageBundle.message("board.add.existing.title", repo.fullName))
-            .setRequestFocus(true)
-            .setResizable(true)
-            .setMovable(true)
-            .setCancelOnClickOutside(true)
-            .setCancelCallback { job?.cancel(); true }
-            .createPopup()
-        load("", wait = false)
-        return popup
-    }
-
-    private class CandidateRenderer : ColoredListCellRenderer<Candidate>() {
-        override fun customizeCellRenderer(list: JList<out Candidate>, value: Candidate?, index: Int, selected: Boolean, hasFocus: Boolean) {
-            value ?: return
-            icon = if (value.pullRequest) GHInPlaceIcons.PullRequestOpen else GHInPlaceIcons.IssueOpen
-            append("#${value.number}  ", SimpleTextAttributes.GRAYED_ATTRIBUTES)
-            append(plainForSwing(value.title))
-        }
-    }
-
-    private const val SEARCH_DELAY_MS = 300L
+            },
+            present = { SearchPopup.Presentation(it.title, "#${it.number}", if (it.pullRequest) GHInPlaceIcons.PullRequestOpen else GHInPlaceIcons.IssueOpen) },
+            onChosen = onChosen,
+        )
 }
 
 /**

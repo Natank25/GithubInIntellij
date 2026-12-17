@@ -19,8 +19,9 @@ shortcut is Alt+Shift+U (Alt+Shift+I is the IDE's "Inspect Code" on the editor);
   can dock or float it like any tool window): follows `IssueBranches.currentIssue` (branch switches, the selected
   repository). Toolbar: Refresh, Open in Tab, Open in Browser, Close Issue (the registered action), Link Another
   Issue.
-- Without a linked issue: "No issue for this branch" and "Link an Issue…" (a searchable list of the repository's
-  recent open issues; remembered with `IssueBranches.remember`). Without a branch: "No branch is checked out". On a
+- Without a linked issue: "No issue for this branch" and "Link an Issue…" (a search of the repository's issues
+  through GitHub, by title or number, the open ones updated last before anything is typed; the shared
+  `ui/SearchPopup`, also used by the board's "Add Item"; remembered with `IssueBranches.remember`). Without a branch: "No branch is checked out". On a
   pull request's branch: a link to the pull request's tab.
 - Opened by the status bar widget (an issue; a pull request still opens its tab), the side bar button, and
   "Show Current Issue" (`GHInPlace.Issue.ShowCurrent`, Alt+Shift+I, also in the Git menu).
