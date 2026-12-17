@@ -10,6 +10,7 @@ GitHub plugin:
 - **Actions:** workflow runs of the current branch, jobs, logs, re-run and cancel (plan: `docs/plans/actions.md`)
 - **My Work:** review requests, my pull requests and my assigned issues across repositories (plan: `docs/plans/my-work.md`)
 - **CI annotations:** check runs' errors and warnings on their lines in the editor (plan: `docs/plans/ci-annotations.md`)
+- **Releases:** browse them, draft one with generated notes (plan: `docs/plans/releases.md`)
 - More later (Discussions)
 
 The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload; the
@@ -194,6 +195,9 @@ Packages:
   document lines with the platform's `ComparisonManager` and review's `LocalEdits`), `CiAnnotator` (an
   `ExternalAnnotator` for `Language.ANY`, registered with `language=""`; Alt+Enter fixes), settings in
   `settings/CiAnnotationsSettings`. Job logs open through `actions/JobLogs.open`.
+- `releases/`: the "GitHub Releases" tool window (plan: `docs/plans/releases.md`). `ReleasesApi` (in `api/`, REST;
+  models in `api/model/Releases`), `ReleaseVersions` (latest release, next tag; no Swing), `ReleasesViewModel`,
+  `ReleasesPanel`, `DraftReleaseDialog` (modeless; GitHub's generated notes), `ReleasesToolWindowFactory`.
 - `notifications/`: the "GitHub Notifications" tool window. `NotificationsApi` (in `api/`, REST),
   `NotificationsViewModel` (filters, polling with `If-Modified-Since`, read / done / unsubscribe / all read, local
   changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's

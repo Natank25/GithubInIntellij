@@ -6,6 +6,9 @@
 
 ### Added
 
+- "GitHub Releases" tool window: the repository's releases with their notes; "Draft New Release…" suggests the next
+  tag and fills the notes with the pull requests merged since the previous tag; drafts can be published or deleted.
+
 - GitHub Actions: "Run Workflow…" in the tool window starts a workflow by hand (`workflow_dispatch`), on a branch
   you choose, with a form for its inputs (text, checkbox, drop-down for choices) filled with their defaults.
 

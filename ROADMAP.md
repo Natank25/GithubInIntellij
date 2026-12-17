@@ -42,12 +42,10 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   Request's base, re-requesting a review, the merge queue.
 - **Run a workflow by hand** ([plan](docs/plans/actions.md)): "Run Workflow…" in the GitHub Actions window, with a
   form for the workflow's inputs.
+- **Releases** ([plan](docs/plans/releases.md)): a "GitHub Releases" tool window to browse them, and drafts with
+  notes GitHub generates from the pull requests merged since the previous tag.
 
-## 1. Filling gaps (next)
-
-- **Releases:** browse them, and draft one with notes from the pull requests merged since the last tag.
-
-## 2. Smaller additions
+## 1. Smaller additions (next)
 
 - **Saved replies** for comments.
 - **Commit message from the issue:** the linked issue's title as the commit message's start.
