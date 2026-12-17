@@ -6,7 +6,8 @@ GitHub plugin:
 - **Pull requests:** full review workflow, checks/CI status, merge options, reviewers, labels, drafts
 - **Issues:** browse, filter, create, edit, comment, link to branches and commits, track
 - **GitHub Projects (v2):** boards and tables, item fields, status changes from the IDE
-- More later (Actions, Discussions, notifications)
+- **Notifications:** the GitHub inbox in a tool window, with an unread dot (plan: `docs/plans/notifications.md`)
+- More later (Actions, Discussions)
 
 The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload; the
 template's Marketplace release workflow was deleted on purpose, don't restore it). Its display name is "GH InPlace"; Marketplace
@@ -64,7 +65,9 @@ src/test/kotlin/io/github/natank25/   tests
 
 Packages:
 
-- `api/`: our GitHub GraphQL client (`GitHubGraphQLClient`), errors (`GitHubApiError`), wire DTOs and the plain models
+- `api/`: our GitHub GraphQL client (`GitHubGraphQLClient`), a REST client for what GraphQL lacks
+  (`GitHubRestClient`, through `HttpExecutor.send`: the JDK's `HttpClient` with the IDE's proxy and certificates,
+  since `HttpRequests` can't send PATCH), errors (`GitHubApiError`, statuses mapped in `HttpErrors`), wire DTOs and the plain models
   in `api/model/`. Queries are `.graphql` files in `src/main/resources/graphql/`, loaded by name through
   `GraphQLQueries` (supports `#import "fragments/x.graphql"`). No IntelliJ UI or bundled-GitHub-plugin types here.
 - `auth/`: where tokens come from: `GitHubTokenStore` (PasswordSafe), then the `gh` CLI (`GhCliTokenProvider`),
@@ -153,6 +156,11 @@ Packages:
   issue and pull request search), and `projects/AddToProjectAction` (`GHInPlace.Project.AddItem`, publishes
   `ProjectItemsChangedListener.TOPIC`). Reordering: `ProjectOrder` (a drop's `afterId`, the project's order after
   a move; no Swing), used by the board's columns and the table's rows when the view has no sort.
+- `notifications/`: the "GitHub Notifications" tool window. `NotificationsApi` (in `api/`, REST),
+  `NotificationsViewModel` (filters, polling with `If-Modified-Since`, read / done / unsubscribe / all read, local
+  changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's
+  server), `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
+  the tool window button; skipped in tests).
 - `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (the IDE's Markdown editor with
   preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),

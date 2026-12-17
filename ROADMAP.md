@@ -18,10 +18,11 @@ gets a milestone plan before any code is written, as issues management did (M0 t
   and labels; check out, Open in Worktree and review mode in the editor; Files Changed with viewed checkmarks,
   conversations, outdated threads, suggested changes and writing reviews; creating a pull request from the
   current branch.
+- **Notifications** ([plan](docs/plans/notifications.md)): the GitHub inbox in a tool window, read in the
+  background, with an unread dot on its button; open, read, done, unsubscribe, all read.
 
 ## 1. Smaller additions (next)
 
-- **Notifications:** the GitHub inbox in a tool window, with unread counts.
 - **Actions runs:** workflow runs for the current branch, with re-run.
 - **Saved filters** for the issue list.
 - **"Current Issue" tool window:** the issue linked to the checked-out branch (follows branch switches): title,

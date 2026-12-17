@@ -6,6 +6,9 @@
 
 ### Added
 
+- "GitHub Notifications" tool window: the GitHub inbox (unread, or all; participating only; one repository),
+  read in the background, with a dot on the tool window button while some are unread. Issues and pull requests
+  open in their tab, the rest in the browser; Mark as Read, Mark as Done, Unsubscribe, Mark All as Read.
 - Project tab: GitHub's saved views as tabs, in GitHub's order. Each view is a board (with its own columns field)
   or a table (one column per field, title first, with the view's columns, grouping and sorting); a roadmap view is
   shown as a table. The view's filter, in GitHub's syntax, decides which items load. Changing the layout, filter,
