@@ -5,6 +5,7 @@ import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectSummary
+import io.github.natank25.api.model.ProjectView
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -28,6 +29,12 @@ class ProjectsApi(private val client: GitHubGraphQLClient) {
     suspend fun fields(projectId: String): List<ProjectField> =
         client.query("projects/projectFields", buildJsonObject { put("projectId", projectId) },
             NodeData.serializer(ProjectFieldsNode.serializer())).node?.toModel()
+            ?: throw GitHubApiException(GitHubApiError.NotFound("Project not found"))
+
+    /** The project's saved views, in GitHub's order. */
+    suspend fun views(projectId: String): List<ProjectView> =
+        client.query("projects/projectViews", buildJsonObject { put("projectId", projectId) },
+            NodeData.serializer(ProjectViewsNode.serializer())).node?.views?.nodes?.map { it.toModel() }
             ?: throw GitHubApiException(GitHubApiError.NotFound("Project not found"))
 
     /** Every item that isn't archived (up to 1000), in the project's order, with its values in every field. */

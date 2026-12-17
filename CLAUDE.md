@@ -142,8 +142,10 @@ Packages:
   `FieldValue`, `ProjectItem.values` by field id), API in `api/ProjectsApi` (needs the `read:project` / `project` token
   scopes; GitHub's `INSUFFICIENT_SCOPES` becomes `GitHubApiError.MissingScopes`).
 - `projects/board/`: the board in an editor tab (`ProjectBoardFiles`, `ProjectBoardEditorProvider`, opened by
-  `GHInPlace.Project.OpenBoard`), `ProjectBoardViewModel` (columns, filter, optimistic moves rolled back on
-  failure), `ProjectBoardPanel` (Swing, drag and drop, "Move to" menu), `BoardCardRenderer`.
+  `GHInPlace.Project.OpenBoard`), `ProjectBoardViewModel` (columns, filter, board or table layout, table
+  columns, optimistic changes rolled back on failure), `ProjectBoardPanel` (Swing, drag and drop, "Move to" menu),
+  `BoardCardRenderer`, and the table layout: `ProjectTable` (columns from the IDE's choice or GitHub's table view,
+  cell texts, sorting; no Swing) and `ProjectTableView` (`TableView`, header menu, remembered order and widths).
 - `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups), `MarkdownEditor` (the IDE's Markdown editor with
   preview on an in-memory file, for everything the user types as markdown),
   `notifyFailure`, `AvatarCache`, `LabelChips`, `GHInPlaceIcons` (SVGs in `src/main/resources/icons/`),

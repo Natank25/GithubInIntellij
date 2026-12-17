@@ -13,6 +13,8 @@ import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
+import io.github.natank25.api.model.ProjectView
+import io.github.natank25.api.model.ViewLayout
 import io.github.natank25.api.model.SingleSelectField
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -92,6 +94,14 @@ class ProjectBoardViewModelTest {
         override fun rememberProject(projectId: String) { remembered = projectId }
         override fun rememberedField(projectId: String) = rememberedFields[projectId]
         override fun rememberField(projectId: String, fieldId: String) { rememberedFields[projectId] = fieldId }
+        val layouts = mutableMapOf<String, ProjectLayout>()
+        val columns = mutableMapOf<String, List<String>?>()
+        var views = listOf(ProjectView("V1", 1, "Table", ViewLayout.TABLE, listOf("F_title", "F_notes")))
+        override suspend fun views(projectId: String, refresh: Boolean) = if (projectId == "P1") views else emptyList()
+        override fun rememberedLayout(projectId: String) = layouts[projectId]
+        override fun rememberLayout(projectId: String, layout: ProjectLayout) { layouts[projectId] = layout }
+        override fun rememberedColumns(projectId: String) = columns[projectId]
+        override fun rememberColumns(projectId: String, fieldIds: List<String>?) { columns[projectId] = fieldIds }
     }
 
     private fun loaded(source: FakeSource = FakeSource()): Pair<ProjectBoardViewModel, FakeSource> = runBlocking {
@@ -125,6 +135,23 @@ class ProjectBoardViewModelTest {
         val state = withTimeout(5_000) { model.state.first { !it.loading && it.field != null } }
         assertEquals(priority, state.field)
         assertEquals(listOf("P1"), source.itemsRequests)
+    }
+
+    @Test
+    fun `table layout and columns, remembered per project`() {
+        val (model, source) = loaded()
+        assertEquals(ProjectLayout.BOARD, model.state.value.layout)
+        assertEquals("GitHub's table view", listOf("Title", "Notes"), model.state.value.tableColumns.map { it.name })
+        model.setLayout(ProjectLayout.TABLE)
+        model.setTableColumns(listOf("F_prio", "F_notes"))
+        assertEquals(ProjectLayout.TABLE, source.layouts["P1"])
+        assertEquals(listOf("Title", "Priority", "Notes"), model.state.value.tableColumns.map { it.name })
+        model.setQuery("dark")
+        assertEquals("the filter applies to the table", listOf("B"), model.state.value.visibleItems.map { it.id })
+        model.setTableColumns(null)
+        assertEquals(listOf("Title", "Notes"), model.state.value.tableColumns.map { it.name })
+        val (again, _) = loaded(source)
+        assertEquals(ProjectLayout.TABLE, again.state.value.layout)
     }
 
     @Test

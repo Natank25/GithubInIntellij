@@ -48,6 +48,7 @@ import io.github.natank25.api.model.SingleSelectField
 import io.github.natank25.issues.IssuesChangedListener
 import io.github.natank25.issues.detail.IssueEditorOpener
 import io.github.natank25.issues.list.IssueDataKeys
+import io.github.natank25.pullrequests.detail.PullRequestEditorOpener
 import io.github.natank25.projects.ProjectsRepository
 import io.github.natank25.repo.GitHubRepoContext
 import io.github.natank25.settings.GitHubAccountConfigurable
@@ -98,6 +99,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private var viewModelScope: CoroutineScope? = null
 
     private val projectCombo = ComboBox<ProjectSummary>().apply { renderer = ProjectRenderer() }
+    private val layoutCombo = ComboBox(ProjectLayout.entries.toTypedArray()).apply { renderer = LayoutRenderer() }
     private val fieldLabel = JBLabel(MyMessageBundle.message("board.field"))
     private val fieldCombo = ComboBox<SingleSelectField>().apply { renderer = FieldRenderer() }
     private val search = SearchTextField(false).apply { textEditor.emptyText.text = MyMessageBundle.message("board.search.empty") }
@@ -112,6 +114,15 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private var columnKey: List<String> = emptyList()
     private val columnViews = mutableListOf<ColumnView>()
     private var selectedItemId: String? = null
+    private val tableView = ProjectTableView(
+        properties,
+        homeRepository = { repo?.fullName },
+        onSelect = { selectedItemId = it?.id },
+        onOpen = ::open,
+        onColumnsChanged = { viewModel?.setTableColumns(it) },
+        rowPopup = popupGroup(),
+        popupPlace = POPUP_PLACE,
+    )
 
     val preferredFocus: JComponent get() = search.textEditor
 
@@ -119,12 +130,16 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         addToTop(toolbar())
         center.add(JBScrollPane(columnsPanel, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED)
             .apply { border = JBUI.Borders.empty() }, BOARD)
+        center.add(tableView.component, TABLE)
         center.add(message, MESSAGE)
         addToCenter(center)
         showMessage(MyMessageBundle.message("board.loading"))
 
         projectCombo.addActionListener {
             if (!updatingControls) (projectCombo.selectedItem as? ProjectSummary)?.let { viewModel?.selectProject(it) }
+        }
+        layoutCombo.addActionListener {
+            if (!updatingControls) (layoutCombo.selectedItem as? ProjectLayout)?.let { viewModel?.setLayout(it) }
         }
         fieldCombo.addActionListener {
             if (!updatingControls) (fieldCombo.selectedItem as? SingleSelectField)?.let { viewModel?.selectField(it) }
@@ -150,6 +165,8 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private fun toolbar(): JComponent = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(4))).apply {
         add(JBLabel(MyMessageBundle.message("board.project")))
         add(projectCombo)
+        add(JBLabel(MyMessageBundle.message("board.layout")))
+        add(layoutCombo)
         add(fieldLabel)
         add(fieldCombo)
         add(search)
@@ -195,7 +212,8 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
                 fieldCombo.model = CollectionComboBoxModel(state.columnFields)
             }
             fieldCombo.selectedItem = state.field
-            fieldCombo.isVisible = state.columnFields.size > 1
+            layoutCombo.selectedItem = state.layout
+            fieldCombo.isVisible = state.layout == ProjectLayout.BOARD && state.columnFields.size > 1
             fieldLabel.isVisible = fieldCombo.isVisible
         } finally {
             updatingControls = false
@@ -206,6 +224,10 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
             error != null -> showError(error)
             state.project == null && state.loading -> showMessage(MyMessageBundle.message("board.loading"))
             state.project == null -> showMessage(MyMessageBundle.message("board.no.projects", repo?.fullName.orEmpty()))
+            state.layout == ProjectLayout.TABLE -> {
+                tableView.update(state, selectedItemId)
+                cards.show(center, TABLE)
+            }
             state.field == null && state.loading -> showMessage(MyMessageBundle.message("board.loading"))
             state.field == null -> showMessage(MyMessageBundle.message("board.no.field"))
             else -> {
@@ -271,7 +293,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
     private fun open(item: ProjectItem) {
         when (val content = item.content) {
             is ItemContent.IssueItem -> repoFor(content.repository)?.let { IssueEditorOpener.open(project, it, content.issue.number) }
-            is ItemContent.PullRequestItem -> BrowserUtil.browse(content.url)
+            is ItemContent.PullRequestItem -> repoFor(content.repository)?.let { PullRequestEditorOpener.open(project, it, content.number) }
             is ItemContent.DraftItem -> viewModel?.state?.value?.project?.let { BrowserUtil.browse(it.url) }
         }
     }
@@ -441,6 +463,16 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         }
     }
 
+    private class LayoutRenderer : ColoredListCellRenderer<ProjectLayout>() {
+        override fun customizeCellRenderer(list: JList<out ProjectLayout>, value: ProjectLayout?, index: Int, selected: Boolean, hasFocus: Boolean) {
+            when (value) {
+                ProjectLayout.BOARD -> append(MyMessageBundle.message("board.layout.board"))
+                ProjectLayout.TABLE -> append(MyMessageBundle.message("board.layout.table"))
+                null -> Unit
+            }
+        }
+    }
+
     private class FieldRenderer : ColoredListCellRenderer<SingleSelectField>() {
         override fun customizeCellRenderer(list: JList<out SingleSelectField>, value: SingleSelectField?, index: Int, selected: Boolean, hasFocus: Boolean) {
             value?.let { append(it.name) }
@@ -449,6 +481,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
 
     private companion object {
         const val BOARD = "board"
+        const val TABLE = "table"
         const val MESSAGE = "message"
         const val COLUMN_WIDTH = 280
         const val COLUMN_GAP = 10
@@ -462,6 +495,7 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
 internal class RepositoryBoardSource(private val repo: RepoCoordinates, private val repository: ProjectsRepository) : BoardSource {
     override suspend fun projects(refresh: Boolean) = repository.projects(repo, refresh)
     override suspend fun fields(projectId: String, refresh: Boolean) = repository.fields(repo.server, projectId, refresh)
+    override suspend fun views(projectId: String, refresh: Boolean) = repository.views(repo.server, projectId, refresh)
     override suspend fun items(projectId: String) = repository.items(repo.server, projectId)
     override suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?) =
         repository.setValue(repo.server, projectId, itemId, fieldId, value)
@@ -469,4 +503,9 @@ internal class RepositoryBoardSource(private val repo: RepoCoordinates, private 
     override fun rememberProject(projectId: String) = repository.rememberProject(repo, projectId)
     override fun rememberedField(projectId: String) = repository.rememberedField(projectId)
     override fun rememberField(projectId: String, fieldId: String) = repository.rememberField(projectId, fieldId)
+    override fun rememberedLayout(projectId: String) =
+        repository.rememberedLayout(projectId)?.let { name -> ProjectLayout.entries.firstOrNull { it.name == name } }
+    override fun rememberLayout(projectId: String, layout: ProjectLayout) = repository.rememberLayout(projectId, layout.name)
+    override fun rememberedColumns(projectId: String) = repository.rememberedColumns(projectId)
+    override fun rememberColumns(projectId: String, fieldIds: List<String>?) = repository.rememberColumns(projectId, fieldIds)
 }

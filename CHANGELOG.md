@@ -6,6 +6,9 @@
 
 ### Added
 
+- Project tab: a table layout ("Layout: Board / Table", remembered per project) with one column per field, title
+  first. The columns start as GitHub's first table view shows them; show or hide them from the header's menu, drag
+  to reorder, resize, and "Reset Columns to GitHub's View". Click a header to sort; the filter applies too.
 - "New Pull Request…" (pull request list toolbar, Git branch popup, Git menu) opens a tab for the checked-out
   branch: base branch (the default one first), title and description pre-filled from the single commit or the
   branch name, the repository's pull request template and "Closes #N" for the branch's issue, draft, reviewers,
@@ -100,6 +103,7 @@
 
 - Project board: switching the field used for columns no longer reloads the project, since every field's value
   is loaded once.
+- Project board: pull requests open in their tab instead of the browser.
 - The new-issue body, the comment box and comment editing use the IDE's Markdown editor: highlighting, its
   toolbar, and Editor / Split / Preview buttons above each box. The last choice applies to every box; until then
   the layout follows Settings > Languages & Frameworks > Markdown. The New Issue window is no longer modal, so the

@@ -4,6 +4,8 @@ import io.github.natank25.api.model.FieldValue
 import io.github.natank25.api.model.ItemContent
 import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectIteration
+import io.github.natank25.api.model.ProjectView
+import io.github.natank25.api.model.ViewLayout
 import io.github.natank25.api.model.OptionColor
 import io.github.natank25.api.model.PullRequestState
 import kotlinx.coroutines.runBlocking
@@ -44,6 +46,16 @@ class ProjectsApiTest {
         assertEquals(listOf("UI"), (fields[6] as ProjectField.MultiSelect).options.map { it.name })
         assertEquals("ASSIGNEES", (fields[7] as ProjectField.BuiltIn).type)
         assertEquals(OptionColor.GRAY, (fields[8] as ProjectField.SingleSelect).options[0].color)
+    }
+
+    @Test
+    fun `views in GitHub's order with their columns`() = runBlocking {
+        val http = FakeHttpExecutor { ok(fixture("projectViews.json")) }
+        val views = ProjectsApi(testClient(http)).views("PVT_1")
+        assertEquals(listOf(ViewLayout.BOARD, ViewLayout.TABLE, ViewLayout.ROADMAP, ViewLayout.UNKNOWN), views.map { it.layout })
+        assertEquals(ProjectView("PVTV_table", 2, "Backlog", ViewLayout.TABLE, listOf("PVTF_title", "PVTF_due", "PVTSSF_status")), views[1])
+        assertEquals(emptyList<String>(), views[2].visibleFieldIds)
+        assertTrue(http.requests[0].query.contains("views(first: 50, orderBy: { field: POSITION"))
     }
 
     @Test

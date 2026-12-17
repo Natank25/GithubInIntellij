@@ -8,10 +8,13 @@ import io.github.natank25.api.model.ProjectField
 import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
+import io.github.natank25.api.model.ProjectView
 import io.github.natank25.api.model.SingleSelectField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,12 +29,17 @@ import kotlinx.coroutines.launch
 interface BoardSource {
     suspend fun projects(refresh: Boolean): List<ProjectSummary>
     suspend fun fields(projectId: String, refresh: Boolean): List<ProjectField>
+    suspend fun views(projectId: String, refresh: Boolean): List<ProjectView>
     suspend fun items(projectId: String): List<ProjectItem>
     suspend fun setValue(projectId: String, itemId: String, fieldId: String, value: FieldValue?)
     fun rememberedProject(): String?
     fun rememberProject(projectId: String)
     fun rememberedField(projectId: String): String?
     fun rememberField(projectId: String, fieldId: String)
+    fun rememberedLayout(projectId: String): ProjectLayout?
+    fun rememberLayout(projectId: String, layout: ProjectLayout)
+    fun rememberedColumns(projectId: String): List<String>?
+    fun rememberColumns(projectId: String, fieldIds: List<String>?)
 }
 
 /** A column: one option of the field, or the items without one ([option] null). */
@@ -45,6 +53,11 @@ data class BoardState(
     /** The single-select field whose options are the columns. */
     val field: SingleSelectField? = null,
     val items: List<ProjectItem> = emptyList(),
+    /** The project's saved views on GitHub; the table starts from the first table view's columns. */
+    val views: List<ProjectView> = emptyList(),
+    val layout: ProjectLayout = ProjectLayout.BOARD,
+    /** The table's columns as chosen in the IDE (field ids); null: from GitHub's view. */
+    val chosenColumns: List<String>? = null,
     val loading: Boolean = false,
     val error: GitHubApiError? = null,
     val query: String = "",
@@ -54,11 +67,17 @@ data class BoardState(
     /** The fields that can be the board's columns. */
     val columnFields: List<SingleSelectField> get() = fields.filterIsInstance<SingleSelectField>()
 
+    /** The items the filter lets through, in the project's order. */
+    val visibleItems: List<ProjectItem> get() = items.filter(::matches)
+
+    /** The table's columns, title first. */
+    val tableColumns: List<ProjectField> get() = ProjectTable.columns(fields, views, chosenColumns)
+
     /** The items without an option first (only when there are some), then one column per option. */
     val columns: List<BoardColumn>
         get() {
             val selected = this.field ?: return emptyList()
-            val visible = items.filter(::matches)
+            val visible = visibleItems
             val known = selected.options.map { it.id }.toSet()
             val unset = visible.filter { it.optionId(selected.id).let { id -> id == null || id !in known } }
             val byOption = selected.options.map { option -> BoardColumn(option, visible.filter { it.optionId(selected.id) == option.id }) }
@@ -125,7 +144,7 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
     fun selectProject(project: ProjectSummary) {
         if (project.id == _state.value.project?.id) return
         source.rememberProject(project.id)
-        _state.update { it.copy(project = project, fields = emptyList(), field = null, items = emptyList()) }
+        _state.update { it.copy(project = project, fields = emptyList(), field = null, items = emptyList(), views = emptyList()) }
         startLoad { loadProject(project, refresh = false) }
     }
 
@@ -135,6 +154,21 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
         if (field.id == _state.value.field?.id) return
         source.rememberField(project.id, field.id)
         _state.update { it.copy(field = field) }
+    }
+
+    /** Board or table, remembered per project. */
+    fun setLayout(layout: ProjectLayout) {
+        val project = _state.value.project ?: return
+        if (layout == _state.value.layout) return
+        source.rememberLayout(project.id, layout)
+        _state.update { it.copy(layout = layout) }
+    }
+
+    /** The table's columns (field ids, in order; the title stays first), remembered per project; null goes back to GitHub's view. */
+    fun setTableColumns(fieldIds: List<String>?) {
+        val project = _state.value.project ?: return
+        source.rememberColumns(project.id, fieldIds)
+        _state.update { it.copy(chosenColumns = fieldIds) }
     }
 
     fun setQuery(query: String) = _state.update { it.copy(query = query) }
@@ -170,12 +204,22 @@ class ProjectBoardViewModel(private val scope: CoroutineScope, private val sourc
     }
 
     private suspend fun loadProject(project: ProjectSummary, refresh: Boolean) {
-        val fields = source.fields(project.id, refresh)
+        val (fields, views) = coroutineScope {
+            val fields = async { source.fields(project.id, refresh) }
+            val views = async { source.views(project.id, refresh) }
+            fields.await() to views.await()
+        }
         val choices = fields.filterIsInstance<SingleSelectField>()
         val field = choices.firstOrNull { it.id == (_state.value.field?.id ?: source.rememberedField(project.id)) }
             ?: choices.firstOrNull { it.name.equals(STATUS, ignoreCase = true) }
             ?: choices.firstOrNull()
-        _state.update { it.copy(fields = fields, field = field) }
+        _state.update {
+            it.copy(
+                fields = fields, field = field, views = views,
+                layout = source.rememberedLayout(project.id) ?: ProjectLayout.BOARD,
+                chosenColumns = source.rememberedColumns(project.id),
+            )
+        }
         val items = source.items(project.id)
         _state.update { it.copy(items = items) }
     }

@@ -54,6 +54,11 @@ sealed interface FieldValue {
     data class Iteration(val iterationId: String, val title: String, val startDate: LocalDate, val duration: Int) : FieldValue
 }
 
+enum class ViewLayout { BOARD, TABLE, ROADMAP, UNKNOWN }
+
+/** One of the project's saved views on GitHub; [visibleFieldIds] are its columns, in its order. */
+data class ProjectView(val id: String, val number: Int, val name: String, val layout: ViewLayout, val visibleFieldIds: List<String>)
+
 /** An item of the project: its content and its values, by field id (a field without a value is missing). */
 data class ProjectItem(val id: String, val content: ItemContent, val values: Map<String, FieldValue> = emptyMap()) {
     /** The option set in the single-select field [fieldId], or null. */

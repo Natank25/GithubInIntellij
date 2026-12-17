@@ -8,6 +8,8 @@ import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.api.model.ProjectIteration
 import io.github.natank25.api.model.ProjectOption
 import io.github.natank25.api.model.ProjectSummary
+import io.github.natank25.api.model.ProjectView
+import io.github.natank25.api.model.ViewLayout
 import io.github.natank25.api.model.PullRequestState
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -70,6 +72,35 @@ internal data class ProjectFieldDto(
     val multiSelectOptions: List<ProjectOptionDto>? = null,
     val configuration: IterationConfigurationDto? = null,
 )
+
+@Serializable
+internal data class FieldIdDto(val id: String? = null)
+
+@Serializable
+internal data class ViewConfigurationDto(val visibleFields: ConnectionDto<FieldIdDto> = ConnectionDto())
+
+@Serializable
+internal data class ProjectViewDto(
+    val id: String,
+    val number: Int = 0,
+    val name: String = "",
+    val layout: String? = null,
+    val configuration: ViewConfigurationDto? = null,
+) {
+    fun toModel() = ProjectView(
+        id, number, name,
+        when (layout) {
+            "BOARD_LAYOUT" -> ViewLayout.BOARD
+            "TABLE_LAYOUT" -> ViewLayout.TABLE
+            "ROADMAP_LAYOUT" -> ViewLayout.ROADMAP
+            else -> ViewLayout.UNKNOWN
+        },
+        configuration?.visibleFields?.nodes.orEmpty().mapNotNull { it.id },
+    )
+}
+
+@Serializable
+internal data class ProjectViewsNode(val views: ConnectionDto<ProjectViewDto> = ConnectionDto())
 
 @Serializable
 internal data class ProjectItemsNode(val items: ConnectionDto<ProjectItemDto> = ConnectionDto())

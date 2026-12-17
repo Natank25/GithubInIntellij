@@ -4,6 +4,7 @@ import io.github.natank25.MyMessageBundle
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -26,6 +27,9 @@ class DateTexts(
 
     /** "Dec 10, 2026" */
     fun date(instant: Instant): String = dateFormat.format(instant.atZone(zone))
+
+    /** "Dec 10, 2026", for a day without a time (project date fields). */
+    fun date(date: LocalDate): String = dateFormat.format(date)
 
     /** "14:05" or "2:05 PM" */
     fun time(instant: Instant): String = timeFormat.format(instant.atZone(zone))

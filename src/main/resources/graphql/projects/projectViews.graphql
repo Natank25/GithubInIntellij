@@ -1,0 +1,17 @@
+query ProjectViews($projectId: ID!) {
+  node(id: $projectId) {
+    ... on ProjectV2 {
+      views(first: 50, orderBy: { field: POSITION, direction: ASC }) {
+        nodes {
+          id
+          number
+          name
+          layout
+          configuration {
+            visibleFields(first: 50) { nodes { ... on ProjectV2FieldCommon { id } } }
+          }
+        }
+      }
+    }
+  }
+}

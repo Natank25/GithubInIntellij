@@ -71,6 +71,13 @@ those from the item's content.
 
 ## G2: table view
 
+Written (2026-12-17) on the `g2` branch, waiting for a manual check in `runIde`. A "Layout: Board / Table" combo in
+the tab's toolbar. The starting columns are the first table view's `configuration.visibleFields` (the view's own
+order; `fields` is only "the visible fields"). GitHub's own fields the table can't fill from the item's content
+(reviewers, linked pull requests, parent issue, sub-issue progress, tracks, issue type) are left out of the table
+and its column menu. Sorting isn't remembered. Pull request items now open their tab (board and table), not the
+browser.
+
 - Board / Table switch in the project tab's toolbar (replaced by the view tabs in G3).
 - `JBTable` with a `ListTableModel` and one `ColumnInfo` per field; title first, with the type icon (issue, pull
   request, draft) and number. The first columns come from the project's first table view on GitHub (its visible
