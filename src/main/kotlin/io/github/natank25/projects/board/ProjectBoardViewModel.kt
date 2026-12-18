@@ -20,6 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -235,6 +236,7 @@ class ProjectBoardViewModel(
     }
 
     private var loadJob: Job? = null
+    @Volatile
     private var itemsJob: Job? = null
 
     /** Items already loaded for the current project, by filter (views with the same filter share them). */
@@ -517,6 +519,11 @@ class ProjectBoardViewModel(
                 loadItems(project, filter)
                 _state.update { it.copy(loading = false) }
             } catch (e: CancellationException) {
+                // Cancelled by another view or filter: stop loading, unless a newer read took over and will.
+                val current = itemsJob
+                if (current == null || current === coroutineContext.job || !current.isActive) {
+                    _state.update { it.copy(loading = false) }
+                }
                 throw e
             } catch (e: GitHubApiException) {
                 _state.update { it.copy(loading = false, items = emptyList(), filterError = e.error) }

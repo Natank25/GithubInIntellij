@@ -134,8 +134,11 @@ class ProjectBoardViewModelTest {
         override suspend fun fields(projectId: String, refresh: Boolean): List<ProjectField> =
             if (projectId == "P1") listOf(title, notes, priority, status) else emptyList()
         override suspend fun views(projectId: String, refresh: Boolean) = if (projectId == "P1") views else emptyList()
+        /** When set, item reads for a filter wait for it (the first read, with no filter, never does). */
+        var filterGate: CompletableDeferred<Unit>? = null
         override suspend fun items(projectId: String, query: String?): List<ProjectItem> {
             itemsRequests += projectId to query
+            if (query != null) filterGate?.await()
             if (query != null && query == badFilter) throw GitHubApiException(GitHubApiError.GraphQL(listOf("bad filter")))
             if (projectId != "P1") return emptyList()
             return if (query == "assignee:@me") mine else changedItems ?: items
@@ -246,6 +249,17 @@ class ProjectBoardViewModelTest {
         model.discard()
         val state = model.waitFor { !it.modified }
         assertEquals("", state.settings?.filter)
+    }
+
+    @Test
+    fun `switching away from a filter while its items load doesn't leave the view loading`() {
+        val (model, source) = loaded()
+        source.filterGate = CompletableDeferred()
+        model.setFilter("label:bug")
+        model.state.let { state -> runBlocking { withTimeout(5_000) { state.first { it.loading } } } }
+        model.setFilter("")
+        val state = model.waitFor { it.settings?.filter == "" }
+        assertEquals(items, state.items)
     }
 
     @Test

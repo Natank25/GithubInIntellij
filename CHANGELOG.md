@@ -211,6 +211,7 @@
 
 ### Fixed
 
+- A project tab could stay loading forever after switching views or filters while its items were loading.
 - Profile pictures that stayed grey circles, mostly in the issue view: only the first place showing a person was told
   when their picture arrived, and a placeholder already shown was never replaced. A failed picture is tried again
   after a minute.
