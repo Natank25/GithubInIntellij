@@ -3,3 +3,4 @@
 .intellijPlatform
 build
 .claude/settings.local.json
+.kotlin
