@@ -5,6 +5,7 @@ import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.keymap.KeymapUtil
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
@@ -12,7 +13,7 @@ import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.ui.MarkdownEditor
-import java.awt.Toolkit
+import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.FlowLayout
 import javax.swing.JButton
@@ -59,7 +60,9 @@ internal class CommentComposer(
             override fun documentChanged(event: DocumentEvent) = updateButton()
         })
         submit.addActionListener { submitIfReady() }
-        val keyStroke = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, Toolkit.getDefaultToolkit().menuShortcutKeyMaskEx)
+        // Cmd on macOS, Ctrl elsewhere; not Toolkit's menu mask, which throws without a display (CI's tests)
+        val menuMask = if (SystemInfo.isMac) InputEvent.META_DOWN_MASK else InputEvent.CTRL_DOWN_MASK
+        val keyStroke = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, menuMask)
         editor.onKeyStroke(keyStroke, ::submitIfReady)
         submit.toolTipText = KeymapUtil.getKeystrokeText(keyStroke)
     }

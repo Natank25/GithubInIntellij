@@ -27,6 +27,7 @@ import io.github.natank25.api.model.ProjectItem
 import io.github.natank25.projects.board.BoardState.Companion.numberOf
 import io.github.natank25.projects.board.BoardState.Companion.repositoryOf
 import io.github.natank25.ui.DateFormats
+import java.awt.GraphicsEnvironment
 import java.awt.Point
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
@@ -74,7 +75,8 @@ internal class ProjectTableView(
         autoResizeMode = JTable.AUTO_RESIZE_OFF
         tableHeader.reorderingAllowed = true
         emptyText.text = MyMessageBundle.message("board.column.empty")
-        dragEnabled = true
+        // Swing refuses drag and drop without a display (headless tests on CI)
+        dragEnabled = !GraphicsEnvironment.isHeadless()
         dropMode = DropMode.INSERT_ROWS
     }
     val component: JComponent = JBScrollPane(table).apply { border = JBUI.Borders.empty() }
