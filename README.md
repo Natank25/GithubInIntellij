@@ -4,7 +4,7 @@ An IntelliJ Platform plugin that brings a fuller GitHub integration to JetBrains
 GitHub plugin: issues, pull requests and code review, GitHub Projects, Actions, notifications and releases, without
 leaving the IDE.
 
-It is a personal plugin. It is not published on JetBrains Marketplace and is not meant to be.
+It is a personal plugin, released on GitHub only: it is not published on JetBrains Marketplace.
 
 ## Features
 
@@ -41,13 +41,12 @@ each larger feature is in [docs/plans/](docs/plans).
   the `project` scope (`gh auth refresh -s project`); notifications need a classic token or the CLI's token.
 - The project's repository must have a GitHub remote; GitHub Enterprise hosts are set in the same settings page.
 
-## Build and install
+## Install
 
-```bash
-./gradlew buildPlugin
-```
+Download the ZIP of the latest release from [Releases](https://github.com/Natank25/GithubInIntellij/releases), then
+install it with Settings > Plugins > ⚙ > Install Plugin from Disk… (don't unpack it).
 
-Then install `build/distributions/*.zip` with Settings > Plugins > ⚙ > Install Plugin from Disk…
+To build it yourself: `./gradlew buildPlugin`, then install `build/distributions/*.zip` the same way.
 
 ## Development
 
