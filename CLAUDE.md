@@ -13,8 +13,9 @@ GitHub plugin:
 - **Releases:** browse them, draft one with generated notes (plan: `docs/plans/releases.md`)
 - More later (Discussions)
 
-The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload; the
-template's Marketplace release workflow was deleted on purpose, don't restore it). Its display name is "GH InPlace"; Marketplace
+The plugin is for the owner's personal use: **never publish it to JetBrains Marketplace** (no `publishPlugin`, no
+Marketplace upload; the template's Marketplace release workflow was deleted on purpose, don't restore it). Releases
+go to GitHub Releases only, as a ZIP (see "Releasing" below). Its display name is "GH InPlace"; Marketplace
 rules forbid "JetBrains" in plugin names, and `verifyPlugin` enforces them.
 
 Issues management was built in milestones M0 to M4 and is complete: M0 (plumbing), M1 (the "GitHub Issues"
@@ -315,4 +316,18 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - Work on a feature branch, push it and open a pull request into `main`; CI checks it, and the owner merges it.
   Never commit or push to `main` directly. A branch that goes nowhere is dropped by deleting it.
 - Record user-visible changes under `## [Unreleased]` in `CHANGELOG.md`.
+
+## Releasing
+
+Versions are `MAJOR.MINOR.PATCH` in `gradle.properties` (`0.x` for now); between releases it is the next version
+with `-SNAPSHOT`. To release:
+
+1. On a branch, set the version (e.g. `0.2.0`) and add `## [0.2.0] - YYYY-MM-DD` under the empty
+   `## [Unreleased]` in `CHANGELOG.md`, keeping that heading. Add the heading by hand: `./gradlew patchChangelog`
+   reformats the whole file. Check the notes with `./gradlew getChangelog --no-header`. Open a pull request.
+2. After the merge, the Build workflow's "Release draft" job creates a draft release `v0.2.0` with the version's
+   changelog section as notes and the plugin ZIP attached. It skips `-SNAPSHOT` versions and published ones.
+3. The owner publishes the draft (on GitHub or in the plugin's own "GitHub Releases" tool window), which creates
+   the tag.
+4. In a pull request, set the next version, e.g. `0.3.0-SNAPSHOT`.
 - Don't commit `build/`, `.gradle/`, `.intellijPlatform/` or `.idea/` (all gitignored).
