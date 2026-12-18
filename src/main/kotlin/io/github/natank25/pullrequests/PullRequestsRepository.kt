@@ -8,6 +8,10 @@ import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.PullRequestsApi
+import io.github.natank25.api.PullRequestExtrasApi
+import io.github.natank25.api.model.MergeQueueInfo
+import io.github.natank25.api.model.PullRequestStack
+import io.github.natank25.api.model.Reviewer
 import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.ReviewEvent
 import io.github.natank25.api.model.IssueChanges
@@ -174,6 +178,34 @@ class PullRequestsRepository(private val project: Project) {
     }
 
     /** Tells open views to reload, e.g. after "Refresh". */
+    private val extraApis = ConcurrentHashMap<GitHubServer, PullRequestExtrasApi>()
+
+    private fun extras(server: GitHubServer): PullRequestExtrasApi = extraApis.computeIfAbsent(server) {
+        PullRequestExtrasApi(GitHubGraphQLClient(it, token = { project.service<GitHubAuthService>().token(it) }))
+    }
+
+    /** The open pull requests stacked under and over one going from [head] into [base]. */
+    suspend fun stack(repo: RepoCoordinates, base: String, head: String): PullRequestStack = extras(repo.server).stack(repo, base, head)
+
+    suspend fun mergeQueue(repo: RepoCoordinates, number: Int): MergeQueueInfo = extras(repo.server).mergeQueue(repo, number)
+
+    suspend fun enqueue(repo: RepoCoordinates, pr: PullRequest, expectedHeadOid: String?) {
+        extras(repo.server).enqueue(pr.id, expectedHeadOid)
+        notifyChanged(repo, pr.number)
+    }
+
+    suspend fun dequeue(repo: RepoCoordinates, pr: PullRequest) {
+        extras(repo.server).dequeue(pr.id)
+        notifyChanged(repo, pr.number)
+    }
+
+    /** Asks a reviewer (a user or a team) again for a review, keeping the other requests. */
+    suspend fun rerequestReview(repo: RepoCoordinates, pr: PullRequest, reviewer: Reviewer) {
+        val id = reviewer.id ?: return
+        extras(repo.server).rerequestReviews(pr.id, if (reviewer.isTeam) emptyList() else listOf(id), if (reviewer.isTeam) listOf(id) else emptyList())
+        notifyChanged(repo, pr.number)
+    }
+
     fun notifyChanged(repo: RepoCoordinates, number: Int? = null) {
         project.messageBus.syncPublisher(PullRequestsChangedListener.TOPIC).pullRequestsChanged(repo, number)
     }

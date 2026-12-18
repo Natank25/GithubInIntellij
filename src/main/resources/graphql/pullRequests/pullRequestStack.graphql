@@ -1,0 +1,10 @@
+query PullRequestStack($owner: String!, $name: String!, $base: String!, $head: String!) {
+  repository(owner: $owner, name: $name) {
+    below: pullRequests(headRefName: $base, states: [OPEN], first: 5) {
+      nodes { number title isDraft headRepository { nameWithOwner } }
+    }
+    above: pullRequests(baseRefName: $head, states: [OPEN], first: 10) {
+      nodes { number title isDraft headRepository { nameWithOwner } }
+    }
+  }
+}

@@ -8,6 +8,9 @@ GitHub plugin:
 - **GitHub Projects (v2):** boards and tables, item fields, status changes from the IDE
 - **Notifications:** the GitHub inbox in a tool window, with an unread dot (plan: `docs/plans/notifications.md`)
 - **Actions:** workflow runs of the current branch, jobs, logs, re-run and cancel (plan: `docs/plans/actions.md`)
+- **My Work:** review requests, my pull requests and my assigned issues across repositories (plan: `docs/plans/my-work.md`)
+- **CI annotations:** check runs' errors and warnings on their lines in the editor (plan: `docs/plans/ci-annotations.md`)
+- **Releases:** browse them, draft one with generated notes (plan: `docs/plans/releases.md`)
 - More later (Discussions)
 
 The plugin is for the owner's personal use: **never publish it** (no `publishPlugin`, no Marketplace upload; the
@@ -87,7 +90,14 @@ Packages:
   `IssueActions` (actions read the selected issue from `IssueDataKeys.ISSUE`).
 - `issues/detail/`: one issue per editor tab. `IssueVirtualFile` (get it from the `IssueFiles` service so each
   issue has one tab; open with `IssueEditorOpener`), `IssueFileEditorProvider`, `IssueDetailViewModel`,
-  `IssueDetailPanel` (by repository and number, with a compact layout; ticks task checkboxes through `TaskLists`), `TimelineViews`, `CommentComposer`.
+  `IssueDetailPanel` (by repository and number, with a compact layout; ticks task checkboxes through `TaskLists`;
+  parent, sub-issues and dependencies from `api/IssueRelationsApi`, read apart from the issue since older servers
+  lack them), `TimelineViews`, `CommentComposer`.
+- `issues/graph/`: the issue hierarchy and graph tab (plan: `docs/plans/issue-graph.md`), one per repository
+  (`IssueGraphFiles`, `IssueGraphEditorProvider`, opened with `IssueGraphOpener` or `GHInPlace.Issue.ShowGraph`).
+  `IssueGraph` (nodes and relations), `IssueGraphLayout` (an organisation chart: hierarchies as blocks, other blocking relations as curves) and `IssueGraphViewModel` have no
+  Swing; `IssueHierarchyTree`, `IssueGraphCanvas` (painted, zoom and pan) and `IssueGraphPanel` are the UI. Data
+  from `IssueRelationsApi.issuesWithRelations`.
 - `issues/current/`: the "Current Issue" tool window: `CurrentIssuePanel` (follows `IssueBranches.currentIssue`, shows
   `IssueDetailPanel` in its compact layout, links an issue to the branch), `CurrentIssueToolWindowFactory` (sliding
   the first time), `issues/notes/IssueNotes` (the user's own notes per issue, app-level, local only) and `ShowCurrentIssueAction` (`GHInPlace.Issue.ShowCurrent`). The status bar widget opens it.
@@ -109,7 +119,9 @@ Packages:
 - `pullrequests/detail/`: one pull request per editor tab, like issues: `PullRequestVirtualFile` (from the
   `PullRequestFiles` service; open with `PullRequestEditorOpener`), `PullRequestFileEditorProvider`,
   `PullRequestDetailViewModel`, `PullRequestDetailPanel` (reuses the issue view's `TimelineViews` and
-  `CommentComposer`), `PullRequestStatus` (merge and checks lines), `NumberLinks` (`#N` to the issue or PR tab).
+  `CommentComposer`; the stack and merge queue from `api/PullRequestExtrasApi`, read after the pull request since
+  older servers lack them), `PullRequestStatus` (merge, merge queue and checks lines), `NumberLinks` (`#N` to the
+  issue or PR tab).
   Pull request events are `TimelineItem` subtypes, parsed in `api/PullRequestDetailDtos`.
 - `pullrequests/edit/`: changing a pull request: `PullRequestOptions` (`MergeOptions`: allowed methods, the
   remembered one, default titles; `PullRequestAvailability`: which buttons the tab shows, from permissions and
@@ -127,7 +139,7 @@ Packages:
   branch popup and the Git menu), a tab: `NewPullRequestFile` (virtual file per repository, provider, editor,
   action), `NewPullRequestPanel`, `PullRequestPrefill` (`PullRequestPrefill` title and body rules, `PullRequestText`
   re-filling only untouched text, `BranchGitOutput` git output parsing, `HeadState` warnings and the head name,
-  `owner:branch` for forks).
+  `owner:branch` for forks; `StackedBase`: the open pull request the branch sits on, offered as the base).
 - `pullrequests/review/`: code review. `PullRequestChangesLoader` (fetch `refs/pull/N/head` and the base branch
   when their commits are missing, merge base, diff; git behind the `GitRunner` interface so it is tested with a
   fake, `GitCliRunner` in production), `PullRequestFilesPanel` (the "Files Changed" tab: commit picker and the
@@ -148,6 +160,11 @@ Packages:
   comment's suggested change to the local file, `SuggestedChanges.locate` finding the lines), `ReviewEditorToolbar`
   (review mode's "Review" drop-down in the editor's top-right widget, through `iw.actionProvider`, since the
   library's group is internal).
+- `pullrequests/blame/`: pull requests in Git blame (plan: `docs/plans/blame-pull-requests.md`).
+  `CommitPullRequestsLoader` (commits to pull requests in batches of 25 through `api/CommitPullRequestsApi`,
+  cached; `CommitSubjects` for merge and squash subjects; no Swing), `BlamePullRequests` (project: the file's
+  repository, fills columns, redraws the gutter), `PullRequestBlameColumn` (the `vcsAnnotationGutterColumnProvider`
+  column and the `vcsAnnotationGutterActionProvider` menu action).
 - `projects/`: GitHub Projects (v2). `ProjectsRepository` (projects, every field, items with every field's
   value, setting or clearing a value; remembers the board's project and field). Models in `api/model/Projects`:
   `ProjectField` (text, number, date, single and multi select, iteration, and GitHub's own fields as `BuiltIn`),
@@ -166,11 +183,26 @@ Packages:
   issue and pull request search), and `projects/AddToProjectAction` (`GHInPlace.Project.AddItem`, publishes
   `ProjectItemsChangedListener.TOPIC`). Reordering: `ProjectOrder` (a drop's `afterId`, the project's order after
   a move; no Swing), used by the board's columns and the table's rows when the view has no sort.
+- `mywork/`: the "GitHub My Work" tool window (plan: `docs/plans/my-work.md`): `MyWorkApi` (in `api/`, three
+  searches in one request; models `WorkItem`, `WorkSection`, `MyWork` in `api/model/MyWork`), `MyWorkViewModel`,
+  `MyWorkPanel` (a tree of sections; menus and data keys of the issue and pull request lists),
+  `MyWorkToolWindowFactory`.
 - `actions/`: the "GitHub Actions" tool window. `ActionsApi` (in `api/`, REST; models in `api/model/Actions`,
   `RunState` from status and conclusion), `ActionsViewModel` (branch or all branches, selected run's jobs, reads
   every 10 s while something runs, else every minute; re-run, cancel), `JobLogs` (log text cleaned), `ActionsPanel`
-  and `ActionsToolWindowFactory`. `GitHubRestClient` follows redirects itself so a log's redirect to another host
+  and `ActionsToolWindowFactory`; running a workflow by hand: `WorkflowInputs` (a workflow file's
+  `workflow_dispatch` inputs, read with the IDE's bundled SnakeYAML) and `RunWorkflowDialog`. `GitHubRestClient` follows redirects itself so a log's redirect to another host
   gets no token.
+- `checks/`: CI annotations in the editor (plan: `docs/plans/ci-annotations.md`). `ChecksApi` (in `api/`, REST;
+  models in `api/model/Checks`), `CiAnnotationsLoader` (which commit: checked-out, else upstream; finished check
+  runs' annotations read once; no Swing), `CiAnnotationsService` (project: follows the selected repository and Git,
+  polls while checks run, the commit's text of annotated files through `git cat-file`), `CiLines` (commit lines to
+  document lines with the platform's `ComparisonManager` and review's `LocalEdits`), `CiAnnotator` (an
+  `ExternalAnnotator` for `Language.ANY`, registered with `language=""`; Alt+Enter fixes), settings in
+  `settings/CiAnnotationsSettings`. Job logs open through `actions/JobLogs.open`.
+- `releases/`: the "GitHub Releases" tool window (plan: `docs/plans/releases.md`). `ReleasesApi` (in `api/`, REST;
+  models in `api/model/Releases`), `ReleaseVersions` (latest release, next tag; no Swing), `ReleasesViewModel`,
+  `ReleasesPanel`, `DraftReleaseDialog` (modeless; GitHub's generated notes), `ReleasesToolWindowFactory`.
 - `notifications/`: the "GitHub Notifications" tool window. `NotificationsApi` (in `api/`, REST),
   `NotificationsViewModel` (filters, polling with `If-Modified-Since`, read / done / unsubscribe / all read, local
   changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's
@@ -212,6 +244,10 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - **Pattern for views:** a plain view model (no Swing, constructor takes a `CoroutineScope` and suspend
   functions/interfaces for data) exposes a `StateFlow`; the Swing panel collects it on `Dispatchers.EDT`. Test the
   view model with plain JUnit, `Dispatchers.Default`, `debounce = Duration.ZERO` and `state.first { ... }`.
+- **Subclassing Swing components:** inside a subclass of `JTree`, `JList` or `JComboBox`, call the setters
+  (`setCellRenderer(...)`, `setRenderer(...)`, `setShowsRootHandles(...)`). Kotlin compiles `cellRenderer = ...` there
+  to a write to the protected Java field of the same name, which the component's UI never notices (the tree then
+  kept the platform's renderer and showed `toString()`).
 - **Avoid experimental UI APIs** such as the `listCellRenderer {}` DSL; use `ColoredListCellRenderer`. The one
   exception is `collaborationTools` in code review (see below).
 - **Disposables:** register listeners and resources with a parent `Disposable` (a service or the tool window
@@ -278,7 +314,6 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - The repository has no remote, on purpose: work stays local. The default branch is `main`. Don't push, open pull
   requests or wait for CI.
 - Use a feature branch for milestones and risky or experimental code (such as P5b on `collaborationTools`), so
-  `main` stays working and the work can be dropped by deleting the branch; the owner merges it into `main`. Commit
-  small doc changes and one-commit fixes directly to `main`.
+  `main` stays working and the work can be dropped by deleting the branch; the owner merges it into `main`.
 - Record user-visible changes under `## [Unreleased]` in `CHANGELOG.md`.
 - Don't commit `build/`, `.gradle/`, `.intellijPlatform/` or `.idea/` (all gitignored).

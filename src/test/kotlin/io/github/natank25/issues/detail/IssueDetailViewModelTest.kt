@@ -7,6 +7,10 @@ import io.github.natank25.api.model.Issue
 import io.github.natank25.api.model.IssueChanges
 import io.github.natank25.api.model.IssueDetail
 import io.github.natank25.api.model.IssueState
+import io.github.natank25.api.model.IssueRelations
+import io.github.natank25.api.model.RelatedIssue
+import io.github.natank25.api.GitHubServer
+import io.github.natank25.api.RepoCoordinates
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -59,7 +63,21 @@ class IssueDetailViewModelTest {
             closedWith = reason
         }
         override suspend fun reopenIssue(issue: Issue) = Unit
+        override suspend fun relations(): IssueRelations? {
+            if (failRelations) throw GitHubApiException(GitHubApiError.GraphQL(listOf("Field 'subIssues' doesn't exist")))
+            return relations(loads.get())
+        }
+        override suspend fun changeRelation(change: RelationChange, relations: IssueRelations) {
+            relationChanges += change to relations.issueId
+        }
     }
+
+    @Volatile
+    private var failRelations = false
+    private val relationChanges = java.util.Collections.synchronizedList(mutableListOf<Pair<RelationChange, String>>())
+    private val other = RelatedIssue("I_2", RepoCoordinates(GitHubServer.GITHUB_COM, "octo", "hello"), 2, "Child", IssueState.OPEN, null, "u2")
+
+    private fun relations(version: Int) = IssueRelations("I_1", null, listOf(other), version, 0, emptyList(), 0, emptyList(), 0)
 
     @Volatile
     private var updateGate: CompletableDeferred<Unit>? = null
@@ -125,6 +143,26 @@ class IssueDetailViewModelTest {
         assertEquals(GitHubApiError.Http(422, "nope"), error)
         val state = vm.await { !it.loading && it.detail?.issue?.title != "rejected" }
         assertEquals(false, state.detail?.issue?.title == "rejected")
+    }
+
+    @Test
+    fun `relations load with the issue, and a change reloads`() {
+        val vm = IssueDetailViewModel(scope, source)
+        val state = vm.await { !it.loading && it.relations != null }
+        assertEquals(listOf(other), state.relations?.subIssues)
+        val total = state.relations!!.subIssuesTotal
+        assertNull(runBlocking { vm.changeRelation(RelationChange.RemoveSubIssue(other)) })
+        assertEquals(listOf(RelationChange.RemoveSubIssue(other) to "I_1"), relationChanges.toList())
+        vm.await { !it.loading && (it.relations?.subIssuesTotal ?: 0) > total }
+    }
+
+    @Test
+    fun `an issue without relations on the server is still shown`() {
+        failRelations = true
+        val vm = IssueDetailViewModel(scope, source)
+        val state = vm.await { !it.loading && it.detail != null }
+        assertNull(state.relations)
+        assertNull(state.error)
     }
 
     @Test

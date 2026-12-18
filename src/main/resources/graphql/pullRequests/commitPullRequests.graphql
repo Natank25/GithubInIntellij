@@ -1,0 +1,42 @@
+# The pull requests of up to 25 commits; unused variables repeat the first commit.
+query CommitPullRequests($owner: String!, $name: String!, $o0: GitObjectID!, $o1: GitObjectID!, $o2: GitObjectID!, $o3: GitObjectID!, $o4: GitObjectID!, $o5: GitObjectID!, $o6: GitObjectID!, $o7: GitObjectID!, $o8: GitObjectID!, $o9: GitObjectID!, $o10: GitObjectID!, $o11: GitObjectID!, $o12: GitObjectID!, $o13: GitObjectID!, $o14: GitObjectID!, $o15: GitObjectID!, $o16: GitObjectID!, $o17: GitObjectID!, $o18: GitObjectID!, $o19: GitObjectID!, $o20: GitObjectID!, $o21: GitObjectID!, $o22: GitObjectID!, $o23: GitObjectID!, $o24: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    c0: object(oid: $o0) { ...CommitPullRequests }
+    c1: object(oid: $o1) { ...CommitPullRequests }
+    c2: object(oid: $o2) { ...CommitPullRequests }
+    c3: object(oid: $o3) { ...CommitPullRequests }
+    c4: object(oid: $o4) { ...CommitPullRequests }
+    c5: object(oid: $o5) { ...CommitPullRequests }
+    c6: object(oid: $o6) { ...CommitPullRequests }
+    c7: object(oid: $o7) { ...CommitPullRequests }
+    c8: object(oid: $o8) { ...CommitPullRequests }
+    c9: object(oid: $o9) { ...CommitPullRequests }
+    c10: object(oid: $o10) { ...CommitPullRequests }
+    c11: object(oid: $o11) { ...CommitPullRequests }
+    c12: object(oid: $o12) { ...CommitPullRequests }
+    c13: object(oid: $o13) { ...CommitPullRequests }
+    c14: object(oid: $o14) { ...CommitPullRequests }
+    c15: object(oid: $o15) { ...CommitPullRequests }
+    c16: object(oid: $o16) { ...CommitPullRequests }
+    c17: object(oid: $o17) { ...CommitPullRequests }
+    c18: object(oid: $o18) { ...CommitPullRequests }
+    c19: object(oid: $o19) { ...CommitPullRequests }
+    c20: object(oid: $o20) { ...CommitPullRequests }
+    c21: object(oid: $o21) { ...CommitPullRequests }
+    c22: object(oid: $o22) { ...CommitPullRequests }
+    c23: object(oid: $o23) { ...CommitPullRequests }
+    c24: object(oid: $o24) { ...CommitPullRequests }
+  }
+}
+
+fragment CommitPullRequests on Commit {
+  oid
+  associatedPullRequests(first: 5) {
+    nodes {
+      number
+      title
+      state
+      mergedAt
+    }
+  }
+}

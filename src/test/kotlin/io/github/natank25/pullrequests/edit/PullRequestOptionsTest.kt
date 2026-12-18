@@ -105,4 +105,17 @@ class PullRequestOptionsTest {
         assertFalse(PullRequestAvailability.of(detail(permission = "READ"), repo).editMetadata)
         assertFalse(PullRequestAvailability.of(detail(permission = null), repo).editMetadata)
     }
+
+    @Test
+    fun `the merge queue replaces Merge, and its members can leave it`() {
+        val queue = io.github.natank25.api.model.MergeQueueInfo(enabled = true, inQueue = false, position = null, state = null)
+        assertEquals(QueueAction.ENQUEUE, PullRequestAvailability.queueAction(detail(), repo, queue))
+        assertNull(PullRequestAvailability.queueAction(detail(mergeable = Mergeable.CONFLICTING), repo, queue))
+        assertNull(PullRequestAvailability.queueAction(detail(), repo, queue.copy(enabled = false)))
+        assertNull(PullRequestAvailability.queueAction(detail(), repo, null))
+        val queued = queue.copy(inQueue = true, position = 2, state = "QUEUED")
+        assertEquals(QueueAction.DEQUEUE, PullRequestAvailability.queueAction(detail(), repo, queued))
+        assertNull(PullRequestAvailability.queueAction(detail(permission = "READ"), repo, queued))
+        assertNull(PullRequestAvailability.queueAction(detail(pr = pr.copy(state = PullRequestState.MERGED)), repo, queued))
+    }
 }

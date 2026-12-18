@@ -6,6 +6,42 @@
 
 ### Added
 
+- Issue hierarchy and graph: a tab per repository with a tree of issues and their sub-issues, nested as deep as
+  they go, and a graph of every issue's relations, laid out like an organisation chart (sub-issues under their parent, blocking
+  relations as dashed red arrows) that can be zoomed, moved and
+  narrowed to one issue's relations. Open it from the Issues tool window, an issue's right-click menu, or "Show
+  hierarchy and graph" in the issue tab.
+
+- "GitHub Releases" tool window: the repository's releases with their notes; "Draft New Release…" suggests the next
+  tag and fills the notes with the pull requests merged since the previous tag; drafts can be published or deleted.
+
+- GitHub Actions: "Run Workflow…" in the tool window starts a workflow by hand (`workflow_dispatch`), on a branch
+  you choose, with a form for its inputs (text, checkbox, drop-down for choices) filled with their defaults.
+
+- Pull requests: stacks ("Stacked on #12", "Stacked on this: #15" in the tab, and New Pull Request offers the
+  branch of your open pull request that the current branch sits on as the base); "Re-request review" next to
+  reviewers who already reviewed; the merge queue ("Add to Merge Queue" instead of Merge where the branch uses one,
+  the position in the queue, "Remove from Merge Queue").
+
+- Sub-issues and dependencies in the issue tab and the Current Issue window: the parent issue, sub-issues with
+  progress ("1 of 3 done"), "Blocked by" and "Blocking", each opening its tab; add or remove sub-issues and
+  blocking issues from a search of the repository's issues.
+
+- "GitHub My Work" tool window: the pull requests waiting for your review, your open pull requests and the issues
+  assigned to you, in every repository on the server, with each one's repository, review state and checks.
+  Double-click opens the tab; the right-click menu is the issue or pull request list's. Refreshed after changes
+  made in the IDE and every few minutes while shown.
+
+- Pull requests in blame: "Annotate with Git Blame" gets a "Pull Request" column with the pull request that brought
+  each line in (`#N`, title and state in the tooltip); a click, or "Open Pull Request #N" in the blame's menu,
+  opens it in its tab. Merge and squash commits show theirs at once; GitHub is asked for the rest.
+
+- CI failures in the code: the errors, warnings and notices GitHub checks attach to lines (compiler errors, failed
+  tests, lint) are shown in the editor on those lines, for the checked-out commit, or its upstream's while it is
+  not pushed. Lines moved by local edits follow; annotations on lines changed since go away. Alt+Enter: re-run the
+  job, show its log (GitHub Actions checks) or open the check in the browser. Read again on checkout, commit, push
+  and fetch, and every 30 seconds while a check runs. Settings > Tools > GH InPlace: turn it off.
+
 - Live refresh: the issue and pull request lists and the project board read GitHub again every 3 minutes while
   they are on screen and the IDE is in front, quietly (no spinner; the pages loaded, the selection and changes on
   their way to GitHub stay). Settings > Tools > GH InPlace: the interval, or 0 for Refresh only.

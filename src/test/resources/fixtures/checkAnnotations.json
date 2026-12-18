@@ -1,0 +1,15 @@
+[
+  {
+    "path": "src/Main.kt", "start_line": 3, "end_line": 3, "start_column": 5, "end_column": 9,
+    "annotation_level": "failure", "title": "Compilation error", "message": "Unresolved reference: fooo",
+    "raw_details": null, "blob_href": "https://github.com/octo/hello/blob/abc/src/Main.kt"
+  },
+  {
+    "path": "src/Main.kt", "start_line": 6, "end_line": 7, "start_column": 1, "end_column": 4,
+    "annotation_level": "warning", "title": "", "message": "Unused variable 'x'", "raw_details": "detekt: UnusedVariable"
+  },
+  {
+    "path": ".github", "start_line": 1, "end_line": 1, "start_column": null, "end_column": null,
+    "annotation_level": "failure", "title": null, "message": "Process completed with exit code 1."
+  }
+]

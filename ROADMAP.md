@@ -30,28 +30,34 @@ gets a milestone plan before any code is written, as issues management did (M0 t
 - **Pull request follow-ups**: applying a suggested change, "Delete this worktree after submitting", and review
   mode's "Review" drop-down in the editor.
 - **Live refresh** of the issue and pull request lists and the board, every few minutes while on screen.
+- **CI failures in the code** ([plan](docs/plans/ci-annotations.md)): check annotations on their lines in the
+  editor, following local edits, with re-run, log and the check at Alt+Enter.
+- **Pull requests in blame** ([plan](docs/plans/blame-pull-requests.md)): a "Pull Request" column in Git blame,
+  opening each line's pull request in its tab.
+- **"My work" across repositories** ([plan](docs/plans/my-work.md)): a "GitHub My Work" tool window with review
+  requests, my open pull requests and my assigned issues in every repository.
+- **Sub-issues and dependencies** ([plan](docs/plans/sub-issues.md)): parent, sub-issues with progress, "blocked
+  by" and "blocking" in the issue tab and the Current Issue window, with adding and removing.
+- **More for pull requests** ([plan](docs/plans/pull-requests-more.md)): stacks in the tab and as New Pull
+  Request's base, re-requesting a review, the merge queue.
+- **Run a workflow by hand** ([plan](docs/plans/actions.md)): "Run Workflow…" in the GitHub Actions window, with a
+  form for the workflow's inputs.
+- **Issue hierarchy and graph** ([plan](docs/plans/issue-graph.md)): a tree of sub-issues and a graph of all
+  relations, in one tab per repository.
+- **Releases** ([plan](docs/plans/releases.md)): a "GitHub Releases" tool window to browse them, and drafts with
+  notes GitHub generates from the pull requests merged since the previous tag.
 
-## 1. Into the editor (next)
-
-- **CI failures in the code:** the annotations GitHub attaches to failed checks (compiler errors, failed tests,
-  lint warnings, at a file and line) shown in the editor, with "Re-run" at hand, so a red CI is explained without
-  opening a log.
-- **Pull requests in blame:** in "Annotate with Git Blame", each line links to the pull request that introduced it,
-  opening in its tab.
-- **"My work" across repositories:** one view of the issues assigned to me, the pull requests waiting for my review
-  and my own open pull requests, in every repository, not only the selected one.
-
-## 2. Filling gaps
-
-- **Sub-issues and dependencies:** GitHub's parent and child issues and "blocked by" links in the issue tab and the
-  Current Issue window ("3 of 5 sub-issues done").
-- **More for pull requests:** support stacked PRs, re-request a review, the merge queue where the repository uses it.
-- **Run a workflow by hand** (`workflow_dispatch`) from the GitHub Actions window, with a form for its inputs.
-- **Releases:** browse them, and draft one with notes from the pull requests merged since the last tag.
-
-## 3. Smaller additions
+## 1. Smaller additions (next)
 
 - **Saved replies** for comments.
 - **Commit message from the issue:** the linked issue's title as the commit message's start.
 - **Time per issue:** time spent tracked locally, next to the issue's notes.
 - **GitHub Discussions:** the one idea left from the plugin's first scope.
+
+## 2. Larger additions
+
+- **Run workflows locally:** run a workflow or one of its jobs on this machine (through
+  [`act`](https://github.com/nektos/act) and Docker), from the GitHub Actions window and the workflow file's
+  gutter, with the event, inputs and secrets to use and the output in a run console. Every `runs-on` value
+  GitHub hosts (Ubuntu, Windows, macOS, their versions and larger runners) must run; only `self-hosted` labels
+  are out of scope. Needs a plan first.

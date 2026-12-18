@@ -16,7 +16,10 @@ import com.intellij.ui.dsl.builder.COLUMNS_LARGE
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.openapi.components.serviceIfCreated
+import com.intellij.openapi.project.ProjectManager
 import io.github.natank25.MyMessageBundle
+import io.github.natank25.checks.CiAnnotationsService
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.GitHubGraphQLClient
@@ -84,6 +87,16 @@ class GitHubAccountConfigurable : BoundConfigurable(MyMessageBundle.message("set
                 checkBox(MyMessageBundle.message("settings.notifications.only.direct"))
                     .bindSelected(settings::popupsOnlyDirect)
                     .enabledIf(popups.selected)
+            }
+        }
+        group(MyMessageBundle.message("settings.ci.group")) {
+            row {
+                checkBox(MyMessageBundle.message("settings.ci.enabled"))
+                    .bindSelected(service<CiAnnotationsSettings>().state::enabled)
+                    .comment(MyMessageBundle.message("settings.ci.enabled.comment"))
+                    .onApply {
+                        ProjectManager.getInstance().openProjects.forEach { it.serviceIfCreated<CiAnnotationsService>()?.requestReload() }
+                    }
             }
         }
         group(MyMessageBundle.message("settings.dates.group")) {

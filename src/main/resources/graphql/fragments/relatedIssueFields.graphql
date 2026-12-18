@@ -1,0 +1,9 @@
+fragment RelatedIssueFields on Issue {
+  id
+  number
+  title
+  state
+  stateReason
+  url
+  repository { name owner { login } }
+}

@@ -61,13 +61,14 @@ class FilterCombo<T>(private val prefix: String, private val default: T) : Combo
         addActionListener { updateClearButton() }
         updateClearButton()
         isSwingPopup = false
-        renderer = object : ColoredListCellRenderer<FilterChoice<T>>() {
+        // The setter: in a JComboBox subclass, Kotlin writes `renderer = ...` straight to the protected field.
+        setRenderer(object : ColoredListCellRenderer<FilterChoice<T>>() {
             override fun customizeCellRenderer(list: JList<out FilterChoice<T>>, value: FilterChoice<T>?, index: Int, selected: Boolean, hasFocus: Boolean) {
                 if (value == null) return
                 icon = value.icon
                 append(plainForSwing(if (index == -1) closedText(value) else value.text))
             }
-        }
+        })
     }
 
     fun fill(selected: T, choices: List<FilterChoice<T>>) {

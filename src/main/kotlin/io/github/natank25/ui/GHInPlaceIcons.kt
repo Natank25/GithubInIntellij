@@ -36,9 +36,11 @@ object GHInPlaceIcons {
         null -> null
     }
 
-    fun forIssue(issue: Issue): Icon = when {
-        issue.state == IssueState.OPEN -> IssueOpen
-        issue.stateReason == IssueStateReason.NOT_PLANNED || issue.stateReason == IssueStateReason.DUPLICATE -> IssueNotPlanned
+    fun forIssue(issue: Issue): Icon = forIssue(issue.state, issue.stateReason)
+
+    fun forIssue(state: IssueState, reason: IssueStateReason?): Icon = when {
+        state == IssueState.OPEN -> IssueOpen
+        reason == IssueStateReason.NOT_PLANNED || reason == IssueStateReason.DUPLICATE -> IssueNotPlanned
         else -> IssueClosed
     }
 }

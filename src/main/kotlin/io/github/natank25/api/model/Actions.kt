@@ -71,3 +71,8 @@ data class WorkflowJob(
     val url: String,
     val steps: List<WorkflowStep>,
 )
+
+/** A workflow file of the repository. [state] is GitHub's: `active`, `disabled_manually`, … */
+data class Workflow(val id: Long, val name: String, val path: String, val state: String) {
+    val active: Boolean get() = state == "active"
+}

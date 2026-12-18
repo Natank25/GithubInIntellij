@@ -4,6 +4,7 @@ import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.model.Check
 import io.github.natank25.api.model.CheckState
 import io.github.natank25.api.model.Mergeable
+import io.github.natank25.api.model.MergeQueueInfo
 import io.github.natank25.api.model.PullRequestDetail
 import io.github.natank25.api.model.PullRequestState
 
@@ -27,6 +28,22 @@ object PullRequestStatus {
             "DIRTY" -> Line(MyMessageBundle.message("pr.status.conflicts"), Level.ERROR)
             else -> Line(MyMessageBundle.message("pr.status.unknown"), Level.INFO)
         }
+    }
+
+    /** The merge queue: that the base branch uses one, or where the pull request is in it; null without one. */
+    fun mergeQueue(info: MergeQueueInfo?): Line? {
+        if (info == null || !info.enabled) return null
+        if (!info.inQueue) return Line(MyMessageBundle.message("pr.status.queue.enabled"), Level.INFO)
+        val (state, level) = when (info.state) {
+            "AWAITING_CHECKS" -> MyMessageBundle.message("pr.status.queue.awaiting.checks") to Level.WARNING
+            "MERGEABLE" -> MyMessageBundle.message("pr.status.queue.mergeable") to Level.OK
+            "UNMERGEABLE" -> MyMessageBundle.message("pr.status.queue.unmergeable") to Level.ERROR
+            "LOCKED" -> MyMessageBundle.message("pr.status.queue.locked") to Level.WARNING
+            else -> MyMessageBundle.message("pr.status.queue.queued") to Level.INFO
+        }
+        val text = info.position?.let { MyMessageBundle.message("pr.status.queue.position", it.toString(), state) }
+            ?: MyMessageBundle.message("pr.status.queue.in", state)
+        return Line(text, level)
     }
 
     /** E.g. "2 failing, 1 pending, 5 successful checks"; null without checks. */

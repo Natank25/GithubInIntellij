@@ -46,6 +46,10 @@
                     factoryClass="io.github.natank25.actions.ActionsToolWindowFactory"/>
         <toolWindow id="GitHub Notifications" anchor="right" icon="/icons/toolWindowNotifications.svg"
                     factoryClass="io.github.natank25.notifications.NotificationsToolWindowFactory"/>
+        <toolWindow id="GitHub My Work" anchor="left" secondary="true" icon="/icons/toolWindowMyWork.svg"
+                    factoryClass="io.github.natank25.mywork.MyWorkToolWindowFactory"/>
+        <toolWindow id="GitHub Releases" anchor="bottom" icon="/icons/toolWindowReleases.svg"
+                    factoryClass="io.github.natank25.releases.ReleasesToolWindowFactory"/>
         <toolWindow id="GitHub Pull Requests" anchor="left" secondary="true" icon="/icons/toolWindowPullRequests.svg"
                     factoryClass="io.github.natank25.pullrequests.list.PullRequestsToolWindowFactory"/>
 
@@ -61,6 +65,7 @@
                                  instance="io.github.natank25.settings.GitHubIssuesConfigurable"
                                  key="settings.issues.display.name"/>
         <fileEditorProvider implementation="io.github.natank25.projects.board.ProjectBoardEditorProvider"/>
+        <fileEditorProvider implementation="io.github.natank25.issues.graph.IssueGraphEditorProvider"/>
         <statusBarWidgetFactory id="GHInPlace.CurrentIssue" implementation="io.github.natank25.issues.vcs.CurrentIssueWidgetFactory"/>
         <statusBarWidgetFactory id="GHInPlace.ReviewMode" implementation="io.github.natank25.pullrequests.review.ReviewModeWidgetFactory"/>
         <vcs.commitMessageProvider implementation="io.github.natank25.issues.vcs.ClosesIssueCommitMessageProvider"/>
@@ -70,6 +75,11 @@
         <postStartupActivity implementation="io.github.natank25.issues.vcs.IssueLinksStartupActivity"/>
         <postStartupActivity implementation="io.github.natank25.pullrequests.review.ReviewModeStartupActivity"/>
         <postStartupActivity implementation="io.github.natank25.notifications.NotificationsStartupActivity"/>
+        <postStartupActivity implementation="io.github.natank25.checks.CiAnnotationsStartupActivity"/>
+        <vcsAnnotationGutterColumnProvider implementation="io.github.natank25.pullrequests.blame.PullRequestBlameColumnProvider"/>
+        <vcsAnnotationGutterActionProvider implementation="io.github.natank25.pullrequests.blame.OpenBlamePullRequestActionProvider"/>
+        <!-- Language.ANY: every file. -->
+        <externalAnnotator language="" implementationClass="io.github.natank25.checks.CiAnnotator"/>
     </extensions>
 
     <actions>
@@ -82,6 +92,7 @@
         <action id="GHInPlace.Issue.Reopen" class="io.github.natank25.issues.edit.ReopenIssueAction"/>
         <action id="GHInPlace.Project.AddItem" class="io.github.natank25.projects.AddToProjectAction"/>
         <action id="GHInPlace.Project.OpenBoard" class="io.github.natank25.projects.board.OpenProjectBoardAction"/>
+        <action id="GHInPlace.Issue.ShowGraph" class="io.github.natank25.issues.graph.ShowIssueGraphAction"/>
         <action id="GHInPlace.Issue.ShowCurrent" class="io.github.natank25.issues.current.ShowCurrentIssueAction">
             <keyboard-shortcut keymap="$default" first-keystroke="alt shift U"/>
             <add-to-group group-id="Git.Menu"/>
@@ -94,6 +105,7 @@
             <reference ref="GHInPlace.Issue.Open"/>
             <reference ref="GHInPlace.Issue.OpenInBrowser"/>
             <reference ref="GHInPlace.Issue.CopyLink"/>
+            <reference ref="GHInPlace.Issue.ShowGraph"/>
             <separator/>
             <reference ref="GHInPlace.Issue.CreateBranch"/>
             <reference ref="GHInPlace.Issue.LinkToBranch"/>

@@ -1,0 +1,23 @@
+{
+  "total_count": 3,
+  "check_runs": [
+    {
+      "id": 77, "name": "test (ubuntu)", "status": "completed", "conclusion": "failure",
+      "html_url": "https://github.com/octo/hello/runs/77",
+      "output": { "title": "2 errors", "annotations_count": 3 },
+      "app": { "slug": "github-actions" }
+    },
+    {
+      "id": 78, "name": "lint", "status": "in_progress", "conclusion": null,
+      "html_url": "https://github.com/octo/hello/runs/78",
+      "output": { "annotations_count": 0 },
+      "app": { "slug": "github-actions" }
+    },
+    {
+      "id": 79, "name": "codecov/patch", "status": "completed", "conclusion": "success",
+      "html_url": "https://github.com/octo/hello/runs/79",
+      "output": { "annotations_count": 1 },
+      "app": { "slug": "codecov" }
+    }
+  ]
+}

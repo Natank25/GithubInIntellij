@@ -1,0 +1,19 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "id": "I_10",
+        "parent": { "id": "I_1", "number": 1, "title": "Epic", "state": "OPEN", "stateReason": null, "url": "https://github.com/octo/hello/issues/1", "repository": { "name": "hello", "owner": { "login": "octo" } } },
+        "subIssuesSummary": { "total": 3, "completed": 1 },
+        "subIssues": { "nodes": [
+          { "id": "I_11", "number": 11, "title": "Part one", "state": "CLOSED", "stateReason": "COMPLETED", "url": "https://github.com/octo/hello/issues/11", "repository": { "name": "hello", "owner": { "login": "octo" } } },
+          { "id": "I_5", "number": 5, "title": "Tool change", "state": "OPEN", "stateReason": null, "url": "https://github.com/mona/tools/issues/5", "repository": { "name": "tools", "owner": { "login": "mona" } } }
+        ] },
+        "blockedBy": { "totalCount": 1, "nodes": [
+          { "id": "I_9", "number": 9, "title": "Blocker", "state": "OPEN", "stateReason": null, "url": "https://github.com/octo/hello/issues/9", "repository": { "name": "hello", "owner": { "login": "octo" } } }
+        ] },
+        "blocking": { "totalCount": 0, "nodes": [] }
+      }
+    }
+  }
+}

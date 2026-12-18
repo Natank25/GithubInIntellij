@@ -45,6 +45,18 @@ class PullRequestDetailViewModelTest {
             failReview?.let { throw GitHubApiException(it) }
             reviews += event to body
         }
+        val enqueued = mutableListOf<String>()
+        val rerequested = mutableListOf<String>()
+        override suspend fun extras(detail: PullRequestDetail) = io.github.natank25.api.model.PullRequestExtras(
+            io.github.natank25.api.model.PullRequestStack(listOf(io.github.natank25.api.model.StackedPullRequest(3, "Below", false)), emptyList()),
+            io.github.natank25.api.model.MergeQueueInfo(true, enqueued.isNotEmpty(), if (enqueued.isEmpty()) null else 1, null),
+        )
+        override suspend fun enqueue(detail: PullRequestDetail) {
+            enqueued += detail.headRefOid
+        }
+        override suspend fun rerequestReview(pr: PullRequest, reviewer: io.github.natank25.api.model.Reviewer) {
+            rerequested += reviewer.name
+        }
     }
 
     private fun loaded(vm: PullRequestDetailViewModel, title: String) = runBlocking {
@@ -86,6 +98,20 @@ class PullRequestDetailViewModelTest {
         vm.refresh()
         val state = runBlocking { withTimeout(5_000) { vm.state.first { it.error != null } } }
         assertEquals("Load 1", state.detail?.pullRequest?.title)
+    }
+
+    @Test
+    fun `the stack and merge queue follow the pull request, and changes reload them`() {
+        val source = FakeSource()
+        val vm = PullRequestDetailViewModel(scope, source)
+        val first = runBlocking { withTimeout(5_000) { vm.state.first { it.extras != null } } }
+        assertEquals(3, first.extras?.stack?.below?.single()?.number)
+        assertEquals(false, first.extras?.mergeQueue?.inQueue)
+        assertNull(runBlocking { vm.enqueue() })
+        assertEquals(listOf("0".repeat(40)), source.enqueued)
+        runBlocking { withTimeout(5_000) { vm.state.first { it.extras?.mergeQueue?.position == 1 } } }
+        assertNull(runBlocking { vm.rerequestReview(io.github.natank25.api.model.Reviewer("mona", null, io.github.natank25.api.model.ReviewerState.APPROVED, "U_1")) })
+        assertEquals(listOf("mona"), source.rerequested)
     }
 
     companion object {

@@ -213,3 +213,23 @@ data class NewPullRequest(
     val body: String,
     val draft: Boolean,
 )
+
+/** The pull request that brought a commit in, as blame shows it. [title] is null when only the commit's subject named it. */
+data class CommitPullRequest(val number: Int, val title: String?, val state: PullRequestState?)
+
+/** An open pull request next to another in a stack. */
+data class StackedPullRequest(val number: Int, val title: String, val isDraft: Boolean)
+
+/** The open pull requests [below] this one (it targets their head branch) and [above] it (they target its head). */
+data class PullRequestStack(val below: List<StackedPullRequest>, val above: List<StackedPullRequest>) {
+    val isEmpty: Boolean get() = below.isEmpty() && above.isEmpty()
+}
+
+/**
+ * The base branch's merge queue: [enabled] when the branch uses one, then whether the pull request is in it, its
+ * [position] (1 is next) and GitHub's `MergeQueueEntryState` (QUEUED, AWAITING_CHECKS, MERGEABLE, UNMERGEABLE, LOCKED).
+ */
+data class MergeQueueInfo(val enabled: Boolean, val inQueue: Boolean, val position: Int?, val state: String?)
+
+/** What the pull request tab shows besides the pull request; each part is null when the server can't tell. */
+data class PullRequestExtras(val stack: PullRequestStack?, val mergeQueue: MergeQueueInfo?)
