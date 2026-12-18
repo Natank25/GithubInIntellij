@@ -6,6 +6,7 @@ import com.intellij.openapi.fileEditor.TextEditorWithPreview
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import java.awt.GraphicsEnvironment
 
 class MarkdownEditorTest : BasePlatformTestCase() {
 
@@ -47,6 +48,8 @@ class MarkdownEditorTest : BasePlatformTestCase() {
     }
 
     fun testTheChosenLayoutIsRememberedForTheNextEditor() {
+        // Without a display (CI) the Markdown plugin has no preview and keeps every editor on SHOW_EDITOR
+        if (GraphicsEnvironment.isHeadless()) return
         val first = MarkdownEditor(project, testRootDisposable)
         first.layout = TextEditorWithPreview.Layout.SHOW_PREVIEW
         assertEquals(TextEditorWithPreview.Layout.SHOW_PREVIEW, first.layout)

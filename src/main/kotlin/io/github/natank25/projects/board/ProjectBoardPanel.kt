@@ -75,6 +75,7 @@ import java.awt.CardLayout
 import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.FlowLayout
+import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
@@ -499,7 +500,8 @@ class ProjectBoardPanel(private val project: Project, private val scope: Corouti
         val list = JBList(model).apply {
             cellRenderer = BoardCardRenderer({ repo?.fullName }, { JBUI.scale(width) }, ::cardFields)
             selectionMode = ListSelectionModel.SINGLE_SELECTION
-            dragEnabled = true
+            // Swing refuses drag and drop without a display (headless tests on CI)
+            dragEnabled = !GraphicsEnvironment.isHeadless()
             dropMode = DropMode.ON
             transferHandler = transfer
             emptyText.text = MyMessageBundle.message("board.column.empty")
