@@ -160,7 +160,8 @@ jobs:
             | xargs -r -I '{}' gh api -X DELETE repos/{owner}/{repo}/releases/{}
 
       # Create a release draft for a release version (not -SNAPSHOT) that isn't published yet: the version's
-      # CHANGELOG.md section as notes and the build job's plugin ZIP attached. Publishing it creates the tag.
+      # CHANGELOG.md section as notes, the build job's plugin ZIP and updatePlugins.xml attached. Publishing it
+      # creates the tag.
       - name: Create Release Draft
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -181,7 +182,14 @@ jobs:
           ./gradlew getChangelog --no-header --quiet --console=plain --output-file=$RELEASE_NOTE
           gh run download "$GITHUB_RUN_ID" --name plugin-distribution --dir ./build/release
 
-          gh release create "$TAG" ./build/release/*.zip \
+          # The IDE's plugin repository file: releases/latest/download/updatePlugins.xml always gives the newest
+          # published release's, so an IDE with that URL in its plugin repositories offers each release as an update.
+          ZIP=$(ls ./build/release/*.zip)
+          ZIP_URL="${{ github.server_url }}/${{ github.repository }}/releases/download/$TAG/$(basename "$ZIP")"
+          ./.github/scripts/update-plugins-xml.sh "$ZIP" "$ZIP_URL" > ./build/release/updatePlugins.xml
+          cat ./build/release/updatePlugins.xml
+
+          gh release create "$TAG" "$ZIP" ./build/release/updatePlugins.xml \
             --draft \
             --target "$GITHUB_SHA" \
             --title "$TAG" \
