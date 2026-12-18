@@ -316,6 +316,7 @@ Keep the UI separate from the API and data layer so the logic can be tested with
 - Work on a feature branch, push it and open a pull request into `main`; CI checks it, and the owner merges it.
   Never commit or push to `main` directly. A branch that goes nowhere is dropped by deleting it.
 - Record user-visible changes under `## [Unreleased]` in `CHANGELOG.md`.
+- Don't commit `build/`, `.gradle/`, `.intellijPlatform/` or `.idea/` (all gitignored).
 
 ## Releasing
 
@@ -326,8 +327,12 @@ with `-SNAPSHOT`. To release:
    `## [Unreleased]` in `CHANGELOG.md`, keeping that heading. Add the heading by hand: `./gradlew patchChangelog`
    reformats the whole file. Check the notes with `./gradlew getChangelog --no-header`. Open a pull request.
 2. After the merge, the Build workflow's "Release draft" job creates a draft release `v0.2.0` with the version's
-   changelog section as notes and the plugin ZIP attached. It skips `-SNAPSHOT` versions and published ones.
+   changelog section as notes, the plugin ZIP and `updatePlugins.xml` attached (from
+   `.github/scripts/update-plugins-xml.sh`). It skips `-SNAPSHOT` versions and published ones.
 3. The owner publishes the draft (on GitHub or in the plugin's own "GitHub Releases" tool window), which creates
    the tag.
 4. In a pull request, set the next version, e.g. `0.3.0-SNAPSHOT`.
-- Don't commit `build/`, `.gradle/`, `.intellijPlatform/` or `.idea/` (all gitignored).
+
+IDEs update the plugin through a custom plugin repository: Settings > Plugins > ⚙ > Manage Plugin Repositories with
+`https://github.com/Natank25/GithubInIntellij/releases/latest/download/updatePlugins.xml`, the newest published
+release's file. It names the plugin's version and ZIP, so the IDE offers every published release as an update.

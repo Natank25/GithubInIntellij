@@ -43,8 +43,18 @@ each larger feature is in [docs/plans/](docs/plans).
 
 ## Install
 
-Download the ZIP of the latest release from [Releases](https://github.com/Natank25/GithubInIntellij/releases), then
-install it with Settings > Plugins > ⚙ > Install Plugin from Disk… (don't unpack it).
+With updates (recommended): in Settings > Plugins > ⚙ > Manage Plugin Repositories…, add
+
+```
+https://github.com/Natank25/GithubInIntellij/releases/latest/download/updatePlugins.xml
+```
+
+then search for "GH InPlace" under Marketplace in Settings > Plugins and install it. The IDE offers each new
+release as an update, like any Marketplace plugin.
+
+Without updates: download the ZIP of the latest release from
+[Releases](https://github.com/Natank25/GithubInIntellij/releases) and install it with Settings > Plugins > ⚙ >
+Install Plugin from Disk… (don't unpack it).
 
 To build it yourself: `./gradlew buildPlugin`, then install `build/distributions/*.zip` the same way.
 
