@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - GitHub Notifications: each notification's icon shows what it is about in its state now (an issue open, closed or
