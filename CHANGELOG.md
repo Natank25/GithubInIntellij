@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Notification popups: new activity on a thread already notified (a push to a pull request, a new comment) no
+  longer repeats the first popup; it says "New activity" and replaces that thread's balloon if it is still
+  showing, also when the thread was read on GitHub in between.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added
