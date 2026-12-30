@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- GitHub Actions: failed runs, jobs and steps have a red icon, and skipped ones a gray one; in the new UI both
+  were yellow.
 - Notification popups: new activity on a thread already notified (a push to a pull request, a new comment) no
   longer repeats the first popup; it says "New activity" and replaces that thread's balloon if it is still
   showing, also when the thread was read on GitHub in between.
