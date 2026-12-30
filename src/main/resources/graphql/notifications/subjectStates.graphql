@@ -1,0 +1,37 @@
+# The state of up to 25 issues and pull requests of one repository, for the notification icons; unused
+# variables repeat the first number.
+query SubjectStates($owner: String!, $name: String!, $n0: Int!, $n1: Int!, $n2: Int!, $n3: Int!, $n4: Int!, $n5: Int!, $n6: Int!, $n7: Int!, $n8: Int!, $n9: Int!, $n10: Int!, $n11: Int!, $n12: Int!, $n13: Int!, $n14: Int!, $n15: Int!, $n16: Int!, $n17: Int!, $n18: Int!, $n19: Int!, $n20: Int!, $n21: Int!, $n22: Int!, $n23: Int!, $n24: Int!) {
+  repository(owner: $owner, name: $name) {
+    s0: issueOrPullRequest(number: $n0) { ...SubjectState }
+    s1: issueOrPullRequest(number: $n1) { ...SubjectState }
+    s2: issueOrPullRequest(number: $n2) { ...SubjectState }
+    s3: issueOrPullRequest(number: $n3) { ...SubjectState }
+    s4: issueOrPullRequest(number: $n4) { ...SubjectState }
+    s5: issueOrPullRequest(number: $n5) { ...SubjectState }
+    s6: issueOrPullRequest(number: $n6) { ...SubjectState }
+    s7: issueOrPullRequest(number: $n7) { ...SubjectState }
+    s8: issueOrPullRequest(number: $n8) { ...SubjectState }
+    s9: issueOrPullRequest(number: $n9) { ...SubjectState }
+    s10: issueOrPullRequest(number: $n10) { ...SubjectState }
+    s11: issueOrPullRequest(number: $n11) { ...SubjectState }
+    s12: issueOrPullRequest(number: $n12) { ...SubjectState }
+    s13: issueOrPullRequest(number: $n13) { ...SubjectState }
+    s14: issueOrPullRequest(number: $n14) { ...SubjectState }
+    s15: issueOrPullRequest(number: $n15) { ...SubjectState }
+    s16: issueOrPullRequest(number: $n16) { ...SubjectState }
+    s17: issueOrPullRequest(number: $n17) { ...SubjectState }
+    s18: issueOrPullRequest(number: $n18) { ...SubjectState }
+    s19: issueOrPullRequest(number: $n19) { ...SubjectState }
+    s20: issueOrPullRequest(number: $n20) { ...SubjectState }
+    s21: issueOrPullRequest(number: $n21) { ...SubjectState }
+    s22: issueOrPullRequest(number: $n22) { ...SubjectState }
+    s23: issueOrPullRequest(number: $n23) { ...SubjectState }
+    s24: issueOrPullRequest(number: $n24) { ...SubjectState }
+  }
+}
+
+fragment SubjectState on IssueOrPullRequest {
+  __typename
+  ... on Issue { number state stateReason }
+  ... on PullRequest { number state isDraft }
+}

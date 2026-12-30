@@ -83,6 +83,7 @@ class NotificationPopups {
             "${StringUtil.escapeXmlEntities(notification.title)}<br>${StringUtil.escapeXmlEntities(detail)}",
             NotificationType.INFORMATION,
         )
+        balloon.icon = NotificationIcons.of(notification, project.service<GitHubNotificationsService>().viewModel.state.value.subjectStates[notification.id])
         balloons[key] = balloon
         balloon.whenExpired { if (balloons[key] === balloon) balloons.remove(key) }
         balloon.addAction(NotificationAction.createSimpleExpiring(MyMessageBundle.message("notifications.popup.open")) { open() })

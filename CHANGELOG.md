@@ -6,6 +6,12 @@
 
 ### Added
 
+- GitHub Notifications: each notification's icon shows what it is about in its state now (an issue open, closed or
+  not planned; a pull request open, draft, merged or closed; a workflow run's result; a security alert), with a
+  badge in its corner for why it came: assigned, review requested, mentioned, team mentioned, a comment, your own,
+  a state change, an approval request, a security alert or an invitation. The tooltip says both, and new
+  notifications' popups show the same icon.
+
 - GitHub Actions graphs: the selected run's details have a **Timeline** tab (a bar per job split into the wait for a
   runner and the work, its steps under it, the slowest step in bold, a "now" line while it runs) and a **Graph** tab
   (the jobs laid out by their workflow file's `needs:`, a matrix or reusable workflow as one card that expands to its

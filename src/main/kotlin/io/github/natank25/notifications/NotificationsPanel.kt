@@ -29,9 +29,8 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.model.GitHubNotification
-import io.github.natank25.api.model.NotificationSubject
+import io.github.natank25.api.model.SubjectState
 import io.github.natank25.ui.DateFormats
-import io.github.natank25.ui.GHInPlaceIcons
 import io.github.natank25.ui.notifyFailure
 import io.github.natank25.ui.plainForSwing
 import io.github.natank25.ui.toUserMessage
@@ -58,7 +57,7 @@ class NotificationsPanel(private val project: Project, scope: CoroutineScope) : 
     private val model = CollectionListModel<GitHubNotification>()
     val list = JBList(model).apply {
         selectionMode = ListSelectionModel.SINGLE_SELECTION
-        cellRenderer = NotificationRenderer()
+        cellRenderer = NotificationRenderer { viewModel.state.value.subjectStates[it.id] }
     }
     private val showRead = JBCheckBox(MyMessageBundle.message("notifications.show.read"))
     private val participating = JBCheckBox(MyMessageBundle.message("notifications.participating"))
@@ -125,6 +124,9 @@ class NotificationsPanel(private val project: Project, scope: CoroutineScope) : 
 
     private fun setFilter() = viewModel.setFilter(NotificationsFilter(showRead.isSelected, participating.isSelected, repositoryCombo.selectedItem as String?))
 
+    /** The subject states the list was last painted with: icons change when they do. */
+    private var shownStates: Map<String, SubjectState> = emptyMap()
+
     private fun render(state: NotificationsState) {
         updating = true
         try {
@@ -140,6 +142,10 @@ class NotificationsPanel(private val project: Project, scope: CoroutineScope) : 
             if (model.items != visible) {
                 model.replaceAll(visible)
                 visible.indexOfFirst { it.id == selected }.takeIf { it >= 0 }?.let { list.selectedIndex = it }
+            }
+            if (state.subjectStates != shownStates) {
+                shownStates = state.subjectStates
+                list.repaint()
             }
             markAllRead.isEnabled = visible.any { it.unread }
             list.setPaintBusy(state.loading)
@@ -192,27 +198,25 @@ class NotificationsPanel(private val project: Project, scope: CoroutineScope) : 
         }
     }
 
-    /** Kind icon, title (bold while unread), then the repository, reason and time in grey. */
-    private class NotificationRenderer : ColoredListCellRenderer<GitHubNotification>() {
+    /**
+     * The icon (what it is about in its state now, a badge for why it came; see [NotificationIcons]), the title
+     * (bold while unread), then the repository, reason and time in grey.
+     */
+    internal class NotificationRenderer(private val stateOf: (GitHubNotification) -> SubjectState?) : ColoredListCellRenderer<GitHubNotification>() {
         override fun customizeCellRenderer(list: JList<out GitHubNotification>, value: GitHubNotification?, index: Int, selected: Boolean, hasFocus: Boolean) {
             value ?: return
-            icon = iconOf(value.subject)
+            val state = stateOf(value)
+            icon = NotificationIcons.of(value, state)
             border = JBUI.Borders.empty(3, 4)
             append(plainForSwing(value.title), if (value.unread) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
             val number = value.number?.let { " #$it" }.orEmpty()
             append("   ${plainForSwing(value.repository)}$number · ${reasonText(value.reason)} · ${DateFormats.texts.prettyDateTime(value.updatedAt)}",
                 SimpleTextAttributes.GRAYED_ATTRIBUTES)
-            toolTipText = if (value.unread) MyMessageBundle.message("notifications.unread") else null
-        }
-
-        private fun iconOf(subject: NotificationSubject) = when (subject) {
-            NotificationSubject.ISSUE -> GHInPlaceIcons.IssueOpen
-            NotificationSubject.PULL_REQUEST -> GHInPlaceIcons.PullRequestOpen
-            NotificationSubject.RELEASE -> AllIcons.Nodes.Tag
-            NotificationSubject.DISCUSSION -> GHInPlaceIcons.Comment
-            NotificationSubject.COMMIT -> AllIcons.Vcs.CommitNode
-            NotificationSubject.CHECK_SUITE -> AllIcons.Actions.Execute
-            NotificationSubject.OTHER -> AllIcons.General.Information
+            toolTipText = listOfNotNull(
+                NotificationIcons.stateText(value, state),
+                reasonText(value.reason).replaceFirstChar { it.uppercase() },
+                if (value.unread) MyMessageBundle.message("notifications.unread") else null,
+            ).joinToString(" · ")
         }
     }
 

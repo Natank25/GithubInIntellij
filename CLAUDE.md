@@ -218,7 +218,9 @@ Packages:
   `ReleasesPanel`, `DraftReleaseDialog` (modeless; GitHub's generated notes), `ReleasesToolWindowFactory`.
 - `notifications/`: the "GitHub Notifications" tool window. `NotificationsApi` (in `api/`, REST),
   `NotificationsViewModel` (filters, polling with `If-Modified-Since`, read / done / unsubscribe / all read, local
-  changes kept over older answers), `GitHubNotificationsService` (runs it from startup on the selected repository's
+  changes kept over older answers; with the threads, their issues' and pull requests' states through
+  `api/SubjectStatesApi`, 25 per GraphQL request, read again only for changed threads), `NotificationIcons` (the
+  subject in its state, a reason's badge from `icons/badges/` cut into the corner; the popups use it too), `GitHubNotificationsService` (runs it from startup on the selected repository's
   server; feeds `NewNotifications` to the app-level `NotificationPopups`: balloons and desktop notifications for
   new ones, settings in `settings/GitHubNotificationsSettings`), `NotificationOpener`, `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
   the tool window button; skipped in tests).

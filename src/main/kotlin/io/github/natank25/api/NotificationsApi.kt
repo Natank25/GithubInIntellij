@@ -3,6 +3,7 @@ package io.github.natank25.api
 import io.github.natank25.api.model.GitHubNotification
 import io.github.natank25.api.model.NotificationSubject
 import io.github.natank25.api.model.NotificationsPage
+import io.github.natank25.api.model.RunState
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -75,7 +76,20 @@ class NotificationsApi(private val client: GitHubRestClient) {
             "Discussion" -> NotificationSubject.DISCUSSION
             "Commit" -> NotificationSubject.COMMIT
             "CheckSuite" -> NotificationSubject.CHECK_SUITE
+            "RepositoryVulnerabilityAlert", "RepositoryDependabotAlertsThread", "SecurityAdvisory", "RepositoryAdvisory" ->
+                NotificationSubject.SECURITY_ALERT
             else -> NotificationSubject.OTHER
+        }
+
+        private val RUN_RESULT = Regex("""\bworkflow run (?:was )?(succeeded|failed|cancell?ed|skipped)\b""", RegexOption.IGNORE_CASE)
+
+        /** A CI notification's run result, from its title; null when the title doesn't say. */
+        internal fun runStateOf(title: String): RunState? = when (RUN_RESULT.find(title)?.groupValues?.get(1)?.lowercase()) {
+            "succeeded" -> RunState.SUCCESS
+            "failed" -> RunState.FAILURE
+            "cancelled", "canceled" -> RunState.CANCELLED
+            "skipped" -> RunState.SKIPPED
+            else -> null
         }
 
         /** The subject's page, from its API address ([apiUrl]) and the repository's page. */
@@ -89,6 +103,7 @@ class NotificationsApi(private val client: GitHubRestClient) {
                 NotificationSubject.RELEASE -> "$base/releases"
                 NotificationSubject.DISCUSSION -> "$base/discussions"
                 NotificationSubject.CHECK_SUITE -> "$base/actions"
+                NotificationSubject.SECURITY_ALERT -> "$base/security"
                 NotificationSubject.OTHER -> base
             }
         }
@@ -118,6 +133,7 @@ internal data class NotificationDto(
             repository = repository.fullName,
             number = if (kind == NotificationSubject.ISSUE || kind == NotificationSubject.PULL_REQUEST) NotificationsApi.numberOf(subject.url) else null,
             webUrl = NotificationsApi.webUrl(kind, subject.url, repository.htmlUrl),
+            runState = if (kind == NotificationSubject.CHECK_SUITE) NotificationsApi.runStateOf(subject.title) else null,
         )
     }
 }
