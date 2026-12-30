@@ -12,6 +12,7 @@ import io.github.natank25.api.RepoCoordinates
 import io.github.natank25.api.model.IssueState
 import io.github.natank25.api.model.IssueStateReason
 import io.github.natank25.ui.GHInPlaceIcons
+import io.github.natank25.ui.ZoomPan
 import java.awt.AlphaComposite
 import java.awt.BasicStroke
 import java.awt.Color
@@ -25,14 +26,12 @@ import java.awt.Rectangle
 import java.awt.RenderingHints
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-import java.awt.event.MouseWheelEvent
 import java.awt.geom.Path2D
 import java.awt.geom.RoundRectangle2D
 import javax.swing.JComponent
 import javax.swing.JViewport
 import javax.swing.SwingUtilities
 import javax.swing.ToolTipManager
-import kotlin.math.pow
 
 /**
  * Draws a [GraphLayout]: issues as cards, sub-issue links as solid arrows, blocking links as dashed red arrows.
@@ -49,55 +48,29 @@ class IssueGraphCanvas(
     private var layout: GraphLayout = GraphLayout.EMPTY
     private var selected: IssueKey? = null
 
-    var zoom: Double = 1.0
-        private set
+    /** Dragging the background pans, Ctrl+wheel zooms. */
+    private val zoomPan = ZoomPan(this, { Dimension(layout.width, layout.height) }, { keyAt(it) == null }, MIN_ZOOM, MAX_ZOOM)
+
+    val zoom: Double get() = zoomPan.zoom
 
     init {
         isOpaque = true
         isFocusable = true
         ToolTipManager.sharedInstance().registerComponent(this)
         val mouse = object : MouseAdapter() {
-            private var dragStart: Point? = null
-            private var viewStart: Point? = null
-
             override fun mousePressed(e: MouseEvent) {
                 requestFocusInWindow()
                 val key = keyAt(e.point)
                 if (e.isPopupTrigger) return popup(e, key)
-                if (SwingUtilities.isLeftMouseButton(e)) {
-                    onSelect(key)
-                    if (key == null) {
-                        dragStart = e.locationOnScreen
-                        viewStart = viewport()?.viewPosition
-                    }
-                }
+                if (SwingUtilities.isLeftMouseButton(e)) onSelect(key)
             }
 
             override fun mouseReleased(e: MouseEvent) {
                 if (e.isPopupTrigger) popup(e, keyAt(e.point))
-                dragStart = null
             }
 
             override fun mouseClicked(e: MouseEvent) {
                 if (e.clickCount == 2 && SwingUtilities.isLeftMouseButton(e)) keyAt(e.point)?.let(onOpen)
-            }
-
-            override fun mouseDragged(e: MouseEvent) {
-                val start = dragStart ?: return
-                val view = viewStart ?: return
-                val viewport = viewport() ?: return
-                val x = (view.x - (e.locationOnScreen.x - start.x)).coerceIn(0, (width - viewport.width).coerceAtLeast(0))
-                val y = (view.y - (e.locationOnScreen.y - start.y)).coerceIn(0, (height - viewport.height).coerceAtLeast(0))
-                viewport.viewPosition = Point(x, y)
-            }
-
-            override fun mouseWheelMoved(e: MouseWheelEvent) {
-                if (!(e.isControlDown || e.isMetaDown)) {
-                    val scrollPane = SwingUtilities.getAncestorOfClass(javax.swing.JScrollPane::class.java, this@IssueGraphCanvas)
-                    scrollPane?.dispatchEvent(SwingUtilities.convertMouseEvent(this@IssueGraphCanvas, e, scrollPane))
-                    return
-                }
-                zoomAround(zoom * 1.1.pow(-e.preciseWheelRotation), e.point)
             }
 
             private fun popup(e: MouseEvent, key: IssueKey?) {
@@ -107,8 +80,6 @@ class IssueGraphCanvas(
             }
         }
         addMouseListener(mouse)
-        addMouseMotionListener(mouse)
-        addMouseWheelListener(mouse)
     }
 
     fun show(graph: IssueGraph?, layout: GraphLayout, selected: IssueKey?) {
@@ -122,15 +93,10 @@ class IssueGraphCanvas(
         repaint()
     }
 
-    fun setZoom(value: Double) = zoomAround(value, null)
+    fun setZoom(value: Double) = zoomPan.setZoom(value)
 
-    /** The zoom that shows the whole graph in [viewport], at most 100 %. */
-    fun fitZoom(): Double {
-        val viewport = viewport() ?: return 1.0
-        if (layout.width == 0) return 1.0
-        val scale = JBUIScale.scale(1f).toDouble()
-        return minOf(viewport.width / (layout.width * scale), viewport.height / (layout.height * scale), 1.0).coerceIn(MIN_ZOOM, MAX_ZOOM)
-    }
+    /** The zoom that shows the whole graph in the viewport, at most 100 %. */
+    fun fitZoom(): Double = zoomPan.fitZoom()
 
     /** Scrolls so that [key] is in the middle. */
     fun reveal(key: IssueKey) {
@@ -142,32 +108,9 @@ class IssueGraphCanvas(
         scrollRectToVisible(Rectangle(cx - viewport.width / 2, cy - viewport.height / 2, viewport.width, viewport.height))
     }
 
-    private fun zoomAround(value: Double, anchor: Point?) {
-        val newZoom = value.coerceIn(MIN_ZOOM, MAX_ZOOM)
-        if (newZoom == zoom) return
-        val viewport = viewport()
-        val oldScale = scale()
-        val visible = viewport?.viewPosition ?: Point()
-        val at = anchor ?: Point(visible.x + (viewport?.width ?: 0) / 2, visible.y + (viewport?.height ?: 0) / 2)
-        val modelX = at.x / oldScale
-        val modelY = at.y / oldScale
-        zoom = newZoom
-        revalidate()
-        if (viewport != null) {
-            val scale = scale()
-            val offsetX = at.x - visible.x
-            val offsetY = at.y - visible.y
-            viewport.validate()
-            val x = (modelX * scale - offsetX).toInt().coerceIn(0, (preferredSize.width - viewport.width).coerceAtLeast(0))
-            val y = (modelY * scale - offsetY).toInt().coerceIn(0, (preferredSize.height - viewport.height).coerceAtLeast(0))
-            viewport.viewPosition = Point(x, y)
-        }
-        repaint()
-    }
+    private fun viewport(): JViewport? = zoomPan.viewport()
 
-    private fun viewport(): JViewport? = parent as? JViewport
-
-    private fun scale(): Double = zoom * JBUIScale.scale(1f)
+    private fun scale(): Double = zoomPan.scale()
 
     private fun keyAt(point: Point): IssueKey? {
         val scale = scale()

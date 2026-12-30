@@ -6,6 +6,14 @@
 
 ### Added
 
+- GitHub Actions graphs: the selected run's details have a **Timeline** tab (a bar per job split into the wait for a
+  runner and the work, its steps under it, the slowest step in bold, a "now" line while it runs) and a **Graph** tab
+  (the jobs laid out by their workflow file's `needs:`, a matrix or reusable workflow as one card that expands to its
+  legs). Both show the critical path, the chain of jobs that decided how long the run took. "Show Workflow Trends"
+  on a run opens a tab with the workflow's last runs: each run's duration and each job's, for the default branch,
+  one branch or all, and each job's reliability (how often it failed, flaky when it failed and passed on the same
+  commit). Clicking a run there selects it in the GitHub Actions window.
+
 - Pull request tab: the comment box at the bottom can be hidden to a one-line "Write a comment" bar (the
   arrow left of its buttons), keeping what you wrote; the choice is remembered for every pull request tab.
 

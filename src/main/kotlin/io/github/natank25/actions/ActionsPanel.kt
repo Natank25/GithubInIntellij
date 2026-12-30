@@ -1,6 +1,12 @@
 package io.github.natank25.actions
 
 import io.github.natank25.ui.RightClickSelection
+import io.github.natank25.actions.graphs.TimelineView
+import io.github.natank25.actions.trends.WorkflowTrendsOpener
+import io.github.natank25.actions.graphs.GraphNote
+import io.github.natank25.actions.graphs.JobGraph
+import io.github.natank25.actions.graphs.JobGraphCanvas
+import com.intellij.ui.components.JBTabbedPane
 import com.intellij.icons.AllIcons
 import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.actionSystem.ActionManager
@@ -68,6 +74,7 @@ import javax.swing.Icon
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JTree
+import javax.swing.SwingUtilities
 import javax.swing.ListSelectionModel
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
@@ -96,6 +103,32 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         putClientProperty(AnimatedIcon.ANIMATION_IN_RENDERER_ALLOWED, true)
         emptyText.text = MyMessageBundle.message("actions.jobs.select")
     }
+    private val timeline = TimelineView(onSelect = ::selectJob, onOpen = ::showLog)
+
+    private val graphCanvas = JobGraphCanvas(onSelect = ::selectJob, onOpen = ::showLog)
+    private val graphNote = JBLabel().apply {
+        foreground = NamedColorUtil.getInactiveTextColor()
+        border = JBUI.Borders.empty(0, 8)
+    }
+    private var graphKey: Any? = null
+    private var graphRunId: Long? = null
+    /** The run's graph was fitted to the view with its workflow file's needs. */
+    private var graphFitted = false
+
+    /** The selected run's details: "Jobs" (the tree), "Timeline" and "Graph". */
+    private val details = JBTabbedPane().apply {
+        tabComponentInsets = JBUI.emptyInsets()
+        addTab(MyMessageBundle.message("actions.tab.jobs"), JBScrollPane(jobsTree).apply { border = JBUI.Borders.empty() })
+        addTab(MyMessageBundle.message("actions.tab.timeline"), JBScrollPane(timeline).apply { border = JBUI.Borders.empty() })
+        addTab(MyMessageBundle.message("actions.tab.graph"), BorderLayoutPanel().apply {
+            val toolbar = ActionManager.getInstance().createActionToolbar(PLACE, graphActions(), true).apply { targetComponent = graphCanvas }
+            addToTop(BorderLayoutPanel().apply {
+                addToLeft(toolbar.component)
+                addToCenter(graphNote)
+            })
+            addToCenter(JBScrollPane(graphCanvas).apply { border = JBUI.Borders.empty() })
+        })
+    }
     private val allBranches = JBCheckBox(MyMessageBundle.message("actions.all.branches"))
     private val branchLabel = JBLabel().apply { foreground = NamedColorUtil.getInactiveTextColor() }
     private val errorLabel = JBLabel().apply {
@@ -117,7 +150,7 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         })
         val splitter = OnePixelSplitter(false, 0.55f).apply {
             firstComponent = JBScrollPane(list).apply { border = JBUI.Borders.empty() }
-            secondComponent = JBScrollPane(jobsTree).apply { border = JBUI.Borders.empty() }
+            secondComponent = details
         }
         addToCenter(splitter)
 
@@ -133,6 +166,10 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
                 if (e.clickCount == 2 && e.button == MouseEvent.BUTTON1) selectedJob()?.let(::showLog)
             }
         })
+        jobsTree.addTreeSelectionListener {
+            timeline.selectedJobId = selectedJob()?.id
+            graphCanvas.selectedJobId = selectedJob()?.id
+        }
         jobsTree.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
                 if (e.keyCode == KeyEvent.VK_ENTER) selectedJob()?.let(::showLog)
@@ -144,10 +181,16 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         PopupHandler.installPopupMenu(jobsTree, jobActions(), PLACE)
 
         scope.launch(Dispatchers.EDT) { project.service<GitHubRepoContext>().selected.collect(::showRepository) }
+        val navigator = project.service<ActionsNavigator>()
+        navigator.panel = this
+        scope.coroutineContext.job.invokeOnCompletion { if (navigator.panel === this) navigator.panel = null }
         project.messageBus.connect(scope).subscribe(GitRepository.GIT_REPO_CHANGE, GitRepositoryChangeListener {
             scope.launch(Dispatchers.EDT) { updateBranch() }
         })
     }
+
+    /** Whether the shown repository's first branch is set, so a focused run stays. */
+    private var branchRead = false
 
     private fun showRepository(newRepo: RepoCoordinates?) {
         viewModelScope?.cancel()
@@ -167,6 +210,7 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
             override suspend fun jobs(runId: Long) = actionsApi.jobs(newRepo, runId)
             override suspend fun rerun(runId: Long, failedOnly: Boolean) = actionsApi.rerun(newRepo, runId, failedOnly)
             override suspend fun cancel(runId: Long) = actionsApi.cancel(newRepo, runId)
+            override suspend fun workflowFile(path: String, sha: String) = actionsApi.fileText(newRepo, path, sha)
         })
         api = actionsApi
         viewModelScope = childScope
@@ -182,10 +226,23 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
                 notifyFailure(project, MyMessageBundle.message(key), failure.error)
             }
         }
+        branchRead = false
         childScope.launch(Dispatchers.EDT) {
             updateBranch()
             model.refresh()
+            // After the first branch: setting it drops runs focused before.
+            branchRead = true
+            focusPending()
         }
+    }
+
+    /** The run another view asked to show ([ActionsNavigator]), selected with its timeline once its repository shows. */
+    internal fun focusPending() {
+        val model = viewModel ?: return
+        if (!branchRead) return
+        val run = project.service<ActionsNavigator>().take(repo ?: return) ?: return
+        model.focus(run)
+        details.selectedIndex = TIMELINE_TAB
     }
 
     /** The checked-out branch's name on GitHub: its upstream's, else its own. */
@@ -230,6 +287,8 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
                 else -> MyMessageBundle.message("actions.jobs.empty")
             }
             showJobs(state.jobs)
+            timeline.show(state.selectedRun, state.jobs)
+            showGraph(state)
         } finally {
             updating = false
         }
@@ -253,6 +312,70 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
             if (!job.state.finished || job.state == RunState.FAILURE) jobsTree.expandPath(TreeUtil.getPathFromRoot(node))
             if (job.id == selected) jobsTree.selectionPath = TreeUtil.getPathFromRoot(node)
         }
+    }
+
+    /** Selects [job] in the tree (and so in the timeline); null clears the selection. */
+    private fun selectJob(job: WorkflowJob?) {
+        val node = job?.let { j ->
+            jobsRoot.children().toList().filterIsInstance<DefaultMutableTreeNode>().firstOrNull { (it.userObject as? WorkflowJob)?.id == j.id }
+        }
+        if (node == null) jobsTree.clearSelection() else jobsTree.selectionPath = TreeUtil.getPathFromRoot(node)
+        timeline.selectedJobId = job?.id
+        graphCanvas.selectedJobId = job?.id
+    }
+
+    /** The job graph of the selected run, laid out by its workflow file's needs when it could be read. */
+    private fun showGraph(state: ActionsState) {
+        val key = Triple(state.selectedRunId, state.jobs, state.workflowFile)
+        if (key == graphKey) return
+        graphKey = key
+        val newRun = state.selectedRunId != graphRunId
+        graphRunId = state.selectedRunId
+        val jobs = state.jobs
+        if (jobs == null) {
+            graphCanvas.show(null, newRun)
+            graphNote.text = ""
+            timeline.highlighted = emptySet()
+            return
+        }
+        val file = state.workflowFile
+        val note = when (file) {
+            is WorkflowFileState.Loaded -> null
+            WorkflowFileState.Missing -> GraphNote.NO_FILE
+            WorkflowFileState.Unreadable -> GraphNote.UNREADABLE
+            is WorkflowFileState.Failed -> GraphNote.FAILED
+            WorkflowFileState.None, WorkflowFileState.Loading -> GraphNote.LOADING
+        }
+        val graph = JobGraph.of((file as? WorkflowFileState.Loaded)?.jobs, jobs, note)
+        graphCanvas.show(graph, newRun)
+        timeline.highlighted = graph.criticalJobIds
+        graphNote.text = when (note) {
+            null -> ""
+            GraphNote.LOADING -> MyMessageBundle.message("actions.graph.note.loading")
+            GraphNote.NO_FILE -> MyMessageBundle.message("actions.graph.note.no.file")
+            GraphNote.UNREADABLE -> MyMessageBundle.message("actions.graph.note.unreadable")
+            GraphNote.FAILED -> MyMessageBundle.message("actions.graph.note.failed", (file as WorkflowFileState.Failed).error.toUserMessage())
+        }
+        // Fit when a run shows, and once more when its needs arrive; later reads keep the user's zoom.
+        if (newRun) graphFitted = false
+        if (newRun || (note == null && !graphFitted)) {
+            graphFitted = note == null
+            SwingUtilities.invokeLater { graphCanvas.setZoom(graphCanvas.fitZoom()) }
+        }
+    }
+
+    private fun graphActions() = DefaultActionGroup().apply {
+        fun zoom(key: String, icon: Icon, to: () -> Double) = object : DumbAwareAction(MyMessageBundle.message(key), null, icon) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = graphCanvas.graph != null
+            }
+            override fun actionPerformed(e: AnActionEvent) = graphCanvas.setZoom(to())
+        }
+        add(zoom("issue.graph.zoom.in", AllIcons.Graph.ZoomIn) { graphCanvas.zoom * 1.25 })
+        add(zoom("issue.graph.zoom.out", AllIcons.Graph.ZoomOut) { graphCanvas.zoom / 1.25 })
+        add(zoom("issue.graph.zoom.actual", AllIcons.Graph.ActualZoom) { 1.0 })
+        add(zoom("issue.graph.zoom.fit", AllIcons.General.FitContent) { graphCanvas.fitZoom() })
     }
 
     private fun selectedNode(): DefaultMutableTreeNode? = jobsTree.selectionPath?.lastPathComponent as? DefaultMutableTreeNode
@@ -361,6 +484,9 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
             { it.state == RunState.FAILURE || it.state == RunState.CANCELLED }) { viewModel?.rerun(it.id, failedOnly = true) })
         add(runAction("actions.cancel", AllIcons.Actions.Suspend, { !it.state.finished }) { viewModel?.cancel(it.id) })
         addSeparator()
+        add(runAction("actions.trends.show", AllIcons.Actions.ProfileCPU, { it.workflowId != 0L }) { run ->
+            repo?.let { WorkflowTrendsOpener.open(project, it, run.workflowId, run.workflow, viewModel?.state?.value?.shownBranch) }
+        })
         add(runAction("actions.browser", AllIcons.General.Web, { true }) { BrowserUtil.browse(it.url) })
     }
 
@@ -437,6 +563,7 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
 
     companion object {
         private const val PLACE = "GHInPlace.Actions"
+        private const val TIMELINE_TAB = 1
         private val RUN_START_DELAY = kotlin.time.Duration.parse("3s")
 
         fun stateIcon(state: RunState): Icon = when (state) {

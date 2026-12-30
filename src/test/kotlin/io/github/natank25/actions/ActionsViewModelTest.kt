@@ -30,8 +30,9 @@ class ActionsViewModelTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun run(id: Long, branch: String, state: RunState) = WorkflowRun(id, "Build", "Run $id", id.toInt(), 1, "push", state, branch, "sha",
-        "https://github.com/octo/hello/actions/runs/$id", "mona", Instant.EPOCH, Instant.EPOCH, Instant.EPOCH)
+    private fun run(id: Long, branch: String, state: RunState, path: String = ".github/workflows/build.yml") = WorkflowRun(id, "Build", "Run $id",
+        id.toInt(), 1, "push", state, branch, "sha$id", "https://github.com/octo/hello/actions/runs/$id", "mona", Instant.EPOCH, Instant.EPOCH,
+        Instant.EPOCH, path = path)
 
     private inner class FakeSource : ActionsSource {
         val reads: MutableList<String?> = Collections.synchronizedList(mutableListOf())
@@ -46,6 +47,14 @@ class ActionsViewModelTest {
         override suspend fun jobs(runId: Long) = listOf(WorkflowJob(runId * 10, "test", RunState.SUCCESS, null, null, "", emptyList()))
         override suspend fun rerun(runId: Long, failedOnly: Boolean) = call(if (failedOnly) "rerun failed $runId" else "rerun $runId")
         override suspend fun cancel(runId: Long) = call("cancel $runId")
+        val fileReads: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        var files = mapOf(".github/workflows/build.yml" to "jobs:\n  test: {}\n  deploy: { needs: test }\n")
+        var fileFailure: GitHubApiError? = null
+        override suspend fun workflowFile(path: String, sha: String): String? {
+            fileFailure?.let { throw GitHubApiException(it) }
+            fileReads += "$path@$sha"
+            return files[path]
+        }
         private fun call(what: String) {
             fail?.let { throw GitHubApiException(it) }
             calls += what
@@ -67,6 +76,70 @@ class ActionsViewModelTest {
         model.setAllBranches(true)
         assertEquals(listOf(2L, 1L), model.waitFor { it.loaded && it.runs.size == 2 }.runs.map { it.id })
         assertEquals(null, source.reads.last())
+    }
+
+    @Test
+    fun `the selected run's workflow file is read at its commit, once`() {
+        val source = FakeSource()
+        val model = model(source)
+        model.setAllBranches(true)
+        model.waitFor { it.runs.size == 2 }
+        model.select(2)
+        val loaded = model.waitFor { it.workflowFile is WorkflowFileState.Loaded }.workflowFile as WorkflowFileState.Loaded
+        assertEquals(listOf("test", "deploy"), loaded.jobs.map { it.id })
+        model.select(1)
+        model.waitFor { it.selectedRunId == 1L && it.workflowFile is WorkflowFileState.Loaded }
+        model.select(2)
+        model.waitFor { it.selectedRunId == 2L && it.workflowFile is WorkflowFileState.Loaded }
+        assertEquals("each commit read once", listOf(".github/workflows/build.yml@sha2", ".github/workflows/build.yml@sha1"), source.fileReads.toList())
+    }
+
+    @Test
+    fun `missing, unreadable and failed workflow files`() {
+        val source = FakeSource()
+        source.runs = listOf(
+            run(1, "main", RunState.SUCCESS, path = "dynamic/dependabot/dependabot-updates"),
+            run(2, "main", RunState.SUCCESS, path = ".github/workflows/gone.yml"),
+            run(3, "main", RunState.SUCCESS, path = ".github/workflows/broken.yml"),
+            run(4, "main", RunState.SUCCESS, path = ".github/workflows/build.yml"),
+        )
+        source.files = mapOf(".github/workflows/broken.yml" to "jobs: [", ".github/workflows/build.yml" to "jobs: {}")
+        val model = model(source)
+        model.setAllBranches(true)
+        model.waitFor { it.runs.size == 4 }
+        model.select(1)
+        model.waitFor { it.workflowFile == WorkflowFileState.Missing }
+        assertTrue("not a repository file: not read", source.fileReads.isEmpty())
+        model.select(2)
+        model.waitFor { it.selectedRunId == 2L && it.workflowFile == WorkflowFileState.Missing }
+        model.select(3)
+        model.waitFor { it.workflowFile == WorkflowFileState.Unreadable }
+        source.fileFailure = GitHubApiError.Unauthorized
+        model.select(4)
+        assertEquals(WorkflowFileState.Failed(GitHubApiError.Unauthorized), model.waitFor { it.workflowFile is WorkflowFileState.Failed }.workflowFile)
+        source.fileFailure = null
+        model.select(3)
+        model.select(4)
+        model.waitFor { it.selectedRunId == 4L && it.workflowFile is WorkflowFileState.Loaded }
+    }
+
+    @Test
+    fun `a run from elsewhere is added to the list and selected, and kept across reads until the branch changes`() {
+        val source = FakeSource()
+        val model = model(source)
+        model.setBranch("main")
+        model.waitFor { it.loaded && !it.loading }
+        val old = run(9, "dark", RunState.FAILURE).copy(createdAt = Instant.EPOCH.minusSeconds(60))
+        model.focus(old)
+        val state = model.waitFor { it.selectedRunId == 9L && it.jobs != null }
+        assertEquals("older, so last", listOf(2L, 9L), state.runs.map { it.id })
+        model.refresh()
+        model.waitFor { source.reads.size >= 2 && !it.loading }
+        assertEquals(listOf(2L, 9L), model.state.value.runs.map { it.id })
+        model.focus(run(2, "main", RunState.SUCCESS))
+        assertEquals("already listed: only selected", 1, model.waitFor { it.selectedRunId == 2L }.pinned.size)
+        model.setBranch("dark")
+        assertTrue(model.waitFor { it.branch == "dark" }.pinned.isEmpty())
     }
 
     @Test

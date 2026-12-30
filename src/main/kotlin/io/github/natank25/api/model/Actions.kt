@@ -41,7 +41,7 @@ enum class RunState {
 
 /**
  * A workflow run. [title] is the run's own (the commit message or pull request title); [workflow] the workflow's
- * name; [branch] may be null (tags, some events).
+ * name; [branch] may be null (tags, some events). [path] is the workflow file (`.github/workflows/build.yml`).
  */
 data class WorkflowRun(
     val id: Long,
@@ -58,10 +58,16 @@ data class WorkflowRun(
     val createdAt: Instant,
     val updatedAt: Instant,
     val startedAt: Instant?,
+    val workflowId: Long = 0,
+    val path: String = "",
 )
 
 data class WorkflowStep(val number: Int, val name: String, val state: RunState, val startedAt: Instant?, val completedAt: Instant?)
 
+/**
+ * A job of a run's attempt. [createdAt] is when it could start (its `needs` finished), so [createdAt] to
+ * [startedAt] is the wait for a runner; [attempt] is the run attempt it belongs to.
+ */
 data class WorkflowJob(
     val id: Long,
     val name: String,
@@ -70,6 +76,8 @@ data class WorkflowJob(
     val completedAt: Instant?,
     val url: String,
     val steps: List<WorkflowStep>,
+    val createdAt: Instant? = null,
+    val attempt: Int = 1,
 )
 
 /** A workflow file of the repository. [state] is GitHub's: `active`, `disabled_manually`, … */

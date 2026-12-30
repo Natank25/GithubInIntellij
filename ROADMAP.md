@@ -56,6 +56,10 @@ gets a milestone plan before any code is written, as issues management did (M0 t
 
 ## 2. Larger additions
 
+- **Actions graphs** ([plan](docs/plans/actions-graphs.md), issue #12): in the GitHub Actions window, a run's
+  timeline (queued and running time per job and step), its job graph from `needs:` with the critical path, and
+  per workflow the duration trend of the last runs and each job's reliability (failure rate, flaky jobs). Milestones
+  A3 to A6.
 - **Run workflows locally:** run a workflow or one of its jobs on this machine (through
   [`act`](https://github.com/nektos/act) and Docker), from the GitHub Actions window and the workflow file's
   gutter, with the event, inputs and secrets to use and the output in a run console. Every `runs-on` value
