@@ -5,6 +5,7 @@ import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.model.GitHubNotification
 import io.github.natank25.api.model.NotificationSubject
 import io.github.natank25.api.model.NotificationsPage
+import io.github.natank25.api.model.SubjectState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,15 @@ class NotificationsViewModelTest {
         override suspend fun markDone(threadId: String) = call("done $threadId")
         override suspend fun unsubscribe(threadId: String) = call("unsubscribe $threadId")
         override suspend fun markAllRead(repository: String?, before: Instant) = call("all read $repository")
+
+        val stateReads: MutableList<Pair<String, List<Int>>> = java.util.Collections.synchronizedList(mutableListOf())
+        @Volatile var failStates = false
+        @Volatile var states: Map<Int, SubjectState> = mapOf(1 to SubjectState.CLOSED)
+        override suspend fun subjectStates(repository: String, numbers: List<Int>): Map<Int, SubjectState> {
+            stateReads += repository to numbers
+            if (failStates) throw GitHubApiException(GitHubApiError.Network("down"))
+            return states.filterKeys { it in numbers }
+        }
         private fun call(what: String) {
             fail?.let { throw GitHubApiException(it) }
             calls += what
@@ -181,5 +191,37 @@ class NotificationsViewModelTest {
         val state = model.waitFor { it.error != null && !it.loading }
         assertEquals(GitHubApiError.Unauthorized, state.error)
         assertEquals(listOf("1", "2", "3"), state.ids())
+    }
+
+    @Test
+    fun `issue and pull request states are read per repository with the threads, again only for changed threads`() {
+        val source = FakeSource()
+        val release = thread("9").copy(subject = NotificationSubject.RELEASE, number = null)
+        source.pages = mutableListOf(NotificationsPage(unread + release, "LM", null))
+        val (model, _) = started(source)
+        val state = model.state.value
+        assertEquals("with the threads, in the same update", mapOf("1" to SubjectState.CLOSED, "2" to SubjectState.CLOSED, "3" to SubjectState.CLOSED), state.subjectStates)
+        assertEquals("one read per repository, each number once; no release",
+            setOf("octo/hello" to listOf(1), "octo/tools" to listOf(1)), source.stateReads.toSet())
+
+        // Thread 3 changed: only its state is read again; unknown now, so it is dropped. Thread 2 is gone.
+        source.states = emptyMap()
+        source.pages = mutableListOf(NotificationsPage(listOf(thread("1"), thread("3", updatedAt = t0.plusSeconds(60))), "LM2", null))
+        model.refresh()
+        val after = model.waitFor { "3" !in it.subjectStates && "2" !in it.subjectStates }
+        assertEquals(mapOf("1" to SubjectState.CLOSED), after.subjectStates)
+        assertEquals(3, source.stateReads.size)
+        assertEquals("octo/hello" to listOf(1), source.stateReads.last())
+    }
+
+    @Test
+    fun `a failed state read is tried again at the next read`() {
+        val source = FakeSource().apply { failStates = true }
+        val (model, _) = started(source)
+        runBlocking { withTimeout(5_000) { while (source.stateReads.size < 2) delay(10) } }
+        assertTrue(model.state.value.subjectStates.isEmpty())
+        source.failStates = false
+        model.refresh()
+        assertEquals(3, model.waitFor { it.subjectStates.size == 3 }.subjectStates.size)
     }
 }

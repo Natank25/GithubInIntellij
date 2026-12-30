@@ -3,7 +3,10 @@ package io.github.natank25.api.model
 import java.time.Instant
 
 /** What a notification is about; the API's `subject.type`. */
-enum class NotificationSubject { ISSUE, PULL_REQUEST, RELEASE, DISCUSSION, COMMIT, CHECK_SUITE, OTHER }
+enum class NotificationSubject { ISSUE, PULL_REQUEST, RELEASE, DISCUSSION, COMMIT, CHECK_SUITE, SECURITY_ALERT, OTHER }
+
+/** An issue's or pull request's state now, read apart from the notification (GitHub's notifications don't say). */
+enum class SubjectState { OPEN, CLOSED, NOT_PLANNED, DRAFT, MERGED }
 
 /**
  * A notification thread. [reason] is GitHub's (`mention`, `review_requested`, `assign`, ...); [repository] is
@@ -20,6 +23,8 @@ data class GitHubNotification(
     val repository: String,
     val number: Int?,
     val webUrl: String,
+    /** A workflow run's result, from a CI notification's title ("Build workflow run failed for main branch"). */
+    val runState: RunState? = null,
 )
 
 /**

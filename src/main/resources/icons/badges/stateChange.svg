@@ -1,0 +1,2 @@
+<!-- A notification reason's badge, in the bottom-right corner of the kind's icon (the base is cut away under it). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><g transform="translate(8.4 8.4) scale(0.9)" fill="#6C707E"><path d="M6.4 2.6A2.9 2.9 0 1 0 6.9 5" fill="none" stroke="#6C707E" stroke-width="1.1"/><path d="M4.9 0.6l2.6 0.3-0.5 2.6z"/></g></svg>

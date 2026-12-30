@@ -3,7 +3,11 @@ package io.github.natank25.notifications
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.model.GitHubNotification
+import io.github.natank25.api.SubjectStatesApi
+import io.github.natank25.api.model.NotificationSubject
 import io.github.natank25.api.model.NotificationsPage
+import io.github.natank25.api.model.SubjectState
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -30,6 +34,9 @@ interface NotificationsSource {
     suspend fun markDone(threadId: String)
     suspend fun unsubscribe(threadId: String)
     suspend fun markAllRead(repository: String?, before: Instant)
+
+    /** The state of issues and pull requests [numbers] (at most [SubjectStatesApi.BATCH]) in [repository]; unknown ones left out. */
+    suspend fun subjectStates(repository: String, numbers: List<Int>): Map<Int, SubjectState> = emptyMap()
 }
 
 /** [showRead]: read threads too (GitHub's "All"); [repository]: "owner/name" only, filtered here. */
@@ -43,6 +50,8 @@ data class NotificationsState(
     val error: GitHubApiError? = null,
     /** Read at least once (an empty list then means an empty inbox). */
     val loaded: Boolean = false,
+    /** The issue's or pull request's state of threads, by thread id, read after the threads. */
+    val subjectStates: Map<String, SubjectState> = emptyMap(),
 ) {
     val visible: List<GitHubNotification>
         get() = threads.filter { filter.repository == null || it.repository.equals(filter.repository, ignoreCase = true) }
@@ -87,6 +96,9 @@ class NotificationsViewModel(
     /** Threads taken out here (done), likewise. */
     private val doneLocally = HashMap<String, Instant>()
 
+    /** Threads whose subject's state was read, with their time then: read again once they change. */
+    private val statesRead = ConcurrentHashMap<String, Instant>()
+
     /** Reads now and then keeps reading; again from scratch when called again (refresh). */
     fun start() {
         pollJob?.cancel()
@@ -97,6 +109,32 @@ class NotificationsViewModel(
                 delay(maxOf(pollInterval, minimumInterval))
             }
         }
+    }
+
+    /**
+     * [known] with the state of [threads]' issues and pull requests that are new or changed since their state was
+     * read, one request per repository and [SubjectStatesApi.BATCH] numbers; only [threads]' ones kept. A failed
+     * request is tried again at the next read.
+     */
+    private suspend fun withStates(threads: List<GitHubNotification>, known: Map<String, SubjectState>): Map<String, SubjectState> {
+        val changed = known.toMutableMap()
+        val stale = threads.filter { (it.subject == NotificationSubject.ISSUE || it.subject == NotificationSubject.PULL_REQUEST) && it.number != null && statesRead[it.id] != it.updatedAt }
+        for ((repository, inRepository) in stale.groupBy { it.repository }) {
+            for (numbers in inRepository.mapNotNull { it.number }.distinct().chunked(SubjectStatesApi.BATCH)) {
+                val states = try {
+                    source.subjectStates(repository, numbers)
+                } catch (e: GitHubApiException) {
+                    continue
+                }
+                for (thread in inRepository.filter { it.number in numbers }) {
+                    statesRead[thread.id] = thread.updatedAt
+                    states[thread.number]?.let { changed[thread.id] = it } ?: changed.remove(thread.id)
+                }
+            }
+        }
+        val ids = threads.map { it.id }.toSet()
+        statesRead.keys.retainAll(ids)
+        return changed.filterKeys { it in ids }
     }
 
     /** Reads the whole inbox again now. */
@@ -120,10 +158,12 @@ class NotificationsViewModel(
             page.pollInterval?.let { pollInterval = it.seconds }
             lastModified = page.lastModified
             val threads = page.threads
+            // Read with the threads, so they show (and pop up) in their state at once.
+            val states = threads?.let { withStates(it, _state.value.subjectStates) }
             _state.update { s ->
                 if (s.filter.showRead != filter.showRead || s.filter.participating != filter.participating) return@update s.copy(loading = false)
                 if (threads == null) s.copy(loading = false, error = null, loaded = true)
-                else s.copy(threads = withLocalChanges(threads), loading = false, error = null, loaded = true)
+                else s.copy(threads = withLocalChanges(threads), loading = false, error = null, loaded = true, subjectStates = states ?: s.subjectStates)
             }
         } catch (e: CancellationException) {
             _state.update { it.copy(loading = false) }

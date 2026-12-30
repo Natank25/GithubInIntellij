@@ -6,7 +6,9 @@ import kotlinx.coroutines.launch
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import io.github.natank25.api.GitHubGraphQLClient
 import io.github.natank25.api.GitHubRestClient
+import io.github.natank25.api.SubjectStatesApi
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.NotificationsApi
 import io.github.natank25.api.model.NotificationsPage
@@ -34,6 +36,7 @@ class GitHubNotificationsService(private val project: Project, scope: CoroutineS
         override suspend fun markDone(threadId: String) = api().markDone(threadId)
         override suspend fun unsubscribe(threadId: String) = api().unsubscribe(threadId)
         override suspend fun markAllRead(repository: String?, before: Instant) = api().markAllRead(repository, before)
+        override suspend fun subjectStates(repository: String, numbers: List<Int>) = statesApi().states(repository, numbers)
     })
 
     private val tracker = NewNotifications()
@@ -62,6 +65,12 @@ class GitHubNotificationsService(private val project: Project, scope: CoroutineS
         started = true
         startedOn = server
         viewModel.start()
+    }
+
+    private val statesApis = ConcurrentHashMap<GitHubServer, SubjectStatesApi>()
+
+    private fun statesApi(): SubjectStatesApi = statesApis.computeIfAbsent(server) {
+        SubjectStatesApi(GitHubGraphQLClient(it, token = { project.service<GitHubAuthService>().token(it) }))
     }
 
     private fun api(): NotificationsApi = apis.computeIfAbsent(server) {
