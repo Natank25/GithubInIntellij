@@ -2,7 +2,6 @@ package io.github.natank25.notifications
 
 import com.intellij.icons.AllIcons
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import com.intellij.ui.components.JBList
 import io.github.natank25.actions.ActionsPanel
 import io.github.natank25.api.model.GitHubNotification
 import io.github.natank25.api.model.NotificationSubject
@@ -68,12 +67,10 @@ class NotificationIconsTest : BasePlatformTestCase() {
     }
 
     fun testTheTooltipTellsTheStateAndTheReason() {
-        val renderer = NotificationsPanel.NotificationRenderer { SubjectState.MERGED }
-        val list = JBList<GitHubNotification>()
-        renderer.getListCellRendererComponent(list, notification(NotificationSubject.PULL_REQUEST, "review_requested"), 0, false, false)
-        assertEquals("Merged pull request · Review requested · Unread", renderer.toolTipText)
-        renderer.getListCellRendererComponent(list, notification(NotificationSubject.CHECK_SUITE, "ci_activity", RunState.FAILURE), 0, false, false)
-        assertTrue(renderer.toolTipText, renderer.toolTipText.startsWith("Workflow run: Failed · "))
+        assertEquals("Merged pull request · Review requested · Unread",
+            NotificationsPanel.tooltip(notification(NotificationSubject.PULL_REQUEST, "review_requested"), SubjectState.MERGED))
+        val ci = NotificationsPanel.tooltip(notification(NotificationSubject.CHECK_SUITE, "ci_activity", RunState.FAILURE), null)
+        assertTrue(ci, ci.startsWith("Workflow run: Failed · "))
     }
 
     private class Square(private val color: Color) : Icon {

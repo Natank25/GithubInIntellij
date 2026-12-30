@@ -118,6 +118,7 @@ internal data class NotificationDto(
     val unread: Boolean = false,
     val reason: String = "",
     @SerialName("updated_at") val updatedAt: String,
+    @SerialName("last_read_at") val lastReadAt: String? = null,
     val subject: SubjectDto,
     val repository: NotificationRepositoryDto,
 ) {
@@ -134,6 +135,7 @@ internal data class NotificationDto(
             number = if (kind == NotificationSubject.ISSUE || kind == NotificationSubject.PULL_REQUEST) NotificationsApi.numberOf(subject.url) else null,
             webUrl = NotificationsApi.webUrl(kind, subject.url, repository.htmlUrl),
             runState = if (kind == NotificationSubject.CHECK_SUITE) NotificationsApi.runStateOf(subject.title) else null,
+            lastReadAt = lastReadAt?.let(Instant::parse),
         )
     }
 }

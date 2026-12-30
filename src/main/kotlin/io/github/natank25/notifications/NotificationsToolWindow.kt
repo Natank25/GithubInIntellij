@@ -29,7 +29,7 @@ class NotificationsToolWindowFactory : ToolWindowFactory, DumbAware {
         val panel = NotificationsPanel(project, scope)
         val content = ContentFactory.getInstance().createContent(panel, null, false)
         content.setDisposer(Disposer.newDisposable("GH InPlace notifications").also { Disposer.register(it) { scope.cancel() } })
-        content.preferredFocusableComponent = panel.list
+        content.preferredFocusableComponent = panel.tree
         toolWindow.contentManager.addContent(content)
         project.service<GitHubNotificationsService>().ensureStarted()
     }

@@ -33,7 +33,11 @@ class GitHubGraphQLClient(
     private val json: Json = GitHubJson,
 ) {
     /** Runs the document [queryName] (see [GraphQLQueries]) and decodes `data` with [deserializer]. */
-    suspend fun <T> query(queryName: String, variables: JsonObject, deserializer: DeserializationStrategy<T>): T {
+    /**
+     * With [partial], errors that come with data (an alias's issue deleted, a reference GitHub hides) leave those
+     * parts null instead of failing the whole answer.
+     */
+    suspend fun <T> query(queryName: String, variables: JsonObject, deserializer: DeserializationStrategy<T>, partial: Boolean = false): T {
         val body = buildJsonObject {
             put("query", GraphQLQueries.load(queryName))
             put("variables", variables)
@@ -48,10 +52,10 @@ class GitHubGraphQLClient(
         } catch (e: IOException) {
             throw GitHubApiException(GitHubApiError.Network(e.message ?: e.javaClass.simpleName), e)
         }
-        return decode(response, deserializer)
+        return decode(response, deserializer, partial)
     }
 
-    private fun <T> decode(response: HttpResponse, deserializer: DeserializationStrategy<T>): T {
+    private fun <T> decode(response: HttpResponse, deserializer: DeserializationStrategy<T>, partial: Boolean): T {
         HttpErrors.check(response, json)
         val root = try {
             json.parseToJsonElement(response.body).jsonObject
@@ -60,8 +64,8 @@ class GitHubGraphQLClient(
         } catch (e: IllegalArgumentException) {
             throw GitHubApiException(GitHubApiError.Network("Unreadable response from GitHub"), e)
         }
-        (root["errors"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let { throw GitHubApiException(graphQLError(it, response)) }
         val data = root["data"]
+        (root["errors"] as? JsonArray)?.takeIf { it.isNotEmpty() && !(partial && data is JsonObject) }?.let { throw GitHubApiException(graphQLError(it, response)) }
         if (data == null || data is JsonNull) throw GitHubApiException(GitHubApiError.GraphQL(listOf("Response has no data")))
         return try {
             json.decodeFromJsonElement(deserializer, data)

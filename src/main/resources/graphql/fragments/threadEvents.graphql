@@ -1,0 +1,40 @@
+# An issue's or pull request's state and its last $events timeline events that notifications show; comment and
+# review text only with $bodies. Operations importing it declare $events: Int! and $bodies: Boolean!.
+fragment Subject on IssueOrPullRequest {
+  __typename
+  ... on Issue {
+    number state stateReason
+    timelineItems(last: $events, itemTypes: [CROSS_REFERENCED_EVENT, ISSUE_COMMENT, CLOSED_EVENT, REOPENED_EVENT, ASSIGNED_EVENT]) {
+      totalCount
+      nodes { ...IssueEvent }
+    }
+  }
+  ... on PullRequest {
+    number state isDraft
+    timelineItems(last: $events, itemTypes: [CROSS_REFERENCED_EVENT, ISSUE_COMMENT, CLOSED_EVENT, REOPENED_EVENT, ASSIGNED_EVENT, PULL_REQUEST_COMMIT, PULL_REQUEST_REVIEW, MERGED_EVENT, REVIEW_REQUESTED_EVENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) {
+      totalCount
+      nodes { ...PullRequestEvent }
+    }
+  }
+}
+
+fragment IssueEvent on IssueTimelineItems {
+  __typename
+  ... on CrossReferencedEvent { createdAt actor { login } source { __typename ... on Issue { number title repository { nameWithOwner } } ... on PullRequest { number title repository { nameWithOwner } } } }
+  ... on IssueComment { createdAt author { login } bodyText @include(if: $bodies) }
+  ... on ClosedEvent { createdAt actor { login } stateReason }
+  ... on ReopenedEvent { createdAt actor { login } }
+  ... on AssignedEvent { createdAt actor { login } assignee { ... on User { login } } }
+}
+
+fragment PullRequestEvent on PullRequestTimelineItems {
+  __typename
+  ...IssueEvent
+  ... on PullRequestCommit { commit { committedDate author { name user { login } } } }
+  ... on PullRequestReview { createdAt author { login } state bodyText @include(if: $bodies) }
+  ... on MergedEvent { createdAt actor { login } }
+  ... on ReviewRequestedEvent { createdAt actor { login } requestedReviewer { ... on User { login } ... on Team { name } } }
+  ... on ReadyForReviewEvent { createdAt actor { login } }
+  ... on ConvertToDraftEvent { createdAt actor { login } }
+  ... on HeadRefForcePushedEvent { createdAt actor { login } }
+}

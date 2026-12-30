@@ -25,7 +25,39 @@ data class GitHubNotification(
     val webUrl: String,
     /** A workflow run's result, from a CI notification's title ("Build workflow run failed for main branch"). */
     val runState: RunState? = null,
+    /** When the user last read the thread; null if never (GitHub doesn't say for threads never opened). */
+    val lastReadAt: Instant? = null,
 )
+
+/** What happened on an issue or pull request, as a notification shows it. */
+enum class ThreadEventKind {
+    MENTIONED, COMMENTED, APPROVED, CHANGES_REQUESTED, REVIEWED, COMMITS, FORCE_PUSHED, MERGED, CLOSED, REOPENED,
+    ASSIGNED, REVIEW_REQUESTED, READY_FOR_REVIEW, CONVERTED_TO_DRAFT,
+}
+
+/**
+ * One event of a thread's timeline. [actor] is a login; [reference] the issue or pull request that mentioned it
+ * ([referenceRepository] when in another repository, [referenceTitle] its title); [target] who was assigned or asked
+ * to review; [count] how many commits; [excerpt] the first line of a comment or review, when read with bodies.
+ * Commits are placed by their commit date, which can be older than their push.
+ */
+data class ThreadEvent(
+    val kind: ThreadEventKind,
+    val at: Instant,
+    val actor: String? = null,
+    val reference: Int? = null,
+    val referenceRepository: String? = null,
+    val referenceTitle: String? = null,
+    val target: String? = null,
+    val count: Int = 1,
+    val excerpt: String? = null,
+)
+
+/** An issue's or pull request's state and its last [events], newest first, of [totalEvents] in its timeline. */
+data class SubjectInfo(val state: SubjectState?, val events: List<ThreadEvent> = emptyList(), val totalEvents: Int = events.size)
+
+/** Subjects read by number, with the login of the user reading them ([viewer]). */
+data class SubjectsRead(val viewer: String?, val subjects: Map<Int, SubjectInfo>)
 
 /**
  * One read of the inbox. [threads] is null when nothing changed since `If-Modified-Since` (then [lastModified]

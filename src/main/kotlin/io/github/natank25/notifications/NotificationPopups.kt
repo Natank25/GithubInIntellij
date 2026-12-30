@@ -11,7 +11,6 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.text.StringUtil
-import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.ui.SystemNotifications
 import io.github.natank25.MyMessageBundle
 import io.github.natank25.api.GitHubServer
@@ -65,7 +64,7 @@ class NotificationPopups {
         if (wanted.isEmpty()) return
         ApplicationManager.getApplication().invokeLater({
             if (project.isDisposed) return@invokeLater
-            if (wanted.size > MAX_SINGLE) summary(project, wanted.size) else wanted.forEach { single(project, server, it) }
+            if (wanted.size > MAX_SINGLE) summary(project, wanted.map { it.notification.id }) else wanted.forEach { single(project, server, it) }
         }, project.disposed)
     }
 
@@ -73,8 +72,11 @@ class NotificationPopups {
         val notification = fresh.notification
         val number = notification.number?.let { " #$it" }.orEmpty()
         val title = "${notification.repository}$number"
-        val detail = detailText(fresh)
+        val service = project.service<GitHubNotificationsService>()
+        val state = service.viewModel.state.value
+        val detail = detailText(fresh, ThreadActivity.summary(notification, state.subjects[notification.id], state.viewer))
         val open = { NotificationOpener.open(project, server, notification) }
+        val show = { service.reveal(listOf(notification.id)) }
         val balloons = project.getUserData(BALLOONS) ?: HashMap<String, Notification>().also { project.putUserData(BALLOONS, it) }
         val key = "${server.host}|${notification.id}"
         balloons.remove(key)?.expire()
@@ -83,20 +85,21 @@ class NotificationPopups {
             "${StringUtil.escapeXmlEntities(notification.title)}<br>${StringUtil.escapeXmlEntities(detail)}",
             NotificationType.INFORMATION,
         )
-        balloon.icon = NotificationIcons.of(notification, project.service<GitHubNotificationsService>().viewModel.state.value.subjectStates[notification.id])
+        balloon.icon = NotificationIcons.of(notification, state.stateOf(notification.id))
         balloons[key] = balloon
         balloon.whenExpired { if (balloons[key] === balloon) balloons.remove(key) }
-        balloon.addAction(NotificationAction.createSimpleExpiring(MyMessageBundle.message("notifications.popup.open")) { open() })
+        balloon.addAction(NotificationAction.createSimpleExpiring(MyMessageBundle.message("notifications.popup.show")) { show() })
+            .addAction(NotificationAction.createSimpleExpiring(MyMessageBundle.message("notifications.popup.open")) { open() })
             .addAction(NotificationAction.createSimpleExpiring(MyMessageBundle.message("notifications.popup.read")) {
                 project.service<GitHubNotificationsService>().viewModel.markRead(notification.id)
             })
             .notify(project)
-        SystemNotifications.getInstance().notify(SYSTEM_NAME, title, "${notification.title} · $detail", open)
+        SystemNotifications.getInstance().notify(SYSTEM_NAME, title, "${notification.title} · $detail", show)
     }
 
-    private fun summary(project: Project, count: Int) {
-        val title = MyMessageBundle.message("notifications.popup.many", count)
-        val show = { ToolWindowManager.getInstance(project).getToolWindow(TOOL_WINDOW_ID)?.activate(null); Unit }
+    private fun summary(project: Project, ids: List<String>) {
+        val title = MyMessageBundle.message("notifications.popup.many", ids.size)
+        val show = { project.service<GitHubNotificationsService>().reveal(ids) }
         group().createNotification(StringUtil.escapeXmlEntities(title), "", NotificationType.INFORMATION)
             .addAction(NotificationAction.createSimpleExpiring(MyMessageBundle.message("notifications.popup.show")) { show() })
             .notify(project)
@@ -106,17 +109,19 @@ class NotificationPopups {
     private fun group() = NotificationGroupManager.getInstance().getNotificationGroup(GROUP_ID)
 
     companion object {
-        /** The second line: why the user gets the thread, or that it has new activity. */
-        fun detailText(fresh: NewNotifications.Fresh): String {
+        /**
+         * The second line: why the user gets a new thread; for new activity on one, what happened ([activity], see
+         * [ThreadActivity.summary]), else that it has new activity.
+         */
+        fun detailText(fresh: NewNotifications.Fresh, activity: String? = null): String {
             val reason = NotificationsPanel.reasonText(fresh.notification.reason)
-            return if (fresh.update) MyMessageBundle.message("notifications.popup.updated", reason) else reason
+            return if (fresh.update) activity ?: MyMessageBundle.message("notifications.popup.updated", reason) else reason
         }
 
         /** The balloons still showing in a project, by "server|thread"; used on the EDT only. */
         private val BALLOONS = Key.create<HashMap<String, Notification>>("GHInPlace.NotificationBalloons")
         private const val GROUP_ID = "GitHub Inbox"
         private const val SYSTEM_NAME = "GitHub notifications"
-        private const val TOOL_WINDOW_ID = "GitHub Notifications"
         private const val MAX_SINGLE = 3
         private const val MAX_REMEMBERED = 2000
     }

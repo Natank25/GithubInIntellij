@@ -218,12 +218,21 @@ Packages:
   `ReleasesPanel`, `DraftReleaseDialog` (modeless; GitHub's generated notes), `ReleasesToolWindowFactory`.
 - `notifications/`: the "GitHub Notifications" tool window. `NotificationsApi` (in `api/`, REST),
   `NotificationsViewModel` (filters, polling with `If-Modified-Since`, read / done / unsubscribe / all read, local
-  changes kept over older answers; with the threads, their issues' and pull requests' states through
-  `api/SubjectStatesApi`, 25 per GraphQL request, read again only for changed threads), `NotificationIcons` (the
-  subject in its state, a reason's badge from `icons/badges/` cut into the corner; the popups use it too), `GitHubNotificationsService` (runs it from startup on the selected repository's
+  changes kept over older answers; with the threads, their issues' and pull requests' states and last timeline
+  events through `api/SubjectsApi`, 25 per GraphQL request without comment text, read again only for changed
+  threads; expanded threads: `expand` reads one thread with its text (`SubjectsApi.thread`, query
+  `notifications/thread`, fragments in `fragments/threadEvents.graphql`) or a CI notification's run (`CiRuns`: from
+  its title, since GitHub gives it no address), marks it read, keeps the last read it had for the divider and keeps
+  it listed while expanded; `reveal` shows threads past the repository filter). GitHub's `reason` is why the user
+  follows a thread, not what happened: `ThreadActivity` (no Swing) says what happened (the summary of new events
+  since `last_read_at`, the viewer's own left out) and gives an expanded thread's rows. `NotificationIcons` (the
+  subject in its state, a reason's badge from `icons/badges/` cut into the corner, events' icons; the popups use it
+  too), `GitHubNotificationsService` (runs it from startup on the selected repository's
   server; feeds `NewNotifications` to the app-level `NotificationPopups`: balloons and desktop notifications for
-  new ones, settings in `settings/GitHubNotificationsSettings`), `NotificationOpener`, `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
-  the tool window button; skipped in tests).
+  new ones, settings in `settings/GitHubNotificationsSettings`; `reveal` requests from popups, taken by the panel
+  once it lists them), `NotificationOpener`, `NotificationsPanel` (a `Tree` rebuilt from the state, expansion kept
+  by the view model; rows of variable height for excerpts), `NotificationsToolWindowFactory` and
+  `NotificationsStartupActivity` (unread dot on the tool window button; skipped in tests).
 - `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups),
   `ZoomPan` (drag-to-pan and Ctrl+wheel zoom for painted canvases: the issue graph and the job graph),
   `SearchPopup` (a search field over results fetched as the user types), `LiveRefresh` (calls a view model's
