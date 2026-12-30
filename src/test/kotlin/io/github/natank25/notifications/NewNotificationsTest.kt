@@ -13,7 +13,9 @@ class NewNotificationsTest {
         id, unread, reason, Instant.ofEpochSecond(minute * 60), "Title $id", NotificationSubject.ISSUE, "o/r", 1, "https://github.com/o/r/issues/1",
     )
 
-    private fun ids(list: List<GitHubNotification>) = list.map { it.id }
+    private fun ids(list: List<NewNotifications.Fresh>) = list.map { it.notification.id }
+
+    private fun updates(list: List<NewNotifications.Fresh>) = list.filter { it.update }.map { it.notification.id }
 
     @Test
     fun `the first read is only remembered, then new unread threads and new activity pop up`() {
@@ -33,6 +35,39 @@ class NewNotificationsTest {
         tracker.reset()
         assertEquals(emptyList<String>(), ids(tracker.update(listOf(thread("x", 5), thread("y", 6)))))
         assertEquals(listOf("z"), ids(tracker.update(listOf(thread("x", 5), thread("z", 7)))))
+    }
+
+    @Test
+    fun `new activity on a thread seen before is an update, also after it left the inbox`() {
+        val tracker = NewNotifications()
+        tracker.update(listOf(thread("pr", 1)))
+        val pushed = tracker.update(listOf(thread("pr", 2), thread("new", 3)))
+        assertEquals(listOf("pr", "new"), ids(pushed))
+        assertEquals(listOf("pr"), updates(pushed))
+        assertEquals("read on GitHub: gone from the unread inbox", emptyList<String>(), ids(tracker.update(emptyList())))
+        val again = tracker.update(listOf(thread("pr", 5)))
+        assertEquals(listOf("pr"), ids(again))
+        assertEquals("still known after it left the inbox", listOf("pr"), updates(again))
+        assertEquals("the same activity again: nothing", emptyList<String>(), ids(tracker.update(listOf(thread("pr", 5)))))
+    }
+
+    @Test
+    fun `a thread back with no newer activity does not pop up again`() {
+        val tracker = NewNotifications()
+        tracker.update(listOf(thread("a", 4)))
+        tracker.update(emptyList())
+        assertEquals(emptyList<String>(), ids(tracker.update(listOf(thread("a", 4)))))
+    }
+
+    @Test
+    fun `remembers a bounded number of threads`() {
+        val tracker = NewNotifications()
+        tracker.update(listOf(thread("old", 1)))
+        repeat(NewNotifications.MAX_REMEMBERED) { tracker.update(listOf(thread("t$it", 2))) }
+        tracker.update(emptyList())
+        val back = tracker.update(listOf(thread("old", 3)))
+        assertEquals(listOf("old"), ids(back))
+        assertEquals("forgotten: popped up as new", emptyList<String>(), updates(back))
     }
 
     @Test
