@@ -444,9 +444,9 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
             RunState.WAITING -> AllIcons.RunConfigurations.TestPaused
             RunState.IN_PROGRESS -> AnimatedIcon.Default.INSTANCE
             RunState.SUCCESS -> AllIcons.RunConfigurations.TestPassed
-            RunState.FAILURE -> AllIcons.RunConfigurations.TestFailed
+            RunState.FAILURE -> AllIcons.RunConfigurations.TestError
             RunState.CANCELLED -> AllIcons.RunConfigurations.TestTerminated
-            RunState.SKIPPED -> AllIcons.RunConfigurations.TestSkipped
+            RunState.SKIPPED -> AllIcons.RunConfigurations.TestIgnored
             RunState.NEUTRAL -> AllIcons.RunConfigurations.TestUnknown
         }
 
