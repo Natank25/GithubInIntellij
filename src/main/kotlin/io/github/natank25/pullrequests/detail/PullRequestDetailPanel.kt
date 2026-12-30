@@ -139,8 +139,8 @@ class PullRequestDetailPanel(
         CommentComposer.Button(MyMessageBundle.message("pr.detail.review.request.changes"), needsText = true) { review(ReviewEvent.REQUEST_CHANGES, it) },
         CommentComposer.Button(MyMessageBundle.message("pr.detail.review.approve"), needsText = false) { review(ReviewEvent.APPROVE, it) },
     )
-    private val composer = CommentComposer(project, disposable, reviewButtons, ::postComment)
-    private val plainComposer = CommentComposer(project, disposable, onSubmit = ::postComment)
+    private val composer = CommentComposer(project, disposable, reviewButtons, COMMENT_BOX_COLLAPSED, ::postComment)
+    private val plainComposer = CommentComposer(project, disposable, collapseKey = COMMENT_BOX_COLLAPSED, onSubmit = ::postComment)
     private var rendered: PullRequestDetail? = null
     private var renderedExtras: PullRequestExtras? = null
 
@@ -643,4 +643,9 @@ class PullRequestDetailPanel(
         else reference.url
 
     private fun newPane() = MarkdownPane(userUrlPrefix, onIssueLink = { number -> NumberLinks.open(project, scope, repo, number) })
+
+    internal companion object {
+        /** Whether the comment box of pull request tabs is hidden to its bar, for every tab. */
+        const val COMMENT_BOX_COLLAPSED = "GHInPlace.PullRequest.CommentBoxCollapsed"
+    }
 }

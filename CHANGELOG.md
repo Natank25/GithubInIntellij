@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Pull request tab: the comment box at the bottom can be hidden to a one-line "Write a comment" bar (the
+  arrow left of its buttons), keeping what you wrote; the choice is remembered for every pull request tab.
+
 ### Fixed
 
 - Notification popups: new activity on a thread already notified (a push to a pull request, a new comment) no
