@@ -5,7 +5,11 @@ import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.model.GitHubNotification
 import io.github.natank25.api.model.NotificationSubject
 import io.github.natank25.api.model.NotificationsPage
+import io.github.natank25.api.model.SubjectInfo
 import io.github.natank25.api.model.SubjectState
+import io.github.natank25.api.model.SubjectsRead
+import io.github.natank25.api.model.ThreadEvent
+import io.github.natank25.api.model.ThreadEventKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -64,10 +68,17 @@ class NotificationsViewModelTest {
         val stateReads: MutableList<Pair<String, List<Int>>> = java.util.Collections.synchronizedList(mutableListOf())
         @Volatile var failStates = false
         @Volatile var states: Map<Int, SubjectState> = mapOf(1 to SubjectState.CLOSED)
-        override suspend fun subjectStates(repository: String, numbers: List<Int>): Map<Int, SubjectState> {
+        override suspend fun subjects(repository: String, numbers: List<Int>): SubjectsRead {
             stateReads += repository to numbers
             if (failStates) throw GitHubApiException(GitHubApiError.Network("down"))
-            return states.filterKeys { it in numbers }
+            return SubjectsRead("me", states.filterKeys { it in numbers }.mapValues { SubjectInfo(it.value) })
+        }
+
+        val threadReads: MutableList<Pair<String, Int>> = java.util.Collections.synchronizedList(mutableListOf())
+        @Volatile var threadInfo = SubjectInfo(SubjectState.OPEN, listOf(ThreadEvent(ThreadEventKind.COMMENTED, t0, "carol", excerpt = "Hello")))
+        override suspend fun thread(repository: String, number: Int): Pair<String?, SubjectInfo?> {
+            threadReads += repository to number
+            return "me" to threadInfo
         }
         private fun call(what: String) {
             fail?.let { throw GitHubApiException(it) }
@@ -86,6 +97,8 @@ class NotificationsViewModelTest {
         runBlocking { withTimeout(5_000) { state.first(check) } }
 
     private fun NotificationsState.ids() = visible.map { it.id }
+
+    private val NotificationsState.subjectStates get() = subjects.mapValues { it.value.state }.filterValues { it != null }
 
     @Test
     fun `the unread inbox, counted, by repository`() {
@@ -223,5 +236,84 @@ class NotificationsViewModelTest {
         source.failStates = false
         model.refresh()
         assertEquals(3, model.waitFor { it.subjectStates.size == 3 }.subjectStates.size)
+    }
+
+    @Test
+    fun `expanding reads the thread with its text, marks it read and keeps the last read it had`() = runBlocking {
+        val lastRead = t0.minusSeconds(600)
+        val source = FakeSource().apply { pages = mutableListOf(NotificationsPage(listOf(thread("1").copy(lastReadAt = lastRead)), "LM", null)) }
+        val (model, _) = started(source)
+        model.expand("1")
+        val state = model.waitFor { it.expanded["1"]?.loading == false }
+        val details = state.expanded.getValue("1")
+        assertEquals("the divider stays where it was", lastRead, details.lastReadAt)
+        assertEquals("Hello", details.info!!.events.single().excerpt)
+        assertEquals(listOf("octo/hello" to 1), source.threadReads.toList())
+        assertEquals(false, state.threads.single().unread)
+        assertEquals("read here now", t0, state.threads.single().lastReadAt)
+        withTimeout(5_000) { while (source.calls.isEmpty()) delay(10) }
+        assertEquals(listOf("read 1"), source.calls)
+
+        // Collapsed and expanded again with nothing new: no new read, and the divider moves to the new last read.
+        model.collapse("1")
+        model.expand("1")
+        assertEquals(t0, model.state.value.expanded.getValue("1").lastReadAt)
+        assertEquals(1, source.threadReads.size)
+    }
+
+    @Test
+    fun `an expanded thread stays listed when the unread inbox no longer has it`() = runBlocking {
+        val source = FakeSource()
+        val (model, _) = started(source)
+        model.expand("1")
+        source.pages = mutableListOf(NotificationsPage(listOf(thread("2", repository = "octo/tools"), thread("3")), "LM2", null))
+        model.refresh()
+        runBlocking { withTimeout(5_000) { while (source.requests.size < 2) delay(5) } }
+        val state = model.waitFor { !it.loading && it.threads.any { t -> t.id == "3" } }
+        assertEquals(setOf("1", "2", "3"), state.ids().toSet())
+        model.collapse("1")
+        model.refresh()
+        assertEquals("gone at the next read once collapsed", listOf("2", "3"), model.waitFor { it.ids() == listOf("2", "3") }.ids())
+    }
+
+    @Test
+    fun `revealed threads show despite the repository filter until the filter changes`() {
+        val (model, _) = started()
+        model.setFilter(NotificationsFilter(repository = "octo/tools"))
+        model.reveal(listOf("1"))
+        assertEquals(listOf("1", "2"), model.state.value.ids())
+        assertTrue(model.state.value.shownDespiteFilter)
+        model.setFilter(NotificationsFilter())
+        assertEquals(false, model.state.value.shownDespiteFilter)
+        model.setFilter(NotificationsFilter(repository = "octo/tools"))
+        assertEquals(listOf("2"), model.state.value.ids())
+    }
+
+    @Test
+    fun `subjects are read again after a while though GitHub didn't move the thread's time`() = runBlocking {
+        val now = java.util.concurrent.atomic.AtomicReference(t0)
+        val source = FakeSource().apply { pages = mutableListOf(NotificationsPage(listOf(thread("1")), "LM", null), NotificationsPage(null, "LM", null)) }
+        val model = NotificationsViewModel(scope, source, minimumInterval = 1.hours, clock = { now.get() }, subjectsMaxAge = kotlin.time.Duration.parse("10m"))
+        model.start()
+        model.waitFor { it.loaded && !it.loading }
+        assertEquals(1, source.stateReads.size)
+        model.refresh()
+        withTimeout(5_000) { while (source.requests.size < 2) delay(5) }
+        model.waitFor { !it.loading }
+        assertEquals("still fresh", 1, source.stateReads.size)
+        now.set(t0.plusSeconds(11 * 60))
+        source.states = mapOf(1 to SubjectState.MERGED)
+        model.refresh()
+        assertEquals("an unchanged inbox (304) gets its old subjects read again", SubjectState.MERGED, model.waitFor { it.stateOf("1") == SubjectState.MERGED }.stateOf("1"))
+        assertEquals(2, source.stateReads.size)
+    }
+
+    @Test
+    fun `an expanded thread's read also updates its row`() = runBlocking {
+        val source = FakeSource()
+        val (model, _) = started(source)
+        model.expand("1")
+        val state = model.waitFor { it.expanded["1"]?.loading == false }
+        assertEquals(source.threadInfo, state.subjects["1"])
     }
 }

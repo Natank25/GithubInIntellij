@@ -14,6 +14,7 @@
     "unread": false,
     "reason": "mention",
     "updated_at": "2026-12-16T18:00:00Z",
+    "last_read_at": "2026-12-16T18:05:00Z",
     "subject": { "title": "Crash on start", "url": "https://api.github.com/repos/octo/hello/issues/3", "type": "Issue" },
     "repository": { "full_name": "octo/hello", "html_url": "https://github.com/octo/hello" }
   },

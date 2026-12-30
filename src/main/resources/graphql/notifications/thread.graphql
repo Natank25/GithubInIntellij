@@ -1,0 +1,8 @@
+#import "fragments/threadEvents.graphql"
+# One issue's or pull request's state and last events, with comment and review text: an expanded notification.
+query Thread($owner: String!, $name: String!, $number: Int!, $events: Int!, $bodies: Boolean!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    s0: issueOrPullRequest(number: $number) { ...Subject }
+  }
+}

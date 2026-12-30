@@ -1,0 +1,34 @@
+#import "fragments/threadEvents.graphql"
+# The state and last events of up to 25 issues and pull requests of one repository, for the notifications; unused
+# variables repeat the first number.
+query Subjects($owner: String!, $name: String!, $events: Int!, $bodies: Boolean!, $n0: Int!, $n1: Int!, $n2: Int!, $n3: Int!, $n4: Int!, $n5: Int!, $n6: Int!, $n7: Int!, $n8: Int!, $n9: Int!, $n10: Int!, $n11: Int!, $n12: Int!, $n13: Int!, $n14: Int!, $n15: Int!, $n16: Int!, $n17: Int!, $n18: Int!, $n19: Int!, $n20: Int!, $n21: Int!, $n22: Int!, $n23: Int!, $n24: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    s0: issueOrPullRequest(number: $n0) { ...Subject }
+    s1: issueOrPullRequest(number: $n1) { ...Subject }
+    s2: issueOrPullRequest(number: $n2) { ...Subject }
+    s3: issueOrPullRequest(number: $n3) { ...Subject }
+    s4: issueOrPullRequest(number: $n4) { ...Subject }
+    s5: issueOrPullRequest(number: $n5) { ...Subject }
+    s6: issueOrPullRequest(number: $n6) { ...Subject }
+    s7: issueOrPullRequest(number: $n7) { ...Subject }
+    s8: issueOrPullRequest(number: $n8) { ...Subject }
+    s9: issueOrPullRequest(number: $n9) { ...Subject }
+    s10: issueOrPullRequest(number: $n10) { ...Subject }
+    s11: issueOrPullRequest(number: $n11) { ...Subject }
+    s12: issueOrPullRequest(number: $n12) { ...Subject }
+    s13: issueOrPullRequest(number: $n13) { ...Subject }
+    s14: issueOrPullRequest(number: $n14) { ...Subject }
+    s15: issueOrPullRequest(number: $n15) { ...Subject }
+    s16: issueOrPullRequest(number: $n16) { ...Subject }
+    s17: issueOrPullRequest(number: $n17) { ...Subject }
+    s18: issueOrPullRequest(number: $n18) { ...Subject }
+    s19: issueOrPullRequest(number: $n19) { ...Subject }
+    s20: issueOrPullRequest(number: $n20) { ...Subject }
+    s21: issueOrPullRequest(number: $n21) { ...Subject }
+    s22: issueOrPullRequest(number: $n22) { ...Subject }
+    s23: issueOrPullRequest(number: $n23) { ...Subject }
+    s24: issueOrPullRequest(number: $n24) { ...Subject }
+  }
+}
+

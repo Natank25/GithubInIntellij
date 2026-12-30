@@ -8,13 +8,19 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import io.github.natank25.api.GitHubGraphQLClient
 import io.github.natank25.api.GitHubRestClient
-import io.github.natank25.api.SubjectStatesApi
+import io.github.natank25.api.ActionsApi
+import io.github.natank25.api.SubjectsApi
+import io.github.natank25.api.model.GitHubNotification
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.NotificationsApi
 import io.github.natank25.api.model.NotificationsPage
 import io.github.natank25.auth.GitHubAuthService
 import io.github.natank25.repo.GitHubRepoContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import com.intellij.openapi.wm.ToolWindowManager
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
@@ -36,8 +42,31 @@ class GitHubNotificationsService(private val project: Project, scope: CoroutineS
         override suspend fun markDone(threadId: String) = api().markDone(threadId)
         override suspend fun unsubscribe(threadId: String) = api().unsubscribe(threadId)
         override suspend fun markAllRead(repository: String?, before: Instant) = api().markAllRead(repository, before)
-        override suspend fun subjectStates(repository: String, numbers: List<Int>) = statesApi().states(repository, numbers)
+        override suspend fun subjects(repository: String, numbers: List<Int>) = subjectsApi().subjects(repository, numbers)
+        override suspend fun thread(repository: String, number: Int) = subjectsApi().thread(repository, number)
+        override suspend fun ciRun(notification: GitHubNotification): CiRun? {
+            val repo = NotificationOpener.repoOf(server, notification) ?: return null
+            val branch = CiRuns.workflowAndBranch(notification.title)?.second ?: return null
+            val api = actionsApi()
+            val run = CiRuns.match(notification, api.runs(repo, branch, CI_RUNS)) ?: return null
+            return CiRun(run, api.jobs(repo, run.id))
+        }
     })
+
+    /** Requests from popups to show threads in the tool window, taken by its panel once it lists them. */
+    private val _reveal = MutableStateFlow<List<String>>(emptyList())
+    val revealRequests: StateFlow<List<String>> = _reveal.asStateFlow()
+
+    /** Opens the tool window on [ids]: selected (the first) and expanded, shown even if the filter hides them. */
+    fun reveal(ids: List<String>) {
+        _reveal.value = ids
+        ToolWindowManager.getInstance(project).getToolWindow(NotificationsToolWindowFactory.ID)?.activate(null)
+    }
+
+    /** The panel took [ids]. */
+    internal fun revealed(ids: List<String>) {
+        _reveal.compareAndSet(ids, emptyList())
+    }
 
     private val tracker = NewNotifications()
 
@@ -67,10 +96,19 @@ class GitHubNotificationsService(private val project: Project, scope: CoroutineS
         viewModel.start()
     }
 
-    private val statesApis = ConcurrentHashMap<GitHubServer, SubjectStatesApi>()
+    private val subjectsApis = ConcurrentHashMap<GitHubServer, SubjectsApi>()
+    private val actionsApis = ConcurrentHashMap<GitHubServer, ActionsApi>()
 
-    private fun statesApi(): SubjectStatesApi = statesApis.computeIfAbsent(server) {
-        SubjectStatesApi(GitHubGraphQLClient(it, token = { project.service<GitHubAuthService>().token(it) }))
+    private fun subjectsApi(): SubjectsApi = subjectsApis.computeIfAbsent(server) {
+        SubjectsApi(GitHubGraphQLClient(it, token = { project.service<GitHubAuthService>().token(it) }))
+    }
+
+    internal fun actionsApi(): ActionsApi = actionsApis.computeIfAbsent(server) {
+        ActionsApi(GitHubRestClient(it, token = { project.service<GitHubAuthService>().token(it) }))
+    }
+
+    companion object {
+        private const val CI_RUNS = 30
     }
 
     private fun api(): NotificationsApi = apis.computeIfAbsent(server) {

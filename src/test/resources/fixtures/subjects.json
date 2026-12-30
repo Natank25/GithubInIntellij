@@ -1,0 +1,31 @@
+{
+  "data": {
+    "viewer": { "login": "octocat" },
+    "repository": {
+      "s0": { "__typename": "Issue", "number": 3, "state": "OPEN", "stateReason": null, "timelineItems": { "totalCount": 0, "nodes": [] } },
+      "s1": { "__typename": "Issue", "number": 7, "state": "CLOSED", "stateReason": "NOT_PLANNED" },
+      "s2": { "__typename": "Issue", "number": 8, "state": "CLOSED", "stateReason": "COMPLETED" },
+      "s3": { "__typename": "PullRequest", "number": 12, "state": "MERGED", "isDraft": false },
+      "s4": { "__typename": "PullRequest", "number": 40, "state": "OPEN", "isDraft": true },
+      "s5": { "__typename": "PullRequest", "number": 41, "state": "CLOSED", "isDraft": false },
+      "s6": null,
+      "s7": {
+        "__typename": "PullRequest", "number": 99, "state": "OPEN", "isDraft": false,
+        "timelineItems": {
+          "totalCount": 14,
+          "nodes": [
+            { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-30T18:00:00Z", "actor": { "login": "eve" }, "requestedReviewer": { "login": "octocat" } },
+            { "__typename": "PullRequestCommit", "commit": { "committedDate": "2026-12-30T19:01:00Z", "author": { "name": "Eve", "user": { "login": "eve" } } } },
+            { "__typename": "PullRequestCommit", "commit": { "committedDate": "2026-12-30T19:05:00Z", "author": { "name": "Eve", "user": { "login": "eve" } } } },
+            { "__typename": "PullRequestCommit", "commit": { "committedDate": "2026-12-30T19:07:00Z", "author": { "name": "Eve", "user": { "login": "eve" } } } },
+            { "__typename": "PullRequestReview", "createdAt": "2026-12-30T19:30:00Z", "author": { "login": "frank" }, "state": "CHANGES_REQUESTED", "bodyText": "> quoted\n\nThe callback URL should come from the settings.\nSecond line" },
+            { "__typename": "PullRequestReview", "createdAt": "2026-12-30T19:31:00Z", "author": { "login": "frank" }, "state": "PENDING" },
+            { "__typename": "CrossReferencedEvent", "createdAt": "2026-12-30T20:14:00Z", "actor": { "login": "alice" }, "source": { "__typename": "PullRequest", "number": 189, "title": "Session store", "repository": { "nameWithOwner": "octo/hello" } } },
+            { "__typename": "CrossReferencedEvent", "createdAt": "2026-12-30T20:17:00Z", "actor": { "login": "alice" }, "source": { "__typename": "Issue", "number": 5, "title": "Login flow", "repository": { "nameWithOwner": "octo/web" } } },
+            { "__typename": "LabeledEvent", "createdAt": "2026-12-30T20:18:00Z" }
+          ]
+        }
+      }
+    }
+  }
+}

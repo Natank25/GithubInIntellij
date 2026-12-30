@@ -17,4 +17,9 @@ class NotificationPopupsTest : BasePlatformTestCase() {
     fun testAnUpdateSaysItIsNewActivity() {
         assertEquals("New activity (review requested)", NotificationPopups.detailText(NewNotifications.Fresh(pr, update = true)))
     }
+
+    fun testAnUpdateSaysWhatHappenedWhenKnown() {
+        assertEquals("Mentioned in #205", NotificationPopups.detailText(NewNotifications.Fresh(pr, update = true), "Mentioned in #205"))
+        assertEquals("a new thread still says why", "review requested", NotificationPopups.detailText(NewNotifications.Fresh(pr, update = false), "Mentioned in #205"))
+    }
 }

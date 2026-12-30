@@ -7,6 +7,7 @@ import io.github.natank25.actions.ActionsPanel
 import io.github.natank25.api.model.GitHubNotification
 import io.github.natank25.api.model.NotificationSubject
 import io.github.natank25.api.model.SubjectState
+import io.github.natank25.api.model.ThreadEventKind
 import io.github.natank25.ui.GHInPlaceIcons
 import java.awt.Component
 import java.awt.Graphics
@@ -71,6 +72,23 @@ object NotificationIcons {
         NotificationSubject.COMMIT -> AllIcons.Vcs.CommitNode
         NotificationSubject.SECURITY_ALERT -> AllIcons.Nodes.SecurityRole
         NotificationSubject.OTHER -> AllIcons.General.Information
+    }
+
+    /** An event's icon under an expanded notification about [subject]. */
+    fun eventIcon(kind: ThreadEventKind, subject: NotificationSubject): Icon = when (kind) {
+        ThreadEventKind.MENTIONED -> AllIcons.Ide.Link
+        ThreadEventKind.COMMENTED, ThreadEventKind.REVIEWED -> GHInPlaceIcons.Comment
+        ThreadEventKind.APPROVED -> AllIcons.Actions.Checked
+        ThreadEventKind.CHANGES_REQUESTED -> AllIcons.General.Error
+        ThreadEventKind.COMMITS -> AllIcons.Vcs.CommitNode
+        ThreadEventKind.FORCE_PUSHED -> AllIcons.Vcs.Push
+        ThreadEventKind.MERGED -> GHInPlaceIcons.PullRequestMerged
+        ThreadEventKind.CLOSED -> if (subject == NotificationSubject.ISSUE) GHInPlaceIcons.IssueClosed else GHInPlaceIcons.PullRequestClosed
+        ThreadEventKind.REOPENED -> if (subject == NotificationSubject.ISSUE) GHInPlaceIcons.IssueOpen else GHInPlaceIcons.PullRequestOpen
+        ThreadEventKind.ASSIGNED -> AllIcons.General.User
+        ThreadEventKind.REVIEW_REQUESTED -> AllIcons.Actions.Show
+        ThreadEventKind.READY_FOR_REVIEW -> GHInPlaceIcons.PullRequestOpen
+        ThreadEventKind.CONVERTED_TO_DRAFT -> GHInPlaceIcons.PullRequestDraft
     }
 
     /** What the base icon shows, in words, for the tooltip; null when it shows only the kind. */

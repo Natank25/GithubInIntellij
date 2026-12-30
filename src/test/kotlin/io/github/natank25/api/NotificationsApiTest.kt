@@ -27,6 +27,8 @@ class NotificationsApiTest {
         assertEquals(Instant.parse("2026-12-17T09:30:00Z"), threads[0].updatedAt)
         assertEquals("https://github.com/octo/hello/issues/3", threads[1].webUrl)
         assertEquals(false, threads[1].unread)
+        assertNull("never read", threads[0].lastReadAt)
+        assertEquals(Instant.parse("2026-12-16T18:05:00Z"), threads[1].lastReadAt)
         assertNull("releases have no number", threads[2].number)
         assertEquals("https://github.com/octo/tools/releases", threads[2].webUrl)
         assertEquals("https://github.com/octo/tools/discussions", threads[3].webUrl)

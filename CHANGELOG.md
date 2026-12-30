@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Notifications: the list is a tree. Expanding an issue or pull request shows what happened since you last
+  read it (mentions, comments and reviews with their first line, commits, merges, review requests…), with a "last
+  read" divider before the events you had already seen; expanding a CI notification shows its run's failed jobs
+  (double-click one to see the run in the Actions window). Expanding marks the notification read, and it stays in
+  the list while it is expanded.
+- "Show" on a notification's popup, and a click on its desktop notification, open the tool window with that
+  notification selected and expanded, shown even when the repository filter hides it (with "Clear Filter").
+
+### Changed
+
+- GitHub Notifications: a notification's grey text, and the popup for new activity, say what happened
+  ("Mentioned in #205, 3 new commits") instead of GitHub's reason, which only says why you follow the thread; the
+  reason stays in the badge and the tooltip.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
