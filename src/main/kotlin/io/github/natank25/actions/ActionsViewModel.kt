@@ -1,5 +1,7 @@
 package io.github.natank25.actions
 
+import io.github.natank25.actions.graphs.FileJob
+import io.github.natank25.actions.graphs.WorkflowJobs
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.model.WorkflowJob
@@ -27,6 +29,21 @@ interface ActionsSource {
     suspend fun jobs(runId: Long): List<WorkflowJob>
     suspend fun rerun(runId: Long, failedOnly: Boolean)
     suspend fun cancel(runId: Long)
+
+    /** The text of the workflow file [path] at commit [sha]; null when it isn't there. */
+    suspend fun workflowFile(path: String, sha: String): String?
+}
+
+/** The selected run's workflow file, for the job graph's `needs`. */
+sealed interface WorkflowFileState {
+    data object None : WorkflowFileState
+    data object Loading : WorkflowFileState
+    data class Loaded(val jobs: List<FileJob>) : WorkflowFileState
+    /** Not a file of the repository's `.github/workflows/`, or not found at the run's commit. */
+    data object Missing : WorkflowFileState
+    /** Not YAML, or without `jobs:`. */
+    data object Unreadable : WorkflowFileState
+    data class Failed(val error: GitHubApiError) : WorkflowFileState
 }
 
 data class ActionsState(
@@ -41,6 +58,9 @@ data class ActionsState(
     val loaded: Boolean = false,
     val error: GitHubApiError? = null,
     val jobsError: GitHubApiError? = null,
+    val workflowFile: WorkflowFileState = WorkflowFileState.None,
+    /** Runs shown at another's request (the trends) though the list's read doesn't have them. */
+    val pinned: List<WorkflowRun> = emptyList(),
 ) {
     val selectedRun: WorkflowRun? get() = runs.firstOrNull { it.id == selectedRunId }
 
@@ -73,6 +93,9 @@ class ActionsViewModel(
 
     private var pollJob: Job? = null
 
+    /** Workflow files read, by path and commit: they never change. Failures aren't kept. */
+    private val files = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, WorkflowFileState>()
+
     /** Reads now, then keeps reading; called again, reads again now. */
     fun refresh() {
         pollJob?.cancel()
@@ -87,21 +110,36 @@ class ActionsViewModel(
     /** The checked-out branch changed (null: none). */
     fun setBranch(branch: String?) {
         if (branch == _state.value.branch) return
-        _state.update { it.copy(branch = branch, runs = if (it.allBranches) it.runs else emptyList(), loaded = it.allBranches && it.loaded) }
+        _state.update { it.copy(branch = branch, runs = if (it.allBranches) it.runs else emptyList(), loaded = it.allBranches && it.loaded, pinned = emptyList()) }
         if (!_state.value.allBranches) refresh()
     }
 
     fun setAllBranches(all: Boolean) {
         if (all == _state.value.allBranches) return
-        _state.update { it.copy(allBranches = all, runs = emptyList(), loaded = false) }
+        _state.update { it.copy(allBranches = all, runs = emptyList(), loaded = false, pinned = emptyList()) }
         refresh()
     }
 
     fun select(runId: Long?) {
         if (runId == _state.value.selectedRunId) return
-        _state.update { it.copy(selectedRunId = runId, jobs = null, jobsError = null) }
-        if (runId != null) scope.launch { readJobs(runId) }
+        _state.update { it.copy(selectedRunId = runId, jobs = null, jobsError = null, workflowFile = WorkflowFileState.None) }
+        if (runId != null) {
+            scope.launch { readJobs(runId) }
+            _state.value.selectedRun?.let { run -> scope.launch { readWorkflowFile(run) } }
+        }
     }
+
+    /** Selects [run], adding it to the list when the list doesn't have it (an older run, another branch). */
+    fun focus(run: WorkflowRun) {
+        _state.update { s ->
+            if (s.runs.any { it.id == run.id }) s
+            else s.copy(runs = withPinned(s.runs, s.pinned + run), pinned = s.pinned + run)
+        }
+        select(run.id)
+    }
+
+    private fun withPinned(runs: List<WorkflowRun>, pinned: List<WorkflowRun>): List<WorkflowRun> =
+        (runs + pinned.filter { p -> runs.none { it.id == p.id } }).sortedByDescending { it.createdAt }
 
     fun rerun(runId: Long, failedOnly: Boolean) =
         act(if (failedOnly) RunAction.RERUN_FAILED else RunAction.RERUN) { source.rerun(runId, failedOnly) }
@@ -131,7 +169,7 @@ class ActionsViewModel(
             val runs = source.runs(branch)
             _state.update { s ->
                 if (s.shownBranch != branch || s.allBranches != state.allBranches) s.copy(loading = false)
-                else s.copy(runs = runs, loading = false, loaded = true, error = null)
+                else s.copy(runs = withPinned(runs, s.pinned), loading = false, loaded = true, error = null)
             }
         } catch (e: CancellationException) {
             _state.update { it.copy(loading = false) }
@@ -140,6 +178,25 @@ class ActionsViewModel(
             _state.update { it.copy(loading = false, loaded = true, error = e.error) }
         }
         _state.value.selectedRunId?.let { readJobs(it) }
+    }
+
+    private suspend fun readWorkflowFile(run: WorkflowRun) {
+        val path = WorkflowJobs.readablePath(run.path)
+        val key = path?.let { it to run.sha }
+        fun show(file: WorkflowFileState) = _state.update { s -> if (s.selectedRunId == run.id) s.copy(workflowFile = file) else s }
+        if (key == null || run.sha.isEmpty()) return show(WorkflowFileState.Missing)
+        files[key]?.let { return show(it) }
+        show(WorkflowFileState.Loading)
+        val file = try {
+            val text = source.workflowFile(key.first, key.second)
+            when (val jobs = text?.let(WorkflowJobs::parse)) {
+                null -> if (text == null) WorkflowFileState.Missing else WorkflowFileState.Unreadable
+                else -> WorkflowFileState.Loaded(jobs)
+            }.also { files[key] = it }
+        } catch (e: GitHubApiException) {
+            WorkflowFileState.Failed(e.error)
+        }
+        show(file)
     }
 
     private suspend fun readJobs(runId: Long) {

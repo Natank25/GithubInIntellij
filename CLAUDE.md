@@ -193,7 +193,19 @@ Packages:
   every 10 s while something runs, else every minute; re-run, cancel), `JobLogs` (log text cleaned), `ActionsPanel`
   and `ActionsToolWindowFactory`; running a workflow by hand: `WorkflowInputs` (a workflow file's
   `workflow_dispatch` inputs, read with the IDE's bundled SnakeYAML) and `RunWorkflowDialog`. `GitHubRestClient` follows redirects itself so a log's redirect to another host
-  gets no token.
+  gets no token. The run details are tabs: Jobs (the tree), Timeline and Graph; the view model also reads the
+  selected run's workflow file at its commit (`WorkflowFileState`, cached by path and sha).
+- `actions/graphs/`: a run's timeline and job graph (issue #12). No Swing: `RunTimeline` (a job's wait for a runner,
+  `createdAt` to `startedAt`, apart from its work; steps; ticks), `WorkflowJobs` (a workflow file's `jobs:` and
+  `needs:`), `JobGraph` (`JobMatching`: API job names to the file's jobs, matrix legs and `caller / inner` as one
+  group; layers by needs; the critical path), `JobGraphLayout`. Swing: `TimelineView` (a painted Gantt chart) and
+  `JobGraphCanvas` (cards and curves, zoom and pan through `ui/ZoomPan`).
+- `actions/trends/`: one workflow's trends in an editor tab, "Trends: Build" (`WorkflowTrendsFiles`,
+  `WorkflowTrendsEditorProvider`, opened by "Show Workflow Trends" on a run). No Swing: `TrendsViewModel` (the
+  workflow's last completed runs, then every attempt's jobs, at most four reads at a time, newest first; finished
+  runs' jobs in the app-level `FinishedJobsService` cache), `TrendSeries` (run and job durations, the median),
+  `JobReliability` (failure rate, flaky: failed and passed on one commit). Swing: `TrendChart`, `ReliabilityStrip`,
+  `WorkflowTrendsPanel`. A click on a run selects it in the Actions window through `actions/ActionsNavigator`.
 - `checks/`: CI annotations in the editor (plan: `docs/plans/ci-annotations.md`). `ChecksApi` (in `api/`, REST;
   models in `api/model/Checks`), `CiAnnotationsLoader` (which commit: checked-out, else upstream; finished check
   runs' annotations read once; no Swing), `CiAnnotationsService` (project: follows the selected repository and Git,
@@ -211,6 +223,7 @@ Packages:
   new ones, settings in `settings/GitHubNotificationsSettings`), `NotificationOpener`, `NotificationsPanel`, `NotificationsToolWindowFactory` and `NotificationsStartupActivity` (unread dot on
   the tool window button; skipped in tests).
 - `ui/`: shared UI: `plainForSwing` (for GitHub text in labels, menus and tooltips), `ChooserPopups` (checkbox and list popups),
+  `ZoomPan` (drag-to-pan and Ctrl+wheel zoom for painted canvases: the issue graph and the job graph),
   `SearchPopup` (a search field over results fetched as the user types), `LiveRefresh` (calls a view model's
   `refreshQuietly` every few minutes while its component shows and the IDE is active; interval in
   `settings/LiveRefreshSettings`; used by `SearchListPanel` and `ProjectBoardPanel`), `MarkdownEditor` (the IDE's Markdown editor with

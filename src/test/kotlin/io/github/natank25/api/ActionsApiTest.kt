@@ -22,6 +22,8 @@ class ActionsApiTest {
         assertEquals("Build", run.workflow)
         assertEquals("Add dark theme", run.title)
         assertEquals(42, run.number)
+        assertEquals(161335L, run.workflowId)
+        assertEquals(".github/workflows/build.yml", run.path)
         assertEquals(2, run.attempt)
         assertEquals(RunState.IN_PROGRESS, run.state)
         assertEquals("mona", run.actor)
@@ -41,6 +43,41 @@ class ActionsApiTest {
         assertEquals(RunState.FAILURE, job.state)
         assertEquals(listOf(RunState.SUCCESS, RunState.FAILURE, RunState.SKIPPED), job.steps.map { it.state })
         assertEquals("2m 14s", RunState.duration(job.startedAt, job.completedAt))
+        assertEquals("waited for a runner", "7s", RunState.duration(job.createdAt, job.startedAt))
+        assertEquals(2, job.attempt)
+    }
+
+    @Test
+    fun `a workflow's completed runs, of a branch when asked`() = runBlocking {
+        val http = FakeHttpExecutor { ok(fixture("workflowRuns.json")) }
+        val runs = api(http).workflowRuns(repo, 161335, "main", 30)
+        assertEquals(
+            "https://api.github.com/repos/octo/hello/actions/workflows/161335/runs?status=completed&exclude_pull_requests=true&per_page=30&branch=main",
+            http.requests.single().url,
+        )
+        assertEquals(listOf(9001L, 9000L), runs.map { it.id })
+        api(http).workflowRuns(repo, 161335, null, 500)
+        assertEquals("at most 100, no branch",
+            "https://api.github.com/repos/octo/hello/actions/workflows/161335/runs?status=completed&exclude_pull_requests=true&per_page=100",
+            http.requests.last().url)
+    }
+
+    @Test
+    fun `every attempt's jobs, page after page`() = runBlocking {
+        val next = mapOf("Link" to "<https://api.github.com/repositories/1/actions/runs/9001/jobs?page=2>; rel=\"next\"")
+        val http = FakeHttpExecutor { request ->
+            if (request.url.endsWith("page=1")) HttpResponse(200, next, fixture("workflowJobs.json"))
+            else ok("""{"total_count": 2, "jobs": [{"id": 78, "name": "build", "run_attempt": 1, "steps": []}]}""")
+        }
+        val jobs = api(http).jobsOfAllAttempts(repo, 9001)
+        assertEquals(
+            listOf(
+                "https://api.github.com/repos/octo/hello/actions/runs/9001/jobs?filter=all&per_page=100&page=1",
+                "https://api.github.com/repos/octo/hello/actions/runs/9001/jobs?filter=all&per_page=100&page=2",
+            ),
+            http.requests.map { it.url },
+        )
+        assertEquals(listOf(77L to 2, 78L to 1), jobs.map { it.id to it.attempt })
     }
 
     @Test

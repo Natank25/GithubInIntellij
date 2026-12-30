@@ -1,7 +1,8 @@
 # Actions runs
 
 The repository's GitHub Actions workflow runs in a "GitHub Actions" tool window, for the checked-out branch by
-default, with their jobs and steps, logs, and re-run / cancel. One milestone (A1).
+default, with their jobs and steps, logs, and re-run / cancel. One milestone (A1). Graphs (A3 to A6) are planned
+in [Actions graphs](actions-graphs.md).
 
 ## What GitHub offers
 

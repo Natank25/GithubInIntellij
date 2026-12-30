@@ -30,6 +30,33 @@ class ActionsApi(private val client: GitHubRestClient) {
         return client.decode(response, JobsDto.serializer()).jobs.map { it.toModel() }
     }
 
+    /**
+     * The newest completed runs of [workflowId], of [branch] only when given. `exclude_pull_requests` only trims each
+     * run's pull request list from the answer; it filters no run.
+     */
+    suspend fun workflowRuns(repo: RepoCoordinates, workflowId: Long, branch: String?, count: Int): List<WorkflowRun> {
+        val query = buildMap {
+            put("status", "completed")
+            put("exclude_pull_requests", "true")
+            put("per_page", count.coerceIn(1, 100).toString())
+            if (branch != null) put("branch", branch)
+        }
+        val response = client.call("GET", "/repos/${repo.fullName}/actions/workflows/$workflowId/runs", query)
+        return client.decode(response, RunsDto.serializer()).workflowRuns.map { it.toModel() }
+    }
+
+    /** The jobs of every attempt of the run (each job has its [WorkflowJob.attempt]), up to [MAX_JOB_PAGES] pages. */
+    suspend fun jobsOfAllAttempts(repo: RepoCoordinates, runId: Long): List<WorkflowJob> {
+        val jobs = mutableListOf<WorkflowJob>()
+        for (page in 1..MAX_JOB_PAGES) {
+            val response = client.call("GET", "/repos/${repo.fullName}/actions/runs/$runId/jobs",
+                mapOf("filter" to "all", "per_page" to "100", "page" to page.toString()))
+            jobs += client.decode(response, JobsDto.serializer()).jobs.map { it.toModel() }
+            if (response.header("link")?.contains("rel=\"next\"") != true) break
+        }
+        return jobs.distinctBy { it.id }
+    }
+
     suspend fun rerun(repo: RepoCoordinates, runId: Long, failedOnly: Boolean) {
         client.call("POST", "/repos/${repo.fullName}/actions/runs/$runId/${if (failedOnly) "rerun-failed-jobs" else "rerun"}")
     }
@@ -79,6 +106,7 @@ class ActionsApi(private val client: GitHubRestClient) {
 
     companion object {
         const val PAGE_SIZE = 30
+        const val MAX_JOB_PAGES = 5
     }
 }
 
@@ -107,6 +135,8 @@ internal data class RunDto(
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
     @SerialName("run_started_at") val runStartedAt: String? = null,
+    @SerialName("workflow_id") val workflowId: Long = 0,
+    val path: String = "",
 ) {
     fun toModel() = WorkflowRun(
         id = id,
@@ -123,6 +153,8 @@ internal data class RunDto(
         createdAt = Instant.parse(createdAt),
         updatedAt = Instant.parse(updatedAt),
         startedAt = instant(runStartedAt),
+        workflowId = workflowId,
+        path = path,
     )
 }
 
@@ -139,9 +171,11 @@ internal data class JobDto(
     @SerialName("completed_at") val completedAt: String? = null,
     @SerialName("html_url") val htmlUrl: String? = null,
     val steps: List<StepDto> = emptyList(),
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("run_attempt") val runAttempt: Int = 1,
 ) {
     fun toModel() = WorkflowJob(id, name, RunState.of(status, conclusion), instant(startedAt), instant(completedAt), htmlUrl.orEmpty(),
-        steps.map { it.toModel() })
+        steps.map { it.toModel() }, instant(createdAt), runAttempt)
 }
 
 @Serializable
