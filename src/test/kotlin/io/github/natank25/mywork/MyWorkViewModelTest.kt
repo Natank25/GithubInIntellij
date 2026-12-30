@@ -5,10 +5,12 @@ import io.github.natank25.api.GitHubApiException
 import io.github.natank25.api.GitHubServer
 import io.github.natank25.api.model.MyWork
 import io.github.natank25.api.model.WorkSection
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -25,14 +27,26 @@ class MyWorkViewModelTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var reads = 0
         val servers = mutableListOf<GitHubServer>()
-        val model = MyWorkViewModel(scope) { server -> servers += server; work(++reads) }
+        // The enterprise read waits for this, so the test sees the new server's empty state before its answer.
+        val enterpriseAnswers = CompletableDeferred<Unit>()
+        val model = MyWorkViewModel(scope) { server ->
+            servers += server
+            if (server == enterprise) enterpriseAnswers.await()
+            work(++reads)
+        }
         try {
             model.setServer(GitHubServer.GITHUB_COM)
             withTimeout(5_000) { model.state.first { it.work?.reviewRequests?.total == 1 && !it.loading } }
-            model.refreshQuietly()
-            withTimeout(5_000) { model.state.first { it.work?.reviewRequests?.total == 2 } }
+            // A read shows its answer just before it ends, and refreshQuietly skips while one runs: ask until it reads.
+            withTimeout(5_000) {
+                while (model.state.value.work?.reviewRequests?.total != 2) {
+                    model.refreshQuietly()
+                    delay(10)
+                }
+            }
             model.setServer(enterprise)
             assertNull(model.state.value.work)
+            enterpriseAnswers.complete(Unit)
             withTimeout(5_000) { model.state.first { it.work?.reviewRequests?.total == 3 } }
             assertEquals(listOf(GitHubServer.GITHUB_COM, GitHubServer.GITHUB_COM, enterprise), servers)
         } finally {
