@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-31
+
 ### Added
 
 - GitHub Notifications: the list is a tree. Expanding an issue or pull request shows what happened since you last
