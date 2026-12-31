@@ -201,6 +201,11 @@ Packages:
   `JobLogStore` (project: job and log read together, finished jobs' kept), and the tab (`JobLogFiles`,
   `JobLogEditorProvider`, opened by `JobLogOpener` or `JobLogs.open`). The Actions window shows the selected job's
   log beside the jobs tree.
+- `actions/artifacts/`: a run's artifacts (issue #26), the "Artifacts" tab (the view model reads them with the jobs).
+  `ArtifactZips` (no Swing: target paths, extraction refusing entries outside the folder), `ArtifactDownloads` (the
+  dialog, folder per repository in `settings/ArtifactSettings`, a `Task.Backgroundable` with progress). The ZIP's
+  address is GitHub's redirect to blob storage: `GitHubRestClient.download` asks for it with the token, then
+  `HttpExecutor.download` streams it to a file without the token.
 - `actions/graphs/`: a run's timeline and job graph (issue #12). No Swing: `RunTimeline` (a job's wait for a runner,
   `createdAt` to `startedAt`, apart from its work; steps; ticks), `WorkflowJobs` (a workflow file's `jobs:` and
   `needs:`), `JobGraph` (`JobMatching`: API job names to the file's jobs, matrix legs and `caller / inner` as one

@@ -26,14 +26,8 @@ class GitHubRestClient(
         body: JsonObject? = null,
         headers: Map<String, String> = emptyMap(),
     ): HttpResponse {
-        val queryString = query.entries.joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, Charsets.UTF_8)}" }
-        val url = server.restUrl.trimEnd('/') + path + if (queryString.isEmpty()) "" else "?$queryString"
-        val allHeaders = mapOf(
-            "Authorization" to "Bearer ${token()}",
-            "Accept" to "application/vnd.github+json",
-            "X-GitHub-Api-Version" to API_VERSION,
-            "User-Agent" to GitHubGraphQLClient.USER_AGENT,
-        ) + headers
+        val url = urlOf(path, query)
+        val allHeaders = headers() + headers
         var response = send(method, url, allHeaders, body?.toString())
         // Redirects are followed here: a log's is to another host, which must not get the token.
         var target = URI.create(url)
@@ -48,6 +42,40 @@ class GitHubRestClient(
         if (response.status != NOT_MODIFIED) HttpErrors.check(response, json)
         return response
     }
+
+    /**
+     * Downloads what [path] redirects to (an artifact's ZIP, on another host, which gets no token) into [target];
+     * [progress] gets the bytes written and the total when known.
+     */
+    suspend fun download(path: String, target: java.nio.file.Path, progress: (Long, Long?) -> Unit) {
+        val url = urlOf(path, emptyMap())
+        val allHeaders = headers()
+        val response = send("GET", url, allHeaders, null)
+        val location = response.header("location")?.takeIf { response.status in REDIRECTS }
+        if (location == null) {
+            HttpErrors.check(response, json)
+            throw GitHubApiException(GitHubApiError.Network("GitHub gave no download address"))
+        }
+        val next = URI.create(url).resolve(location)
+        val headers = if (next.host.equals(URI.create(url).host, ignoreCase = true)) allHeaders else allHeaders - "Authorization"
+        try {
+            http.download(next.toString(), headers, target, progress)
+        } catch (e: IOException) {
+            throw GitHubApiException(GitHubApiError.Network(e.message ?: e.javaClass.simpleName), e)
+        }
+    }
+
+    private fun urlOf(path: String, query: Map<String, String>): String {
+        val queryString = query.entries.joinToString("&") { (name, value) -> "$name=${URLEncoder.encode(value, Charsets.UTF_8)}" }
+        return server.restUrl.trimEnd('/') + path + if (queryString.isEmpty()) "" else "?$queryString"
+    }
+
+    private suspend fun headers() = mapOf(
+        "Authorization" to "Bearer ${token()}",
+        "Accept" to "application/vnd.github+json",
+        "X-GitHub-Api-Version" to API_VERSION,
+        "User-Agent" to GitHubGraphQLClient.USER_AGENT,
+    )
 
     private suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): HttpResponse = try {
         http.send(method, url, headers, body)

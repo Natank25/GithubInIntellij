@@ -18,6 +18,15 @@ class FakeHttpExecutor(private val respond: (Request) -> HttpResponse) : HttpExe
     override suspend fun postJson(url: String, headers: Map<String, String>, body: String): HttpResponse =
         send("POST", url, headers, body)
 
+    /** What [download] writes. */
+    var downloadBytes: ByteArray = ByteArray(0)
+
+    override suspend fun download(url: String, headers: Map<String, String>, target: java.nio.file.Path, progress: (Long, Long?) -> Unit) {
+        requests += Request("DOWNLOAD", url, headers, null)
+        java.nio.file.Files.write(target, downloadBytes)
+        progress(downloadBytes.size.toLong(), downloadBytes.size.toLong())
+    }
+
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): HttpResponse {
         val request = Request(method, url, headers, body)
         requests += request

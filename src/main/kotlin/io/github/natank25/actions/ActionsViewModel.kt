@@ -4,6 +4,7 @@ import io.github.natank25.actions.graphs.FileJob
 import io.github.natank25.actions.graphs.WorkflowJobs
 import io.github.natank25.api.GitHubApiError
 import io.github.natank25.api.GitHubApiException
+import io.github.natank25.api.model.Artifact
 import io.github.natank25.api.model.WorkflowJob
 import io.github.natank25.api.model.WorkflowRun
 import kotlinx.coroutines.CancellationException
@@ -32,6 +33,9 @@ interface ActionsSource {
 
     /** The text of the workflow file [path] at commit [sha]; null when it isn't there. */
     suspend fun workflowFile(path: String, sha: String): String?
+
+    /** The artifacts run [runId] uploaded. */
+    suspend fun artifacts(runId: Long): List<Artifact> = emptyList()
 }
 
 /** The selected run's workflow file, for the job graph's `needs`. */
@@ -58,6 +62,9 @@ data class ActionsState(
     val loaded: Boolean = false,
     val error: GitHubApiError? = null,
     val jobsError: GitHubApiError? = null,
+    /** The selected run's artifacts; null while not loaded. */
+    val artifacts: List<Artifact>? = null,
+    val artifactsError: GitHubApiError? = null,
     val workflowFile: WorkflowFileState = WorkflowFileState.None,
     /** Runs shown at another's request (the trends) though the list's read doesn't have them. */
     val pinned: List<WorkflowRun> = emptyList(),
@@ -122,9 +129,10 @@ class ActionsViewModel(
 
     fun select(runId: Long?) {
         if (runId == _state.value.selectedRunId) return
-        _state.update { it.copy(selectedRunId = runId, jobs = null, jobsError = null, workflowFile = WorkflowFileState.None) }
+        _state.update { it.copy(selectedRunId = runId, jobs = null, jobsError = null, workflowFile = WorkflowFileState.None, artifacts = null, artifactsError = null) }
         if (runId != null) {
             scope.launch { readJobs(runId) }
+            scope.launch { readArtifacts(runId) }
             _state.value.selectedRun?.let { run -> scope.launch { readWorkflowFile(run) } }
         }
     }
@@ -177,7 +185,22 @@ class ActionsViewModel(
         } catch (e: GitHubApiException) {
             _state.update { it.copy(loading = false, loaded = true, error = e.error) }
         }
-        _state.value.selectedRunId?.let { readJobs(it) }
+        _state.value.selectedRunId?.let {
+            readJobs(it)
+            // A finished run's artifacts don't change, except by expiring.
+            val s = _state.value
+            if (s.artifacts == null || s.selectedRun?.state?.finished != true) readArtifacts(it)
+        }
+    }
+
+    /** Artifacts can be uploaded until the run ends: read with its jobs. */
+    private suspend fun readArtifacts(runId: Long) {
+        try {
+            val artifacts = source.artifacts(runId)
+            _state.update { s -> if (s.selectedRunId == runId) s.copy(artifacts = artifacts, artifactsError = null) else s }
+        } catch (e: GitHubApiException) {
+            _state.update { s -> if (s.selectedRunId == runId) s.copy(artifactsError = e.error) else s }
+        }
     }
 
     private suspend fun readWorkflowFile(run: WorkflowRun) {
