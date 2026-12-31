@@ -195,6 +195,12 @@ Packages:
   `workflow_dispatch` inputs, read with the IDE's bundled SnakeYAML) and `RunWorkflowDialog`. `GitHubRestClient` follows redirects itself so a log's redirect to another host
   gets no token. The run details are tabs: Jobs (the tree), Timeline and Graph; the view model also reads the
   selected run's workflow file at its commit (`WorkflowFileState`, cached by path and sha).
+- `actions/logs/`: a job's log folded by step (issue #27). `JobLogSections` (no Swing: the raw log's lines to steps
+  by their timestamps and the steps' times, a header line per step, `##[group]` blocks, errors and warnings),
+  `JobLogView` (a read-only `EditorEx` viewer: folds, gutter icons, colors; released with its parent `Disposable`),
+  `JobLogStore` (project: job and log read together, finished jobs' kept), and the tab (`JobLogFiles`,
+  `JobLogEditorProvider`, opened by `JobLogOpener` or `JobLogs.open`). The Actions window shows the selected job's
+  log beside the jobs tree.
 - `actions/graphs/`: a run's timeline and job graph (issue #12). No Swing: `RunTimeline` (a job's wait for a runner,
   `createdAt` to `startedAt`, apart from its work; steps; ticks), `WorkflowJobs` (a workflow file's `jobs:` and
   `needs:`), `JobGraph` (`JobMatching`: API job names to the file's jobs, matrix legs and `caller / inner` as one

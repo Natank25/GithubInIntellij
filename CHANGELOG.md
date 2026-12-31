@@ -13,6 +13,10 @@
   the list while it is expanded.
 - "Show" on a notification's popup, and a click on its desktop notification, open the tool window with that
   notification selected and expanded, shown even when the repository filter hides it (with "Clear Filter").
+- GitHub Actions: the selected job's log shows beside the jobs, folded by step like on GitHub: each step's line has
+  its result and duration, failed steps are open, the others and GitHub's groups folded; errors and warnings are
+  colored and marked on the scrollbar. Selecting a step opens it. "Open in Tab" (or a double-click) shows the same
+  log in an editor tab, which CI annotations' "Show log" also opens (#27).
 
 ### Changed
 

@@ -100,6 +100,12 @@ class ActionsApi(private val client: GitHubRestClient) {
         client.call("POST", "/repos/${repo.fullName}/actions/workflows/$workflowId/dispatches", body = body)
     }
 
+    /** One job, with its steps. */
+    suspend fun job(repo: RepoCoordinates, jobId: Long): WorkflowJob {
+        val response = client.call("GET", "/repos/${repo.fullName}/actions/jobs/$jobId")
+        return client.decode(response, JobDto.serializer()).toModel()
+    }
+
     /** The job's log as GitHub writes it (timestamps, colour codes); see [io.github.natank25.actions.JobLogs]. */
     suspend fun jobLog(repo: RepoCoordinates, jobId: Long): String =
         client.call("GET", "/repos/${repo.fullName}/actions/jobs/$jobId/logs").body

@@ -27,6 +27,12 @@ import com.intellij.ui.PopupHandler
 import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.ActionLink
+import com.intellij.ui.JBColor
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.application.ApplicationManager
+import io.github.natank25.actions.logs.JobLogStore
+import io.github.natank25.actions.logs.JobLogView
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.treeStructure.Tree
@@ -105,6 +111,15 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
     }
     private val timeline = TimelineView(onSelect = ::selectJob, onOpen = ::showLog)
 
+    /** The selected job's log beside the jobs, released with the panel. */
+    private val logDisposable = Disposer.newDisposable("GH InPlace job log")
+    private val logView = JobLogView(project, logDisposable)
+    private val logTitle = JBLabel().apply { border = JBUI.Borders.empty(0, 8) }
+    private val openLogTab = ActionLink(MyMessageBundle.message("actions.log.open.tab")) { selectedJob()?.let(::showLog) }.apply {
+        border = JBUI.Borders.empty(0, 8)
+        isVisible = false
+    }
+
     private val graphCanvas = JobGraphCanvas(onSelect = ::selectJob, onOpen = ::showLog)
     private val graphNote = JBLabel().apply {
         foreground = NamedColorUtil.getInactiveTextColor()
@@ -118,7 +133,18 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
     /** The selected run's details: "Jobs" (the tree), "Timeline" and "Graph". */
     private val details = JBTabbedPane().apply {
         tabComponentInsets = JBUI.emptyInsets()
-        addTab(MyMessageBundle.message("actions.tab.jobs"), JBScrollPane(jobsTree).apply { border = JBUI.Borders.empty() })
+        addTab(MyMessageBundle.message("actions.tab.jobs"), OnePixelSplitter(false, "GHInPlace.Actions.JobsLog", 0.35f).apply {
+            firstComponent = JBScrollPane(jobsTree).apply { border = JBUI.Borders.empty() }
+            secondComponent = BorderLayoutPanel().apply {
+                addToTop(BorderLayoutPanel().apply {
+                    border = JBUI.Borders.customLineBottom(JBColor.border())
+                    preferredSize = JBUI.size(0, 26)
+                    addToCenter(logTitle)
+                    addToRight(openLogTab)
+                })
+                addToCenter(logView)
+            }
+        })
         addTab(MyMessageBundle.message("actions.tab.timeline"), JBScrollPane(timeline).apply { border = JBUI.Borders.empty() })
         addTab(MyMessageBundle.message("actions.tab.graph"), BorderLayoutPanel().apply {
             val toolbar = ActionManager.getInstance().createActionToolbar(PLACE, graphActions(), true).apply { targetComponent = graphCanvas }
@@ -169,6 +195,8 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         jobsTree.addTreeSelectionListener {
             timeline.selectedJobId = selectedJob()?.id
             graphCanvas.selectedJobId = selectedJob()?.id
+            // A rebuild clears the selection for a moment: the log stays, and is checked once it is restored.
+            if (!rebuildingJobs) showSelectedLog()
         }
         jobsTree.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
@@ -181,6 +209,7 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         PopupHandler.installPopupMenu(jobsTree, jobActions(), PLACE)
 
         scope.launch(Dispatchers.EDT) { project.service<GitHubRepoContext>().selected.collect(::showRepository) }
+        scope.coroutineContext.job.invokeOnCompletion { ApplicationManager.getApplication().invokeLater { Disposer.dispose(logDisposable) } }
         val navigator = project.service<ActionsNavigator>()
         navigator.panel = this
         scope.coroutineContext.job.invokeOnCompletion { if (navigator.panel === this) navigator.panel = null }
@@ -302,6 +331,20 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         }
         jobsKey = jobs
         val selected = (selectedNode()?.userObject as? WorkflowJob)?.id
+        rebuildingJobs = true
+        try {
+            rebuildJobs(jobs, selected)
+        } finally {
+            rebuildingJobs = false
+        }
+        // The selected job may have finished: its log shows now.
+        showSelectedLog()
+    }
+
+    /** The jobs tree is being rebuilt from new jobs. */
+    private var rebuildingJobs = false
+
+    private fun rebuildJobs(jobs: List<WorkflowJob>?, selected: Long?) {
         jobsRoot.removeAllChildren()
         jobs.orEmpty().forEach { job ->
             jobsRoot.add(DefaultMutableTreeNode(job).apply { job.steps.forEach { add(DefaultMutableTreeNode(it, false)) } })
@@ -387,6 +430,56 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
     }
 
     private var logJob: Job? = null
+
+    /** The job whose log is beside the jobs (and the step it was shown for). */
+    private var logShown: Pair<Long, Int?>? = null
+    private var logLoad: Job? = null
+
+    /**
+     * The selected job's log beside the jobs, read once per job; a selected step is opened and scrolled to. GitHub
+     * gives a job's log once it finished.
+     */
+    private fun showSelectedLog() {
+        val job = selectedJob()
+        val step = (selectedNode()?.userObject as? WorkflowStep)?.number
+        val repo = repo
+        val api = api
+        openLogTab.isVisible = job?.state?.finished == true
+        if (job == null || repo == null || api == null) {
+            logShown = null
+            logLoad?.cancel()
+            logTitle.text = ""
+            logView.showMessage(MyMessageBundle.message("actions.log.select"))
+            return
+        }
+        logTitle.text = plainForSwing(job.name)
+        if (!job.state.finished) {
+            logShown = null
+            logLoad?.cancel()
+            logView.showMessage(MyMessageBundle.message("actions.log.unfinished"))
+            return
+        }
+        val shown = logShown
+        logShown = job.id to step
+        if (shown?.first == job.id) {
+            if (step != null && step != shown.second && logView.shown != null) logView.reveal(step)
+            return
+        }
+        logLoad?.cancel()
+        logView.showMessage(MyMessageBundle.message("actions.log.loading"))
+        logLoad = scope.launch(Dispatchers.EDT) {
+            try {
+                val (_, log) = project.service<JobLogStore>().read(api, repo, job.id, job)
+                if (logShown?.first != job.id) return@launch
+                logView.show(log)
+                logShown?.second?.let(logView::reveal)
+            } catch (e: GitHubApiException) {
+                if (logShown?.first != job.id) return@launch
+                logShown = null
+                logView.showMessage(MyMessageBundle.message("actions.log.failed.detail", job.name, e.error.toUserMessage()))
+            }
+        }
+    }
 
     /** The job's log in a read-only editor tab. */
     private fun showLog(job: WorkflowJob) {

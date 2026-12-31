@@ -48,6 +48,16 @@ class ActionsApiTest {
     }
 
     @Test
+    fun `one job with its steps`() = runBlocking {
+        val body = kotlinx.serialization.json.Json.parseToJsonElement(fixture("workflowJobs.json")).let { (it as kotlinx.serialization.json.JsonObject)["jobs"]!!.let { jobs -> (jobs as kotlinx.serialization.json.JsonArray)[0].toString() } }
+        val http = FakeHttpExecutor { ok(body) }
+        val job = api(http).job(repo, 77)
+        assertEquals("https://api.github.com/repos/octo/hello/actions/jobs/77", http.requests.single().url)
+        assertEquals("test (ubuntu)", job.name)
+        assertEquals(3, job.steps.size)
+    }
+
+    @Test
     fun `a workflow's completed runs, of a branch when asked`() = runBlocking {
         val http = FakeHttpExecutor { ok(fixture("workflowRuns.json")) }
         val runs = api(http).workflowRuns(repo, 161335, "main", 30)

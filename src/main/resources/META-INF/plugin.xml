@@ -67,6 +67,7 @@
         <fileEditorProvider implementation="io.github.natank25.projects.board.ProjectBoardEditorProvider"/>
         <fileEditorProvider implementation="io.github.natank25.issues.graph.IssueGraphEditorProvider"/>
         <fileEditorProvider implementation="io.github.natank25.actions.trends.WorkflowTrendsEditorProvider"/>
+        <fileEditorProvider implementation="io.github.natank25.actions.logs.JobLogEditorProvider"/>
         <statusBarWidgetFactory id="GHInPlace.CurrentIssue" implementation="io.github.natank25.issues.vcs.CurrentIssueWidgetFactory"/>
         <statusBarWidgetFactory id="GHInPlace.ReviewMode" implementation="io.github.natank25.pullrequests.review.ReviewModeWidgetFactory"/>
         <vcs.commitMessageProvider implementation="io.github.natank25.issues.vcs.ClosesIssueCommitMessageProvider"/>
