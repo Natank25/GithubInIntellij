@@ -1,5 +1,6 @@
 package io.github.natank25.api
 
+import io.github.natank25.api.model.Artifact
 import io.github.natank25.api.model.RunState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -55,6 +56,36 @@ class ActionsApiTest {
         assertEquals("https://api.github.com/repos/octo/hello/actions/jobs/77", http.requests.single().url)
         assertEquals("test (ubuntu)", job.name)
         assertEquals(3, job.steps.size)
+    }
+
+    @Test
+    fun `a run's artifacts, and a download that leaves the token at GitHub`() = runBlocking {
+        val list = """{"total_count":2,"artifacts":[
+            {"id":5,"name":"plugin","size_in_bytes":4629453,"expired":false,"expires_at":"2027-03-30T23:32:27Z"},
+            {"id":6,"name":"old","size_in_bytes":10,"expired":true,"expires_at":"2026-01-01T00:00:00Z"}]}"""
+        val http = FakeHttpExecutor { request ->
+            if (request.url.endsWith("/zip")) HttpResponse(302, mapOf("Location" to "https://blobs.example.invalid/a.zip?sig=1"), "")
+            else ok(list)
+        }
+        http.downloadBytes = byteArrayOf(1, 2, 3)
+        val artifacts = api(http).artifacts(repo, 9001)
+        assertEquals("https://api.github.com/repos/octo/hello/actions/runs/9001/artifacts?per_page=100", http.requests[0].url)
+        assertEquals(listOf(Artifact(5, "plugin", 4629453, false, Instant.parse("2027-03-30T23:32:27Z")),
+            Artifact(6, "old", 10, true, Instant.parse("2026-01-01T00:00:00Z"))), artifacts)
+
+        val target = java.nio.file.Files.createTempFile("artifact", ".zip")
+        try {
+            api(http).downloadArtifact(repo, 5, target) { _, _ -> }
+            assertEquals("https://api.github.com/repos/octo/hello/actions/artifacts/5/zip", http.requests[1].url)
+            assertEquals("Bearer test-token", http.requests[1].headers["Authorization"])
+            val download = http.requests[2]
+            assertEquals("DOWNLOAD", download.method)
+            assertEquals("https://blobs.example.invalid/a.zip?sig=1", download.url)
+            assertEquals("no token to another host", null, download.headers["Authorization"])
+            assertEquals(3, java.nio.file.Files.size(target))
+        } finally {
+            java.nio.file.Files.deleteIfExists(target)
+        }
     }
 
     @Test

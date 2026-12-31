@@ -19,6 +19,9 @@
   its result and duration, failed steps are open, the others and GitHub's groups folded; errors and warnings are
   colored and marked on the scrollbar. Selecting a step opens it. "Open in Tab" (or a double-click) shows the same
   log in an editor tab, which CI annotations' "Show log" also opens (#27).
+- GitHub Actions: an "Artifacts" tab in a run's details lists what it uploaded, with each artifact's size and expiry.
+  Download one, several or all (double-click, Enter, the menu or the links): into a folder remembered per
+  repository, extracted or kept as a ZIP, in the background, with "Open Folder" when done (#26).
 
 ### Changed
 

@@ -55,6 +55,11 @@ class ActionsViewModelTest {
             fileReads += "$path@$sha"
             return files[path]
         }
+        var artifactFailure: GitHubApiError? = null
+        override suspend fun artifacts(runId: Long): List<io.github.natank25.api.model.Artifact> {
+            artifactFailure?.let { throw GitHubApiException(it) }
+            return listOf(io.github.natank25.api.model.Artifact(runId * 100, "dist-$runId", 10, false, null))
+        }
         private fun call(what: String) {
             fail?.let { throw GitHubApiException(it) }
             calls += what
@@ -195,5 +200,20 @@ class ActionsViewModelTest {
         val failure = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { model.failures.first() } }
         model.rerun(1, failedOnly = false)
         assertEquals(RunActionFailure(RunAction.RERUN, GitHubApiError.Http(403, "Must have admin rights")), failure.await())
+    }
+
+    @Test
+    fun `the selected run's artifacts, and a failed read`() {
+        val source = FakeSource()
+        val model = model(source)
+        model.setAllBranches(true)
+        model.waitFor { it.runs.size == 2 }
+        model.select(2)
+        assertEquals(listOf("dist-2"), model.waitFor { it.artifacts != null }.artifacts!!.map { it.name })
+        source.artifactFailure = GitHubApiError.Unauthorized
+        model.select(1)
+        val failed = model.waitFor { it.selectedRunId == 1L && it.artifactsError != null }
+        assertEquals(GitHubApiError.Unauthorized, failed.artifactsError)
+        assertEquals("not the previous run's", null, failed.artifacts)
     }
 }

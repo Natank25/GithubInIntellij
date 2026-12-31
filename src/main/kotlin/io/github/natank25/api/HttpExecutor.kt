@@ -4,6 +4,7 @@ import com.intellij.util.io.HttpRequests
 import com.intellij.util.net.JdkProxyProvider
 import com.intellij.util.net.ssl.CertificateManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -11,6 +12,9 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.time.Duration
 
 class HttpResponse(val status: Int, val headers: Map<String, String>, val body: String) {
@@ -25,6 +29,14 @@ fun interface HttpExecutor {
     /** Any method, with a JSON [body] or none: GitHub's REST API needs GET, PUT, PATCH and DELETE. */
     suspend fun send(method: String, url: String, headers: Map<String, String>, body: String?): HttpResponse =
         if (method == "POST" && body != null) postJson(url, headers, body) else throw IOException("HTTP $method is not supported")
+
+    /**
+     * GETs [url] into the file [target], calling [progress] with the bytes written so far and the total when known;
+     * an answer of 400 or more is thrown as an [IOException].
+     */
+    suspend fun download(url: String, headers: Map<String, String>, target: Path, progress: (Long, Long?) -> Unit) {
+        throw IOException("Downloads are not supported")
+    }
 }
 
 /** Real executor on the platform's [HttpRequests], which applies the IDE's proxy and certificate settings. */
@@ -76,5 +88,35 @@ object PlatformHttpExecutor : HttpExecutor {
             throw (e.cause as? IOException) ?: IOException(e.cause?.message ?: e.message, e)
         }
         return HttpResponse(response.statusCode(), response.headers().map().mapValues { (_, values) -> values.joinToString(",") }, response.body())
+    }
+
+    override suspend fun download(url: String, headers: Map<String, String>, target: Path, progress: (Long, Long?) -> Unit) {
+        val request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(30)).apply {
+            headers.forEach { (name, value) -> header(name, value) }
+            GET()
+        }.build()
+        val response = try {
+            client.sendAsync(request, java.net.http.HttpResponse.BodyHandlers.ofInputStream()).await()
+        } catch (e: java.util.concurrent.CompletionException) {
+            throw (e.cause as? IOException) ?: IOException(e.cause?.message ?: e.message, e)
+        }
+        withContext(Dispatchers.IO) {
+            response.body().use { input ->
+                if (response.statusCode() >= 400) throw IOException("HTTP ${response.statusCode()}")
+                val total = response.headers().firstValueAsLong("content-length").takeIf { it.isPresent }?.asLong
+                Files.newOutputStream(target, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var written = 0L
+                    while (true) {
+                        ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        written += read
+                        progress(written, total)
+                    }
+                }
+            }
+        }
     }
 }

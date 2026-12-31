@@ -59,6 +59,8 @@ import javax.swing.JComponent
 import io.github.natank25.auth.GitHubAuthService
 import io.github.natank25.repo.GitHubRepoContext
 import io.github.natank25.ui.DateFormats
+import io.github.natank25.actions.artifacts.ArtifactDownloads
+import io.github.natank25.api.model.Artifact
 import io.github.natank25.ui.notifyFailure
 import io.github.natank25.ui.plainForSwing
 import io.github.natank25.ui.toUserMessage
@@ -130,7 +132,16 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
     /** The run's graph was fitted to the view with its workflow file's needs. */
     private var graphFitted = false
 
-    /** The selected run's details: "Jobs" (the tree), "Timeline" and "Graph". */
+    private val artifactsModel = CollectionListModel<Artifact>()
+    private val artifactsList = JBList(artifactsModel).apply {
+        selectionMode = ListSelectionModel.MULTIPLE_INTERVAL_SELECTION
+        cellRenderer = ArtifactRenderer()
+        emptyText.text = MyMessageBundle.message("actions.artifacts.select")
+    }
+    private val downloadSelected = ActionLink(MyMessageBundle.message("actions.artifacts.download")) { downloadArtifacts(artifactsList.selectedValuesList) }
+    private val downloadAll = ActionLink(MyMessageBundle.message("actions.artifacts.download.all")) { downloadArtifacts(artifactsModel.items) }
+
+    /** The selected run's details: "Jobs" (the tree and the selected job's log), "Timeline", "Graph" and "Artifacts". */
     private val details = JBTabbedPane().apply {
         tabComponentInsets = JBUI.emptyInsets()
         addTab(MyMessageBundle.message("actions.tab.jobs"), OnePixelSplitter(false, "GHInPlace.Actions.JobsLog", 0.35f).apply {
@@ -153,6 +164,14 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
                 addToCenter(graphNote)
             })
             addToCenter(JBScrollPane(graphCanvas).apply { border = JBUI.Borders.empty() })
+        })
+        addTab(MyMessageBundle.message("actions.tab.artifacts"), BorderLayoutPanel().apply {
+            addToCenter(JBScrollPane(artifactsList).apply { border = JBUI.Borders.empty() })
+            addToBottom(JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(12), JBUI.scale(4))).apply {
+                border = JBUI.Borders.customLineTop(JBColor.border())
+                add(downloadSelected)
+                add(downloadAll)
+            })
         })
     }
     private val allBranches = JBCheckBox(MyMessageBundle.message("actions.all.branches"))
@@ -203,6 +222,25 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
                 if (e.keyCode == KeyEvent.VK_ENTER) selectedJob()?.let(::showLog)
             }
         })
+        artifactsList.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.clickCount == 2 && e.button == MouseEvent.BUTTON1) downloadArtifacts(artifactsList.selectedValuesList)
+            }
+        })
+        artifactsList.addKeyListener(object : KeyAdapter() {
+            override fun keyPressed(e: KeyEvent) {
+                if (e.keyCode == KeyEvent.VK_ENTER) downloadArtifacts(artifactsList.selectedValuesList)
+            }
+        })
+        artifactsList.addListSelectionListener { updateArtifactLinks() }
+        RightClickSelection.install(artifactsList)
+        PopupHandler.installPopupMenu(artifactsList, DefaultActionGroup(object : DumbAwareAction(MyMessageBundle.message("actions.artifacts.download"), null, AllIcons.Actions.Download) {
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            override fun update(e: AnActionEvent) {
+                e.presentation.isEnabled = artifactsList.selectedValuesList.any { !it.expired }
+            }
+            override fun actionPerformed(e: AnActionEvent) = downloadArtifacts(artifactsList.selectedValuesList)
+        }), PLACE)
         RightClickSelection.install(list)
         RightClickSelection.install(jobsTree)
         PopupHandler.installPopupMenu(list, runActions(), PLACE)
@@ -240,6 +278,7 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
             override suspend fun rerun(runId: Long, failedOnly: Boolean) = actionsApi.rerun(newRepo, runId, failedOnly)
             override suspend fun cancel(runId: Long) = actionsApi.cancel(newRepo, runId)
             override suspend fun workflowFile(path: String, sha: String) = actionsApi.fileText(newRepo, path, sha)
+            override suspend fun artifacts(runId: Long) = actionsApi.artifacts(newRepo, runId)
         })
         api = actionsApi
         viewModelScope = childScope
@@ -318,9 +357,40 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
             showJobs(state.jobs)
             timeline.show(state.selectedRun, state.jobs)
             showGraph(state)
+            showArtifacts(state)
         } finally {
             updating = false
         }
+    }
+
+    /** The selected run's artifacts, their count in the tab's title. */
+    private fun showArtifacts(state: ActionsState) {
+        val artifacts = state.artifacts.orEmpty()
+        if (artifactsModel.items != artifacts) {
+            val selected = artifactsList.selectedValuesList.map { it.id }.toSet()
+            artifactsModel.replaceAll(artifacts)
+            artifactsList.selectedIndices = artifacts.withIndex().filter { it.value.id in selected }.map { it.index }.toIntArray()
+        }
+        details.setTitleAt(ARTIFACTS_TAB, if (artifacts.isEmpty()) MyMessageBundle.message("actions.tab.artifacts")
+        else MyMessageBundle.message("actions.tab.artifacts.count", artifacts.size))
+        artifactsList.emptyText.text = when {
+            state.selectedRunId == null -> MyMessageBundle.message("actions.artifacts.select")
+            state.artifactsError != null -> state.artifactsError.toUserMessage()
+            state.artifacts == null -> MyMessageBundle.message("actions.artifacts.loading")
+            else -> MyMessageBundle.message("actions.artifacts.empty")
+        }
+        updateArtifactLinks()
+    }
+
+    private fun updateArtifactLinks() {
+        downloadSelected.isEnabled = artifactsList.selectedValuesList.any { !it.expired }
+        downloadAll.isEnabled = artifactsModel.items.count { !it.expired } > 0
+    }
+
+    private fun downloadArtifacts(artifacts: List<Artifact>) {
+        val repo = repo ?: return
+        val api = api ?: return
+        ArtifactDownloads.download(project, api, repo, artifacts)
     }
 
     /** Rebuilds the tree when the jobs changed, keeping the selection; unfinished and failed jobs are expanded. */
@@ -615,6 +685,19 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
         })
     }
 
+    /** An archive, the artifact's name (grey once expired), its size and when it expires. */
+    private class ArtifactRenderer : ColoredListCellRenderer<Artifact>() {
+        override fun customizeCellRenderer(list: JList<out Artifact>, value: Artifact?, index: Int, selected: Boolean, hasFocus: Boolean) {
+            value ?: return
+            icon = AllIcons.FileTypes.Archive
+            append(plainForSwing(value.name), if (value.expired) SimpleTextAttributes.GRAYED_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
+            append("   ${ArtifactDownloads.sizeText(value.sizeInBytes)}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+            val expiry = if (value.expired) MyMessageBundle.message("actions.artifacts.expired")
+            else value.expiresAt?.let { MyMessageBundle.message("actions.artifacts.expires", DateFormats.texts.prettyDateTime(it)) }
+            expiry?.let { append("   $it", if (value.expired) SimpleTextAttributes.ERROR_ATTRIBUTES else SimpleTextAttributes.GRAYED_ATTRIBUTES) }
+        }
+    }
+
     /** State icon, title, then the workflow and number, branch, event, actor, time and duration in grey. */
     private class RunRenderer : ColoredListCellRenderer<WorkflowRun>() {
         override fun customizeCellRenderer(list: JList<out WorkflowRun>, value: WorkflowRun?, index: Int, selected: Boolean, hasFocus: Boolean) {
@@ -656,6 +739,7 @@ class ActionsPanel(private val project: Project, private val scope: CoroutineSco
 
     companion object {
         private const val PLACE = "GHInPlace.Actions"
+        private const val ARTIFACTS_TAB = 3
         private const val TIMELINE_TAB = 1
         private val RUN_START_DELAY = kotlin.time.Duration.parse("3s")
 

@@ -80,6 +80,9 @@ data class WorkflowJob(
     val attempt: Int = 1,
 )
 
+/** A file a run uploaded; [expired] ones can't be downloaded any more. */
+data class Artifact(val id: Long, val name: String, val sizeInBytes: Long, val expired: Boolean, val expiresAt: Instant?)
+
 /** A workflow file of the repository. [state] is GitHub's: `active`, `disabled_manually`, … */
 data class Workflow(val id: Long, val name: String, val path: String, val state: String) {
     val active: Boolean get() = state == "active"

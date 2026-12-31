@@ -1,5 +1,6 @@
 package io.github.natank25.api
 
+import io.github.natank25.api.model.Artifact
 import io.github.natank25.api.model.RunState
 import io.github.natank25.api.model.WorkflowJob
 import io.github.natank25.api.model.WorkflowRun
@@ -106,6 +107,16 @@ class ActionsApi(private val client: GitHubRestClient) {
         return client.decode(response, JobDto.serializer()).toModel()
     }
 
+    /** The artifacts run [runId] uploaded, expired ones included. */
+    suspend fun artifacts(repo: RepoCoordinates, runId: Long): List<Artifact> {
+        val response = client.call("GET", "/repos/${repo.fullName}/actions/runs/$runId/artifacts", mapOf("per_page" to "100"))
+        return client.decode(response, ArtifactsDto.serializer()).artifacts.map { it.toModel() }
+    }
+
+    /** Downloads artifact [artifactId]'s ZIP into [target]; [progress] gets the bytes written and the total when known. */
+    suspend fun downloadArtifact(repo: RepoCoordinates, artifactId: Long, target: java.nio.file.Path, progress: (Long, Long?) -> Unit) =
+        client.download("/repos/${repo.fullName}/actions/artifacts/$artifactId/zip", target, progress)
+
     /** The job's log as GitHub writes it (timestamps, colour codes); see [io.github.natank25.actions.JobLogs]. */
     suspend fun jobLog(repo: RepoCoordinates, jobId: Long): String =
         client.call("GET", "/repos/${repo.fullName}/actions/jobs/$jobId/logs").body
@@ -166,6 +177,20 @@ internal data class RunDto(
 
 @Serializable
 internal data class JobsDto(val jobs: List<JobDto> = emptyList())
+
+@Serializable
+internal data class ArtifactsDto(val artifacts: List<ArtifactDto> = emptyList())
+
+@Serializable
+internal data class ArtifactDto(
+    val id: Long,
+    val name: String = "",
+    @SerialName("size_in_bytes") val sizeInBytes: Long = 0,
+    val expired: Boolean = false,
+    @SerialName("expires_at") val expiresAt: String? = null,
+) {
+    fun toModel() = Artifact(id, name, sizeInBytes, expired, instant(expiresAt))
+}
 
 @Serializable
 internal data class JobDto(
